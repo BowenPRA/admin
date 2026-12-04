@@ -147,8 +147,10 @@ export function stable(x) {
 }
 
 export function fingerprint(issue, parts) {
+  // Claude's notes in a part (its suggestions, "Vietnamese by Claude") are not part of what families see.
+  const shown = (data) => { if (!data || typeof data !== 'object' || !('claude' in data)) return data; const { claude, ...rest } = data; return rest } // eslint-disable-line no-unused-vars
   const s = stable([issue.edition, issue.issue_date, issue.settings?.subject || '', issue.settings?.cover || null,
-    sortParts(parts).map((p) => [p.id, p.type, p.public !== false, p.data])])
+    sortParts(parts).map((p) => [p.id, p.type, p.public !== false, shown(p.data)])])
   let h = 0x811c9dc5
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
   return h.toString(36)

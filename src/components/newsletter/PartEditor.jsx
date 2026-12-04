@@ -11,6 +11,8 @@ import { Avatar } from '../ui'
 import { Meter, Note, RichText, TwoCols, ViChip } from './bits'
 import { NlIcon } from './icons'
 import PhotoStrip from './PhotoStrip'
+import { SuggestionBox, ViByClaude } from './ClaudeBits'
+import { viUnread, readEdits } from '../../lib/newsletter/claude'
 
 const VI_TEXT_FIELDS = ['heading', 'when', 'body', 'ask', 'text', 'who', 'blurb', 'button_label']
 const nid = () => Math.random().toString(36).slice(2, 8)
@@ -29,10 +31,14 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
   const disabled = !canEdit
   const [iconOpen, setIconOpen] = useState(false)
 
-  /** One text in one language. Writing Vietnamese counts as bringing the part's Vietnamese up to date. */
+  /**
+   * One text in one language. Writing Vietnamese counts as bringing the part's Vietnamese
+   * up to date, and as having read what Claude wrote in it.
+   */
   const setText = (lang, field, value) => {
     const edits = [[[lang, field], value]]
     if (lang === 'vi') edits.push([['vi_from'], enSnapshot({ ...part, data: applyEdit(d, [lang, field], value) })])
+    if (lang === 'vi' && viUnread(part)) edits.push(...readEdits(me))
     edit(part.id, edits)
   }
   const input = (lang, field, ph, { lead = false, limit } = {}) => (
@@ -144,7 +150,7 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
           <div className="font-bold text-slate-800">{part.type === 'class' ? <>{d.class} <span className="font-normal text-slate-500">· {L('class corner', 'góc lớp')}</span></> : L(T.label, VI_LABELS[part.type])}</div>
           {part.type === 'class' && <div className="text-xs text-slate-500">{d.teacher ? L(`Written by ${d.teacher}, or the office`, `Do ${d.teacher} hoặc văn phòng viết`) : L('No class teacher set', 'Chưa có giáo viên chủ nhiệm')}{part.updated_by ? ` · ${L('last change', 'sửa lần cuối')}: ${part.updated_by.split('@')[0]}` : ''}</div>}
         </div>
-        <span className="flex flex-wrap gap-1"><ViChip state={vs} L={L} />{(part.public === false || T.familiesOnly) && <span className="chip bg-violet-100 text-violet-800"><EyeOff size={12} className="mr-1" />{L('Families only', 'Chỉ gửi gia đình')}</span>}</span>
+        <span className="flex flex-wrap gap-1"><ViChip state={vs} L={L} />{office && <ViByClaude part={part} canEdit={canEdit} edit={edit} me={me} L={L} />}{(part.public === false || T.familiesOnly) && <span className="chip bg-violet-100 text-violet-800"><EyeOff size={12} className="mr-1" />{L('Families only', 'Chỉ gửi gia đình')}</span>}</span>
         <span className="flex-1" />
         {office && part.type === 'class' && (
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">
@@ -171,6 +177,7 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
         </button>
       )}
       {open && T.help && <p className="px-4 pt-3 text-xs leading-relaxed text-slate-500">{L(T.help, PART_HELP_VI[part.type])}</p>}
+      {open && office && <SuggestionBox part={part} canEdit={canEdit} edit={edit} me={me} L={L} />}
       {open && body}
       {open && (vs.kind === 'changed' || notes.length > 0) && (
         <div className="space-y-2 border-t border-slate-100 bg-white p-3">

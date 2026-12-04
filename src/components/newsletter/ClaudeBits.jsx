@@ -1,0 +1,207 @@
+// Claude in the newsletter editor (3 December 2026): the "Ask Claude to check" window, the
+// panel that says where Claude is with the issue and what it found, its suggestions beside
+// a part, and the "Vietnamese by Claude" mark. See src/lib/newsletter/claude.js.
+
+import { useState } from 'react'
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, Hourglass, Sparkles, X } from 'lucide-react'
+import { Modal } from '../ui'
+import { claudeOf, SWEEP, openSuggestions, suggestionStale, acceptEdits, keepEdits, viUnread, readEdits } from '../../lib/newsletter/claude'
+import { diffWords, plain } from '../../lib/newsletter/text'
+import { fmtWhen } from './ScheduleBits'
+
+const firstName = (email) => { const n = String(email || '').split('@')[0].split('.')[0]; return n ? n[0].toUpperCase() + n.slice(1) : '' }
+const DIFF = '[&_del]:mr-0.5 [&_del]:bg-red-100 [&_del]:text-red-800 [&_ins]:bg-green-100 [&_ins]:text-green-900 [&_ins]:no-underline'
+
+/**
+ * The window behind "Ask Claude to check". `ey`: an Early Years issue, which can also be
+ * drafted from the teachers' answers (`draftDefault`: ticked when the issue is mostly empty).
+ */
+export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDefault = false }) {
+  const [draft, setDraft] = useState(ey && draftDefault)
+  const [checkEn, setCheckEn] = useState(true)
+  const [writeVi, setWriteVi] = useState(needVi > 0 || (ey && draftDefault))
+  const [note, setNote] = useState('')
+  const none = !checkEn && !writeVi && !draft
+  return (
+    <Modal open onClose={onClose} title={L('Ask Claude to check', 'Nhờ Claude kiểm tra')}
+      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" disabled={none} onClick={() => onAsk({ check_en: checkEn, write_vi: writeVi, draft: ey && draft, note })}><Sparkles size={16} />{L('Ask Claude', 'Nhờ Claude')}</button></>}>
+      <div className="space-y-3 text-sm text-slate-700">
+        <p>{draft
+          ? L('Claude reads the issue and the teachers\' answers for its week. It usually starts within a few minutes and takes about fifteen.', 'Claude đọc số này và câu trả lời của giáo viên trong tuần. Thường bắt đầu sau vài phút và mất khoảng mười lăm phút.')
+          : L('Claude reads the whole issue. It usually starts within a few minutes and takes about ten.', 'Claude đọc toàn bộ số này. Thường bắt đầu sau vài phút và mất khoảng mười phút.')}</p>
+        {ey && (
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
+            <input type="checkbox" className="mt-1" checked={draft} onChange={(e) => { setDraft(e.target.checked); if (e.target.checked) setWriteVi(true) }} />
+            <span><b className="block text-slate-800">{L('Draft from the teachers\' answers', 'Viết nháp từ câu trả lời của giáo viên')}</b>
+              {L('Claude writes the opening, a section for Nursery and one for Kindergarten, Cooking and Family Reminders from this week\'s answers, as in earlier issues. It writes only in empty boxes and new sections: nothing already written is changed. Photos stay with you.', 'Claude viết phần mở đầu, một mục cho Nursery và một mục cho Kindergarten, mục Nấu ăn và Nhắc nhở cho gia đình từ câu trả lời trong tuần, theo cách các số trước. Claude chỉ viết vào ô trống và mục mới: không sửa phần đã có. Ảnh do bạn thêm.')}</span>
+          </label>
+        )}
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
+          <input type="checkbox" className="mt-1" checked={checkEn} onChange={(e) => setCheckEn(e.target.checked)} />
+          <span><b className="block text-slate-800">{L('Check the English', 'Kiểm tra tiếng Anh')}</b>
+            {L('Spelling, grammar, unclear sentences, dates against the academic calendar, and PRA\'s wording. Its changes come as suggestions beside each part: you use each one or keep yours.', 'Chính tả, ngữ pháp, câu chưa rõ, ngày tháng so với lịch học, và cách dùng từ của PRA. Claude chỉ gợi ý bên cạnh từng phần: bạn chọn dùng gợi ý hoặc giữ bản của mình.')}</span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
+          <input type="checkbox" className="mt-1" checked={writeVi} onChange={(e) => setWriteVi(e.target.checked)} />
+          <span><b className="block text-slate-800">{L('Write the Vietnamese', 'Viết tiếng Việt')}</b>
+            {draft
+              ? L('For everything Claude drafts, and any other part that needs it. Each part Claude writes is marked for someone to read.', 'Cho mọi phần Claude viết nháp, và các phần khác cần dịch. Mỗi phần Claude viết sẽ được đánh dấu để có người đọc lại.')
+              : needVi > 0
+              ? L(`For the ${needVi} part${needVi > 1 ? 's' : ''} that need${needVi > 1 ? '' : 's'} it. Vietnamese someone wrote that still fits is left alone. Each part Claude writes is marked for someone to read.`, `Cho ${needVi} phần cần dịch. Phần tiếng Việt đã có và vẫn đúng sẽ được giữ nguyên. Mỗi phần Claude viết sẽ được đánh dấu để có người đọc lại.`)
+              : L('Every part has its Vietnamese now. Tick this if the English may change after Claude\'s suggestions are used.', 'Hiện mọi phần đều đã có tiếng Việt. Đánh dấu nếu tiếng Anh có thể thay đổi sau khi dùng gợi ý của Claude.')}</span>
+        </label>
+        <label className="block space-y-1"><span className="label">{L('Anything Claude should know', 'Điều Claude cần biết')} <span className="font-normal text-slate-400">{L('optional', 'không bắt buộc')}</span></span>
+          <textarea className="input min-h-[70px]" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={L('e.g. Only the opening and the Showcase part. Keep Seth\'s wording where you can.', 'VD: Chỉ phần mở đầu và phần Showcase. Giữ cách viết của thầy Seth khi có thể.')} /></label>
+        <p className="text-xs text-slate-500">{L('You can go on working meanwhile: what Claude writes appears here by itself. Whoever asks gets an email when it has finished.', 'Trong lúc đó bạn vẫn làm việc bình thường: phần Claude viết sẽ tự hiện ra ở đây. Người nhờ sẽ nhận email khi Claude xong.')}</p>
+      </div>
+    </Modal>
+  )
+}
+
+/** Where Claude is with this issue, and what it found. Office only. */
+export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, onJump, onUseSubject }) {
+  const c = claudeOf(issue)
+  const hideKey = `pra-newsletter-claude-hidden-${issue.id}`
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hideKey) || '' } catch { return '' } })
+  if (!c.status || c.status === 'cancelled') return null
+  const asked = `${L('asked by', 'người nhờ')} ${firstName(c.asked_by) || '?'}, ${fmtWhen(c.asked_on, L)}`
+
+  if (c.status === 'requested') {
+    const when = started?.ok ? L('It usually starts within a few minutes.', 'Thường bắt đầu sau vài phút.')
+      : started && !started.ok ? L(`It starts at its next check (${SWEEP.en}).`, `Claude sẽ bắt đầu ở lần kiểm tra tới (${SWEEP.vi}).`)
+        : L(`It usually starts within a few minutes, or at its next check (${SWEEP.en}).`, `Thường bắt đầu sau vài phút, hoặc ở lần kiểm tra tới (${SWEEP.vi}).`)
+    return (
+      <section className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm text-indigo-950">
+        <Hourglass size={17} className="flex-none text-indigo-600" />
+        <div className="min-w-0 flex-1"><b>{L('Waiting for Claude', 'Đang chờ Claude')}</b> <span className="text-indigo-800/80">· {asked}</span><div className="text-xs text-indigo-800/80">{when}</div></div>
+        <button type="button" className="btn-secondary !py-1 text-xs" onClick={onCancel}>{L('Cancel', 'Huỷ')}</button>
+      </section>
+    )
+  }
+  if (c.status === 'working') {
+    return (
+      <section className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm text-indigo-950">
+        <Sparkles size={17} className="mt-0.5 flex-none animate-pulse text-indigo-600" />
+        <div className="min-w-0 flex-1"><b>{L('Claude is checking this issue', 'Claude đang kiểm tra số này')}</b> <span className="text-indigo-800/80">· {L('since', 'từ')} {fmtWhen(c.started_on, L)}</span>
+          <div className="text-xs text-indigo-800/80">{L('Its Vietnamese and suggestions appear here by themselves. You can go on working; leave the Vietnamese boxes for now.', 'Phần tiếng Việt và gợi ý sẽ tự hiện ra ở đây. Bạn vẫn có thể làm việc; tạm thời đừng sửa các ô tiếng Việt.')}</div></div>
+      </section>
+    )
+  }
+  if (c.status === 'failed') {
+    return (
+      <section className="flex flex-wrap items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <AlertTriangle size={17} className="mt-0.5 flex-none" />
+        <div className="min-w-0 flex-1"><b>{L('Claude could not finish this issue', 'Claude chưa kiểm tra xong số này')}</b> <span className="opacity-80">· {fmtWhen(c.done_on, L)}</span>
+          <div className="text-xs">{c.error || ''} {L('What it wrote before it stopped is kept.', 'Phần đã viết trước khi dừng vẫn được giữ.')}</div></div>
+        <button type="button" className="btn-secondary !py-1 text-xs" onClick={onAskAgain}><Sparkles size={13} />{L('Ask again', 'Nhờ lại')}</button>
+      </section>
+    )
+  }
+
+  // done
+  if (hidden && hidden === c.done_on) return null
+  const sugg = parts.flatMap((p) => openSuggestions(p).map((s) => ({ ...s, part: p.id })))
+  const unread = parts.filter(viUnread)
+  const confirm = Array.isArray(c.to_confirm) ? c.to_confirm : []
+  const subject = String(c.subject || '').trim()
+  const subjectNew = subject && subject !== String(issue.settings?.subject || '').trim()
+  const hide = () => { setHidden(c.done_on); try { localStorage.setItem(hideKey, c.done_on) } catch { /* ignore */ } }
+  return (
+    <section className="space-y-2.5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm text-slate-700">
+      <div className="flex items-start gap-3">
+        <CheckCircle2 size={18} className="mt-0.5 flex-none text-indigo-600" />
+        <div className="min-w-0 flex-1">
+          <b className="text-slate-800">{L('Claude checked this issue', 'Claude đã kiểm tra số này')}</b> <span className="text-slate-500">· {fmtWhen(c.done_on, L)} · {asked}</span>
+          {(c.summary?.en || c.summary?.vi) && <p className="mt-1 leading-relaxed">{L(c.summary?.en || c.summary?.vi, c.summary?.vi || c.summary?.en)}</p>}
+        </div>
+        <button type="button" className="btn-ghost -mr-2 -mt-1 !px-2" onClick={hide} aria-label={L('Hide', 'Ẩn')} title={L('Hide until Claude checks it again', 'Ẩn cho đến khi Claude kiểm tra lại')}><X size={16} /></button>
+      </div>
+      <div className="flex flex-wrap gap-1.5 pl-[30px]">
+        {sugg.length > 0
+          ? <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(sugg[0].part)}>{L(`${sugg.length} suggestion${sugg.length > 1 ? 's' : ''} to look at`, `${sugg.length} gợi ý cần xem`)}<ArrowRight size={12} className="ml-1" /></button>
+          : <span className="chip bg-white text-slate-600 ring-1 ring-slate-200"><Check size={12} className="mr-1" />{L('No suggestions left', 'Không còn gợi ý')}</span>}
+        {unread.length > 0 && <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(unread[0].id)}>{L(`Vietnamese by Claude to read · ${unread.length}`, `Tiếng Việt do Claude viết cần đọc · ${unread.length}`)}<ArrowRight size={12} className="ml-1" /></button>}
+      </div>
+      {confirm.length > 0 && (
+        <div className="pl-[30px]">
+          <div className="label">{L('To confirm', 'Cần xác nhận')}</div>
+          <ul className="space-y-1">
+            {confirm.map((t, i) => (
+              <li key={i} className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[13px] text-amber-900">
+                <span className="min-w-0 flex-1">{L(t.en || t.vi, t.vi || t.en)}</span>
+                {t.part && parts.some((p) => p.id === t.part) && <button type="button" className="flex-none text-xs font-semibold text-pra-blue hover:underline" onClick={() => onJump(t.part)}>{L('Go to it', 'Xem')}</button>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {subjectNew && (
+        <div className="flex flex-wrap items-center gap-2 pl-[30px] text-[13px]">
+          <span className="text-slate-500">{L('Claude suggests the subject:', 'Claude gợi ý tiêu đề:')}</span><b className="text-slate-800">{subject}</b>
+          <button type="button" className="btn-secondary !py-0.5 text-xs" onClick={() => onUseSubject(subject)}>{L('Use it', 'Dùng')}</button>
+        </div>
+      )}
+      <div className="pl-[30px]"><button type="button" className="text-xs font-semibold text-pra-blue hover:underline" onClick={onAskAgain}><Sparkles size={12} className="mr-0.5 inline" />{L('Ask Claude again', 'Nhờ Claude lần nữa')}</button></div>
+    </section>
+  )
+}
+
+const FIELD = {
+  heading: ['Heading', 'Tiêu đề'], body: ['Text', 'Nội dung'], when: ['Date and time line', 'Dòng ngày giờ'], button_label: ['Button words', 'Chữ trên nút'],
+  ask: ['Ask your child', 'Hỏi con nhé'], text: ['What they said', 'Câu nói'], who: ['Who', 'Ai'], blurb: ['One line about it', 'Một câu giới thiệu'],
+}
+const fieldLabel = (path, L) => (path[0] === 'items' ? L('A line of the list', 'Một dòng trong danh sách') : L(...(FIELD[path[1]] || [path.join('.'), path.join('.')])))
+
+/** Claude's suggestions for one part's English, each to use or skip. */
+export function SuggestionBox({ part, canEdit, edit, me, L }) {
+  const list = openSuggestions(part)
+  if (!list.length) return null
+  return (
+    <div className="mx-4 mt-3 space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-indigo-700"><Sparkles size={13} />{L(`Claude suggests${list.length > 1 ? ` · ${list.length}` : ''}`, `Claude gợi ý${list.length > 1 ? ` · ${list.length}` : ''}`)}</div>
+      {list.map((s) => {
+        const was = plain(s.was ?? ''), now = plain(s.value ?? '')
+        return (
+          <div key={s.id} className="rounded-lg border border-indigo-100 bg-white p-2.5 text-[13px] leading-relaxed text-slate-700">
+            <div className="label !mb-1">{fieldLabel(s.path, L)}</div>
+            {was === now
+              ? <p className="text-slate-500">{L('Only the formatting changes (bold, bullets or paragraphs).', 'Chỉ thay đổi định dạng (in đậm, gạch đầu dòng hoặc đoạn văn).')}</p>
+              : <div className={DIFF} dangerouslySetInnerHTML={{ __html: diffWords(was, now) }} />}
+            {(s.why?.en || s.why?.vi) && <p className="mt-1 text-xs text-slate-500">{L(s.why?.en || s.why?.vi, s.why?.vi || s.why?.en)}</p>}
+            {suggestionStale(part, s) && <p className="mt-1 text-xs font-semibold text-amber-700">{L('The English has changed since Claude read it: check that this still fits.', 'Tiếng Anh đã sửa sau khi Claude đọc: hãy xem gợi ý này còn phù hợp không.')}</p>}
+            {canEdit && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className="btn-primary !py-1 text-xs" onClick={() => edit(part.id, acceptEdits(part, s, me), { now: true })}><Check size={13} />{L('Use this', 'Dùng gợi ý')}</button>
+                <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => edit(part.id, keepEdits(s, me), { now: true })}>{L('Keep mine', 'Giữ bản của tôi')}</button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** "Vietnamese by Claude", until someone has read it. */
+export function ViByClaude({ part, canEdit, edit, me, L }) {
+  if (!viUnread(part)) return null
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className="chip bg-indigo-100 text-indigo-800" title={L('Claude wrote this Vietnamese. Read it before the issue goes out.', 'Claude đã viết phần tiếng Việt này. Hãy đọc lại trước khi gửi.')}><Sparkles size={12} className="mr-1" />{L('Vietnamese by Claude', 'Tiếng Việt do Claude viết')}</span>
+      {canEdit && <button type="button" className="text-xs font-semibold text-pra-blue hover:underline" onClick={() => edit(part.id, readEdits(me), { now: true })}>{L("Read, it's fine", 'Đã đọc, ổn')}</button>}
+    </span>
+  )
+}
+
+/** Claude's state as a chip beside the issue's other chips (the list and the editor). */
+export function ClaudeChip({ issue, parts, L }) {
+  const c = claudeOf(issue)
+  if (c.status === 'requested') return <span className="chip bg-indigo-100 text-indigo-800"><Hourglass size={12} className="mr-1" />{L('Waiting for Claude', 'Đang chờ Claude')}</span>
+  if (c.status === 'working') return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{L('Claude is checking', 'Claude đang kiểm tra')}</span>
+  if (c.status === 'failed') return <span className="chip bg-red-100 text-red-700"><AlertTriangle size={12} className="mr-1" />{L('Claude could not finish', 'Claude chưa xong')}</span>
+  if (c.status !== 'done' || issue.status === 'published') return null
+  const n = (parts || []).reduce((k, p) => k + openSuggestions(p).length, 0)
+  const u = (parts || []).filter(viUnread).length
+  if (!n && !u) return null
+  return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{n ? L(`Claude: ${n} suggestion${n > 1 ? 's' : ''}`, `Claude: ${n} gợi ý`) : L(`Vietnamese by Claude to read · ${u}`, `Tiếng Việt do Claude cần đọc · ${u}`)}</span>
+}

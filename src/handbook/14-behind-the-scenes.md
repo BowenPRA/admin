@@ -294,6 +294,25 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 - The client lists the addresses allowed to use it: https://current.pra.edu.vn and the laptop's offline address. When The Current moved to current.pra.edu.vn on 22 September 2026, drafts stopped the next day until the new address was added. Any new address needs adding the same way.
 - The first draft in each browser session opens Google's sign-in for admin@.
 
+### The newsletter routine
+
+- **Ask Claude to check** in the newsletter editor, and Claude chosen under **English is done**, are done by a Claude Code cloud routine, set up like the photo routine. It writes the Vietnamese and suggests changes to the English; it never changes the English, publishes or schedules. It runs on the Claude plan, never the Claude API.
+- **The repository:** BowenPRA/newsletter, private, kept on the laptop at `C:/Users/sbowe/pra-newsletter`. It holds:
+  - the routine's steps and the format of its work (`routine/check-issue.md`)
+  - the house rules for the English and the Vietnamese, and what it has learned from staff (`house/`)
+  - the script that reads the newsletter and writes Claude's work back (`tools/newsletter.mjs`), with exact copies of The Current's newsletter helpers in `tools/lib/`
+  - tests of the database rules and the script on a local Postgres (`tests/`)
+
+  Its README has the setup steps and the routine's settings.
+- **How it starts:** the button marks the issue as asked, then calls the Edge Function `newsletter-claude`, which opens (and at once closes) an issue in BowenPRA/newsletter. The routine's GitHub trigger starts a run within a minute or two. The routine also runs on Thursday and Friday at 12:00 and picks up anything still waiting. Without the function, the button still works; Claude starts at the next of those runs.
+- **The login:** newsletter@pra.edu.vn, role `newsletter`, made by `node scripts/create-newsletter-account.mjs` with the secret key.
+  - It may read the newsletters and the Early Years answers, and through database functions take an issue staff asked about, write its Vietnamese and its suggestions, and say it has finished. In an Early Years draft it may also fill English boxes that are empty and add sections (no photos).
+  - It cannot change the English, the photos or the order, publish, schedule or delete anything, and it cannot touch an issue that is published or scheduled. The database enforces this through `supabase/updates-2026-12-03-newsletter-claude.sql`, which also sends the email to whoever asked. <!-- allow -->
+- **In the cloud:** the login is four variables of the "PRA newsletter" environment (PRA_CURRENT_URL, PRA_CURRENT_KEY, PRA_NEWSLETTER_EMAIL, PRA_NEWSLETTER_PASSWORD). A new password from the script must be pasted there too.
+- **On the laptop:** the login is `.the-current-newsletter.json` in the repository folder; git ignores it.
+- **The start button's key:** a fine-grained GitHub token (BowenPRA, Issues read and write on BowenPRA/newsletter only), saved as the `NL_GH_TOKEN` secret of the function. Setup: `supabase/functions/newsletter-claude/README.md`.
+- **Status:** built and tested on a local copy of the database on 3 December 2026. The same day: the SQL was run (with "one press, at most one run"), the repository pushed and added to the Claude GitHub app, the login made, the "PRA newsletter" environment set up on seth@pra.edu.vn's Claude account, and the routine "PRA newsletter check" made there (claude.ai/code/routines, Thursday and Friday 12:00, a GitHub trigger on new issues, no connectors); its first test run signed in and found nothing waiting. The function `newsletter-claude` is deployed with Verify JWT on, with its GitHub key "The Current: newsletter routine" (expires 3 December 2027) saved as `NL_GH_TOKEN`; a test issue opened by hand started a run at once. The Current's side (the button, the panel and the suggestions) went live on 3 December 2026.
+
 ### The Facebook function
 
 - `supabase/functions/facebook-post` is, today, the one program of PRA's own that runs on a server: it posts to the Facebook Page for the Photos tab. It is deployed in Supabase → **Edge Functions**. Its secrets, the Page's ID and key, are in **Edge Functions** → **Secrets**, never in the code.

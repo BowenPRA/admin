@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { Check, Globe, Languages, Mail, PencilLine } from 'lucide-react'
 import { issueChecks, statusOf } from '../../lib/newsletter/payload'
+import { ClaudeChip } from './ClaudeBits'
 
 /** Whether this signed-in teacher writes this class corner (the same rule as adm_newsletter_can_edit in the database). */
 export function ownsCorner(part, me) {
@@ -22,6 +23,7 @@ export function StatusChips({ issue, parts, L }) {
   if (st === 'published') out.push(<span key="p" className="chip bg-green-100 text-green-800"><Globe size={12} className="mr-1" />{L('Published', 'Đã đăng')}</span>)
   if (st === 'changed') out.push(<span key="c" className="chip bg-amber-100 text-amber-800"><Globe size={12} className="mr-1" />{L('Changed since publishing', 'Đã sửa sau khi đăng')}</span>)
   if (issue.status === 'published' && issue.email?.saved_at) out.push(<span key="e" className="chip bg-white text-green-800 ring-1 ring-green-500"><Mail size={12} className="mr-1" />{L('Email draft saved', 'Đã lưu thư nháp')}</span>)
+  out.push(<ClaudeChip key="claude" issue={issue} parts={parts} L={L} />)
   if (st !== 'published' && c.notes.length) out.push(<span key="n" className="chip bg-amber-50 text-amber-800 ring-1 ring-amber-200">{L(`${c.notes.length} wording note${c.notes.length > 1 ? 's' : ''}`, `${c.notes.length} lưu ý từ ngữ`)}</span>)
   return <span className="inline-flex flex-wrap gap-1">{out}</span>
 }

@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, Eye, Image as ImageIcon, Languages, Lightbulb, Mail, MailCheck, MoreHorizontal, Plus, Send, Trash2, Wand2, X, CheckCheck } from 'lucide-react'
+import { ChevronLeft, Eye, Image as ImageIcon, Languages, Lightbulb, Mail, MailCheck, MoreHorizontal, Plus, Send, Sparkles, Trash2, Wand2, X, CheckCheck } from 'lucide-react'
 import { useAuth } from '../../lib/AuthContext'
 import { useData } from '../../lib/DataContext'
 import { useToast } from '../../lib/toast'
@@ -29,6 +29,8 @@ import { JobChip, isLiveJob, fmtWhen } from '../../components/newsletter/Schedul
 import { listNewsletterJobs } from '../../lib/mail'
 import { NlIcon } from '../../components/newsletter/icons'
 import { Outline, SaveLine, NextStep, cornerCount } from '../../components/newsletter/EditorBits'
+import { AskClaudeModal, ClaudePanel } from '../../components/newsletter/ClaudeBits'
+import { askClaude, cancelClaude, startClaude, claudeBusy, draftLikely, SWEEP } from '../../lib/newsletter/claude'
 
 const FIXED = ['dates', 'reminders', 'opening', 'closing']
 const TRANSLATOR_KEY = 'pra-newsletter-translator'
@@ -74,6 +76,9 @@ function IssueEditor({ id }) {
   const [addAt, setAddAt] = useState(null)
   const [publishing, setPublishing] = useState(false)
   const [testing, setTesting] = useState(false)
+  // "Ask Claude to check": the window, and whether the routine could be started at once.
+  const [askOpen, setAskOpen] = useState(false)
+  const [started, setStarted] = useState(null)
   // The issue's schedule in the outbox (supabase/updates-2026-10-22-mail.sql), if any.
   const [job, setJob] = useState(null)
   const loadJob = () => { if (isOffice) listNewsletterJobs([id]).then((m) => setJob(m[id] || null)).catch(() => setJob(null)) }
@@ -171,13 +176,37 @@ function IssueEditor({ id }) {
     if (!confirm(L(`Remove this ${T.label.toLowerCase()}? What is written in it goes too.`, `Xoá phần "${VI_LABELS[p.type]}" này? Nội dung trong đó cũng bị xoá.`))) return
     if (await iss.removePart(p.id)) (p.data?.photos || []).filter((ph) => !keyInUse(ph.key, p.id)).forEach(dropPhotoFile)
   }
-  const englishDone = async (translator) => {
+  /** Asks Claude to check this issue (everything typed is saved first), then starts the routine. */
+  const askNow = async (opts, { quiet = false } = {}) => {
+    setAskOpen(false)
+    try { await iss.flush() } catch (e) { toast.error(e.message); return }
+    try {
+      await askClaude(issue, opts)
+      await iss.refresh()
+      setStarted(null)
+      const r = await startClaude(issue)
+      setStarted(r)
+      if (!quiet) toast(r.ok ? L('Asked. Claude usually starts within a few minutes; you can go on working.', 'Đã nhờ. Claude thường bắt đầu sau vài phút; bạn cứ làm việc bình thường.')
+        : L(`Asked. Claude starts at its next check (${SWEEP.en}).`, `Đã nhờ. Claude sẽ bắt đầu ở lần kiểm tra tới (${SWEEP.vi}).`))
+    } catch (e) { toast.error(e.message || String(e)) }
+  }
+  const cancelAsk = async () => {
+    try { await cancelClaude(issue) } catch (e) { toast.error(e.message || String(e)) }
+    iss.refresh()
+  }
+  const englishDone = async (translator, opts = {}) => {
     setDoneOpen(false)
     try { localStorage.setItem(TRANSLATOR_KEY, translator) } catch { /* ignore */ }
     try { await iss.flush() } catch (e) { toast.error(e.message); return }
     iss.setSetting('translator', translator)
     const row = await iss.patchIssue({ status: 'english_done' })
     if (!row) return
+    // Claude writes the Vietnamese instead of a person: no To-Do.
+    if (translator === 'claude' && c.needVi.length) {
+      await askNow({ write_vi: true, check_en: !!opts.check_en, note: opts.note || '', via: 'english_done' }, { quiet: true })
+      toast(L('English done. Claude writes the Vietnamese; the panel under the issue says when it starts.', 'Đã xong tiếng Anh. Claude sẽ viết tiếng Việt; khung bên dưới cho biết khi nào bắt đầu.'))
+      return
+    }
     if (!c.needVi.length) { toast(L('Marked as English done. Nothing needs Vietnamese: it is ready to publish.', 'Đã đánh dấu xong tiếng Anh. Không có phần nào cần dịch: đã sẵn sàng để đăng.')); return }
     try {
       const n = await db.todos.save({
@@ -251,6 +280,7 @@ function IssueEditor({ id }) {
               </div>
               {office && (
                 <div className="flex flex-wrap items-center gap-2">
+                  {issue.status !== 'published' && !isLiveJob(job) && !claudeBusy(issue) && <button className="btn-secondary" onClick={() => setAskOpen(true)}><Sparkles size={16} />{L('Ask Claude to check', 'Nhờ Claude kiểm tra')}</button>}
                   {status === 'draft' && <button className="btn-secondary" onClick={() => setDoneOpen(true)}><CheckCheck size={16} />{L('English is done', 'Đã xong tiếng Anh')}</button>}
                   <button className="btn-secondary" onClick={() => flushThen(() => setTesting(true))}><MailCheck size={16} />{L('Send a test…', 'Gửi thử…')}</button>
                   <button className="btn-primary" onClick={() => flushThen(() => setPublishing(true))}><Send size={16} />{publishLabel}</button>
@@ -322,6 +352,7 @@ function IssueEditor({ id }) {
             {office && <NextStep issue={issue} parts={parts} corners={corners} L={L} onEnglishDone={() => setDoneOpen(true)} onPublish={() => flushThen(() => setPublishing(true))} onlyVi={onlyVi} onOnlyVi={() => setOnlyVi(true)} />}
           </section>
 
+          {office && <ClaudePanel issue={issue} parts={parts} L={L} started={started} onAskAgain={() => setAskOpen(true)} onCancel={cancelAsk} onJump={jump} onUseSubject={(s) => iss.setSetting('subject', s)} />}
           {!office && <TeacherHelp L={L} />}
           {office && tips && <ReadTips L={L} onHide={hideTips} />}
           {office && c.unchecked.length > 0 && <NoPhotoList />}
@@ -358,6 +389,7 @@ function IssueEditor({ id }) {
       {testing && <TestDialog issue={issue} job={job} toast={toast} L={L} onClose={() => setTesting(false)} />}
       {publishing && <PublishPanel open onClose={() => { setPublishing(false); loadJob() }} issue={issue} parts={parts} onIssue={iss.replaceIssue} flush={iss.flush} refresh={iss.refresh} L={L} toast={toast} job={job} onJob={setJob} />}
       {doneOpen && <EnglishDoneModal onClose={() => setDoneOpen(false)} onDone={englishDone} needVi={c.needVi.length} L={L} />}
+      {askOpen && <AskClaudeModal onClose={() => setAskOpen(false)} onAsk={(o) => askNow(o)} needVi={c.needVi.length} L={L} ey={issue.edition === 'ey'} draftDefault={draftLikely(issue, parts)} />}
       {coverPick && <PhotoPicker open onClose={() => setCoverPick(false)} issueId={issue.id} max={1} by={me?.email || ''} title={L('Cover photo', 'Ảnh bìa')}
         issuePhotos={parts.flatMap((p) => p.data?.photos || [])} canSeeAlbums={office} onAdd={([p]) => iss.setSetting('cover', p)} />}
     </div>
@@ -386,14 +418,31 @@ function EnglishDoneModal({ onClose, onDone, needVi, L }) {
   const remembered = (() => { try { return localStorage.getItem(TRANSLATOR_KEY) || '' } catch { return '' } })()
   const office = OFFICE_ACCOUNTS.filter((a) => a.access === 'admin')
   const [who, setWho] = useState(remembered || office[0]?.email || '')
+  // Claude can write the Vietnamese instead of a person (src/lib/newsletter/claude.js).
+  const [checkEn, setCheckEn] = useState(true)
+  const [note, setNote] = useState('')
+  const byClaude = who === 'claude' && needVi > 0
   return (
     <Modal open onClose={onClose} title={L('English is done', 'Đã xong tiếng Anh')}
-      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" onClick={() => onDone(who)}><CheckCheck size={16} />{needVi ? L('Send for Vietnamese', 'Gửi đi dịch') : L('Mark as done', 'Đánh dấu xong')}</button></>}>
+      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" onClick={() => onDone(who, { check_en: checkEn, note })}>{byClaude ? <Sparkles size={16} /> : <CheckCheck size={16} />}{byClaude ? L('Ask Claude', 'Nhờ Claude') : needVi ? L('Send for Vietnamese', 'Gửi đi dịch') : L('Mark as done', 'Đánh dấu xong')}</button></>}>
       <div className="space-y-3 text-sm text-slate-700">
-        <p>{needVi ? L(`${needVi} part${needVi > 1 ? 's' : ''} need${needVi > 1 ? '' : 's'} Vietnamese. A To-Do goes to the person below, due Friday, with a link that opens only those parts. It moves to "To check" by itself when the Vietnamese is finished.`, `${needVi} phần cần dịch. Một việc sẽ được giao cho người dưới đây, hạn thứ Sáu, kèm đường dẫn chỉ mở các phần đó. Việc tự chuyển sang "Cần kiểm tra" khi dịch xong.`) : L('Nothing needs Vietnamese: the issue is ready to publish.', 'Không có phần nào cần dịch: số này đã sẵn sàng để đăng.')}</p>
+        <p>{!needVi ? L('Nothing needs Vietnamese: the issue is ready to publish.', 'Không có phần nào cần dịch: số này đã sẵn sàng để đăng.')
+          : byClaude ? L(`${needVi} part${needVi > 1 ? 's' : ''} need${needVi > 1 ? '' : 's'} Vietnamese. Claude writes it, usually within ten minutes or so, and marks each part "Vietnamese by Claude" for someone to read before it goes out. No To-Do is made.`, `${needVi} phần cần dịch. Claude sẽ viết, thường trong khoảng mười phút, và đánh dấu mỗi phần "Tiếng Việt do Claude viết" để có người đọc lại trước khi gửi. Không tạo việc mới.`)
+            : L(`${needVi} part${needVi > 1 ? 's' : ''} need${needVi > 1 ? '' : 's'} Vietnamese. A To-Do goes to the person below, due Friday, with a link that opens only those parts. It moves to "To check" by itself when the Vietnamese is finished.`, `${needVi} phần cần dịch. Một việc sẽ được giao cho người dưới đây, hạn thứ Sáu, kèm đường dẫn chỉ mở các phần đó. Việc tự chuyển sang "Cần kiểm tra" khi dịch xong.`)}</p>
         {needVi > 0 && (
           <label className="block space-y-1"><span className="label">{L('Who writes the Vietnamese', 'Ai dịch tiếng Việt')}</span>
-            <select className="input" value={who} onChange={(e) => setWho(e.target.value)}>{office.map((a) => <option key={a.email} value={a.email}>{a.name}</option>)}</select></label>
+            <select className="input" value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="claude">{L('Claude (about ten minutes)', 'Claude (khoảng mười phút)')}</option>
+              {office.map((a) => <option key={a.email} value={a.email}>{a.name}</option>)}
+            </select></label>
+        )}
+        {byClaude && (
+          <>
+            <label className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-1" checked={checkEn} onChange={(e) => setCheckEn(e.target.checked)} />
+              <span>{L('Also check the English (suggestions beside each part, to use or skip)', 'Kiểm tra cả tiếng Anh (gợi ý bên cạnh từng phần, chọn dùng hoặc bỏ qua)')}</span></label>
+            <label className="block space-y-1"><span className="label">{L('Anything Claude should know', 'Điều Claude cần biết')} <span className="font-normal text-slate-400">{L('optional', 'không bắt buộc')}</span></span>
+              <textarea className="input min-h-[60px]" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          </>
         )}
         <p className="text-xs text-slate-500">{L('You can still change the English after this. Anything changed is flagged for the translator.', 'Sau bước này vẫn có thể sửa tiếng Anh. Phần nào sửa sẽ được đánh dấu cho người dịch.')}</p>
       </div>
