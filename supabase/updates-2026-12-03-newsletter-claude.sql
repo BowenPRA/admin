@@ -7,7 +7,9 @@
 -- file again for those. Later that night the Early Years draft was added (Bowen: "build
 -- it"): 'draft' on ask, the teachers' answers readable, empty English boxes fillable and
 -- new sections addable in a draft. Run the file again for that too. Needs
--- updates-2026-10-22-ey-questions.sql (the answers table) to have been run.
+-- updates-2026-10-22-ey-questions.sql (the answers table) to have been run. Run again by
+-- Bowen on 4 December 2026; the new function, the answers rule and adm_newsletter_claude_add
+-- were checked afterwards with the newsletter login.
 --
 -- Early Years draft: when staff tick "Draft from the teachers' answers" (Early Years issues
 -- only), the routine also reads that week's answers (adm_ey_answers) and writes the opening,
