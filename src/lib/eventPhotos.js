@@ -32,9 +32,11 @@ export const SHAPES = { '4:5': [1440, 1800], '1:1': [1440, 1440], '3:2': [2048, 
 
 const setupHint = 'Event photos are not set up in the database yet. Run supabase/updates-2026-09-28-event-photos.sql in Supabase, then try again.'
 const websiteHint = 'Choosing photos for the website is not set up in the database yet. Run supabase/updates-2026-09-28-event-photos-website.sql in Supabase, then try again.'
+const loosePostHint = 'Facebook posts that belong to no one event are not set up in the database yet. Run supabase/updates-2026-12-08-loose-posts.sql in Supabase, then try again.'
 export const photoError = (e) => {
   const msg = e?.message || String(e)
   if (/'website' column|column .*website.* does not exist/i.test(msg)) return new Error(`${websiteHint} (${msg})`)
+  if (/null value in column "event_id"/i.test(msg)) return new Error(`${loosePostHint} (${msg})`)
   return new Error(/bucket not found|adm_photo_events|adm_event_photos|adm_event_posts|schema cache|does not exist/i.test(msg) ? `${setupHint} (${msg})` : msg)
 }
 
@@ -70,10 +72,14 @@ export const looksOf = (photo) => (onWebsite(photo) ? [photo.look] : LOOKS.filte
 /** The keys a photo has in Storage (none once it is on the website). */
 export const storageKeys = (photo) => Object.values(photo?.files || {}).filter((v) => typeof v === 'string' && /\.jpg$/.test(v) && !/^https?:/.test(v))
 
+// Offline, the pictures brought in from Drive (drivePhotos.js) live in this tab only: key -> blob link.
+export const offlinePictures = new Map()
+
 /** A link the browser can show, or '' while it is not ready. */
 export function fileUrl(key) {
   if (!key) return ''
   if (/^https?:/.test(key)) return key
+  if (!hasSupabase && offlinePictures.has(key)) return offlinePictures.get(key)
   if (!hasSupabase) return import.meta.env.DEV ? `${import.meta.env.BASE_URL}private/event-photos/${key}` : ''
   return links.get(key)?.url || ''
 }

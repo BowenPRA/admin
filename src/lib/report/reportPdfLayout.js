@@ -79,7 +79,7 @@
 // about the same middle line, from the light blue of the logo's wave; the page below it
 // did not move.
 
-import { levelInfo, subjectByKey, firstName, sectionsByTier, reviewRows, sectionTeacher, reportHomeroom, reportSignatures, templateOf, skillGroupsFor, writingFor, fixedDescription, nameParts, printedTeacher, isProgramReport, stayLine, stayLength, ownLayout, optionalPart, skillsRated, homeroomPrints } from './utils'
+import { levelInfo, subjectByKey, firstName, sectionsByTier, reviewRows, sectionTeacher, reportHomeroom, reportSignatures, templateOf, skillGroupsFor, writingFor, fixedDescription, nameParts, printedTeacher, isProgramReport, stayLine, stayLength, ownLayout, optionalPart, skillsRated, homeroomPrints, teacherGroups } from './utils'
 import { reportStrings, reportTitle, periodLabel, yearGroupLabel, roleLabel, pickText } from './strings'
 import { partialFrom } from '../studentRecords'
 import { foldName, nicknameInName } from '../names'
@@ -588,9 +588,13 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
   // starts just after it (it ran through the logo until later that day). The title and
   // its line stand on the rule. The student's photo and name below keep clear of the
   // wave (logoFoot).
-  const logoY = LOGO.top
+  // The Global Program page grouped by teacher has wider margins at the top and bottom
+  // (Bowen, 19 November 2026: "more spacing to the margins (top/bottom) ... so it doesn't feel
+  // as cramped"): the masthead comes down MARGIN.top and the footer up MARGIN.bottom.
+  const MARGIN = own && template.byTeacher ? { top: 14, bottom: 12 } : { top: 0, bottom: 0 }
+  const logoY = LOGO.top + MARGIN.top
   const logoH = LOGO.w * LOGO.aspect
-  const ruleY = RULE_Y
+  const ruleY = RULE_Y + MARGIN.top
   nodes.push({ absolutePosition: { x: X + LOGO.left, y: logoY }, image: 'logo', width: LOGO.w, height: logoH })
   /** The lowest point of the logo's artwork between x0 and x1 (from the margin); -Infinity outside it. */
   const logoFoot = (x0, x1) => {
@@ -636,7 +640,7 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
   const closingText = closingSize || stop < 0 ? closing : `${closing.slice(0, stop + 1)}\n${closing.slice(stop + 2)}`
   const closingNode = { text: closingText, ...closingStyle(closingSize || F.closing) }
   const footLines = closing ? Math.max(1, Math.round(M.height(closingNode, closingW) / ((closingSize || F.closing) * 1.2))) : 1
-  const footY = FOOT_Y - (footLines - 1) * F.closing * 1.2
+  const footY = FOOT_Y - MARGIN.bottom - (footLines - 1) * F.closing * 1.2
 
   // The signature blocks, side by side at the right: each signature above its line, the
   // name and role below it.
@@ -659,7 +663,8 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
   const keyRows = levels.map((l) => KEY_PITCH + (descOf(l) ? Math.max(0, Math.round(M.height(descNode(l, descSize), descW) / (descSize * 1.15)) - 1) * descSize * 1.15 : 0))
   const keyH = sum(keyRows)
   const bandH = Math.max(keyH, sigs.length ? 36 : 0)
-  const bandY = footY - FOOT_GAP - bandH
+  // `let`: the Global Program page grouped by teacher moves the band up to follow a short page.
+  let bandY = footY - FOOT_GAP - bandH
 
   // =========================================================================
   // The foot of the page, drawn last by both pages (the regular one and the Global
@@ -786,15 +791,22 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
   // 3) and a green Next steps box (question 4); and Also Joined, the areas with a level only,
   // two to a line. The homeroom comment, the comments and the next steps share one text size,
   // the largest at which the page fits. The key, signatures and footer are the regular page's.
+  // Since 19 November 2026 (`byTeacher`) a row is a teacher's instead of a subject's: the
+  // teacher's name and each of their classes with its level, then their one comment and next
+  // steps; with less to write, the comments may be set up to 9pt.
   if (own) {
     const commentOf = (s) => writingFor(settings, s.subject_key, report.year_group, report).comment
     const all = [...tiers.academic, ...tiers.specialist, ...tiers.vocational]
-    const subjects = all.filter(commentOf)
+    const grouped = !!template.byTeacher
+    const tGroups = grouped ? teacherGroups(settings, report, sections, teachers).groups : []
+    const subjects = grouped ? tGroups.map((g) => g.lead) : all.filter(commentOf)
     const others = all.filter((s) => !commentOf(s))
     const groups = optionalPart(settings, report, 'skills') && !skillsRated(report) ? [] : skillGroupsFor(settings, report)
     const SUBJ = THEME.academic
     const NEXT = THEME.vocational
-    const SKILLS = { ...THEME.skills, icon: 'languages' }
+    // Nursery and Kindergarten rate their own report's learner skills (How I Learn), the others English in Class.
+    const SKILLS = template.earlyYears ? THEME.skills : { ...THEME.skills, icon: 'languages' }
+    const skillsTitle = title(template.earlyYears ? 'skillsEarly' : 'skills')
     const NAME_W = 80
     const colW = NAME_W - 4
     const bx = X + PAD + NAME_W + 4
@@ -816,10 +828,35 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
       }
       return lead
     }
-    const rows = subjects.map((s) => {
+    // A teacher's row (byTeacher, Bowen 19 November 2026: the classes go "under the section of the
+    // writing ... a bit better spaced"): on the left their first class's icon and the teacher's name, as a subject's
+    // icon and name were; on the right the comment, Next steps, then the teacher's classes in a
+    // strip, each with its icon, name and level as in Also Joined: three to a line where every class
+    // on the page fits that way, else two.
+    const CL = { gap: 7, row: 21, colGap: 14, badge: 15, name: 8.2, badgeD: 24 }
+    const classOf = (s) => {
+      const c = { s, sub: areaOf(s.subject_key), ...nameParts(nameIn(areaOf(s.subject_key))) }
+      // The name block's width (the small lead line or the name, whichever is wider), so the level can follow it.
+      c.blockW = Math.max(M.width({ text: c.head, ...T(CL.name, { ...HEAD_STYLE, pitch: 1 }) }), c.lead ? M.width({ text: c.lead, ...T(F.lead, { pitch: 1 }) }) : 0)
+      return c
+    }
+    const classNeed = (c) => CL.badge + 5 + M.width({ text: c.head, ...T(CL.name, { ...HEAD_STYLE, pitch: 1 }) }) + 8 + pillFit(c.s.level, 200).w
+    const cellW = (cols) => (bw - (cols - 1) * CL.colGap) / cols
+    const stripCols = grouped && tGroups.every((g) => g.sections.every((s) => classNeed(classOf(s)) <= cellW(3))) ? 3 : 2
+    const stripH = (g) => Math.ceil(g.sections.length / stripCols) * CL.row
+    const rows = subjects.map((s, gi) => {
       const sub = areaOf(s.subject_key)
-      const comment = { ...BODY, name: `${sub.name} comment`, x: bx, w: bw, ...picked(s.comment, s.comment_vi) }
-      const next = { ...BODY, name: `${sub.name} next steps`, x: bx + NS.padX, w: bw - 2 * NS.padX, label: `${title('nextSteps')}:`, labelColor: NEXT.deep, ...picked(s.next_focus, s.next_focus_vi) }
+      const g = grouped ? tGroups[gi] : null
+      const who = g ? (g.teacher || sub.name) : sub.name
+      const comment = { ...BODY, name: `${who} comment`, x: bx, w: bw, ...picked(s.comment, s.comment_vi) }
+      const next = { ...BODY, name: `${who} next steps`, x: bx + NS.padX, w: bw - 2 * NS.padX, label: `${title('nextSteps')}:`, labelColor: NEXT.deep, ...picked(s.next_focus, s.next_focus_vi) }
+      if (g) {
+        // The teacher's name under the badge, on two lines if need be (a name shared by two teachers).
+        const nameNode = { text: g.teacher || '', ...T(F.title, { ...HEAD_STYLE, pitch: 1.1, align: 'center' }) }
+        const nameH = g.teacher ? M.height(nameNode, colW) : 0
+        const textH = CL.badgeD + (g.teacher ? 4 + nameH : 0)
+        return { s, sub, g, comment, next, nameNode, textH, classes: g.sections.map(classOf), strip: stripH(g) }
+      }
       const { lead: leadText, head } = nameParts(nameIn(sub))
       const lead = leadText ? leadOf(leadText, colW, SUBJ.deep, 'center') : null
       let wrap = null
@@ -840,8 +877,8 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
     // What each part needs at comment size `s` (and the spacing S in force).
     const commentH = (r, s) => M.height(boxNode(r.comment, s), bw)
     const nextH = (r, s) => M.height(boxNode(r.next, s), r.next.w) + 2 * NS.padY
-    const rowNeed = (r, s) => Math.max(ROW_MIN, r.textH + S.padT + 3, S.padT + commentH(r, s) + NS.gap + nextH(r, s) + S.padB)
-    const iconRow = (r, d) => r.textH + S.padT + S.padB + 6 + d
+    const rowNeed = (r, s) => Math.max(ROW_MIN, r.textH + S.padT + 3, S.padT + commentH(r, s) + NS.gap + nextH(r, s) + (r.g ? CL.gap + r.strip : 0) + S.padB)
+    const iconRow = (r, d) => (r.g ? 0 : r.textH + S.padT + S.padB + 6 + d)
     const SKILL_TOP = 13
     const maxItems = Math.max(0, ...groups.map((g) => g.items.length))
     const skillsNeed = groups.length ? BAR + SKILL_TOP + maxItems * 10.8 + 2 : 0
@@ -856,10 +893,10 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
     const avail = bandY - BAND_GAP - startY
     // The largest comment size at which the page fits as a full page, then the spacing opens
     // as far as it can with room kept for a good-sized subject icon (as on the regular page).
-    const bodySizes = sizesOf({ base: F.body, min: F.bodyMin })
+    const bodySizes = sizesOf({ base: grouped ? 9.5 : F.body, min: F.bodyMin })
     const body = bodySizes.find((s) => total(s) <= avail) ?? bodySizes[bodySizes.length - 1]
     const steps = Array.from({ length: LOOSE_STEPS + 1 }, (_, k) => (LOOSE_STEPS - k) / LOOSE_STEPS)
-    loosen(steps.find((tt) => { loosen(tt); return total(body, ICON_FLOOR) <= avail }) ?? 0)
+    loosen(steps.find((tt) => { loosen(tt); return total(body, grouped ? 0 : ICON_FLOOR) <= avail }) ?? 0)
     checks.bodySize = body
     checks.pitch = BODY.style.pitch
     checks.spare = Math.round((avail - total(body)) * 10) / 10
@@ -873,18 +910,29 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
     // difference (the fullest ones), and their comments are cut and reported, as elsewhere.
     const over = total(body) - avail
     if (over > 0 && rows.length) shareHeight(rowH, Math.max(0, sum(rowH) - over)).forEach((v, i) => { rowH[i] = v })
-    const extra = rows.map((r, i) => Math.max(0, Math.max(ROW_COMFY, iconRow(r, 24)) - rowH[i]))
+    const extra = rows.map((r, i) => (r.g ? 0 : Math.max(0, Math.max(ROW_COMFY, iconRow(r, 24)) - rowH[i])))
     const part = sum(extra) ? Math.min(1, spare / sum(extra)) : 0
     rows.forEach((_, i) => { rowH[i] += extra[i] * part })
     spare -= sum(extra) * part
     const grow = (cap) => { const g = Math.min(cap, spare); spare -= g; return g }
-    const hrH = homeroomNeed(body) + (showHomeroom ? grow(14) : 0)
-    const skH = skillsNeed + (groups.length ? grow(12) : 0)
-    rows.forEach((_, i) => { rowH[i] += grow(Math.min(30, spare / Math.max(1, rows.length - i))) })
+    // A page grouped by teacher has less text, so its room is shared through the page in one even
+    // rhythm (Bowen, 19 November 2026: "more padding and better spacing thruout the doc", then
+    // "cutting down on the dead space"): about 40% to the gaps between its parts, half a gap under
+    // the masthead and half above the key (up to 12pt each), a little to the homeroom row and the
+    // ratings, then up to 12pt to each teacher's row (half above, half below its content). What is
+    // left after that is shared by the gaps too (up to 24pt each), so no part stands half empty.
+    const panels = [true, groups.length, rows.length, others.length].filter(Boolean).length
+    const pool = spare
+    let GX = grouped ? Math.min(12, (pool * 0.4) / panels) : 0
+    spare -= GX * panels // half a gap under the masthead and half above the key
+    const hrH = homeroomNeed(body) + (showHomeroom ? grow(grouped ? Math.min(10, pool * 0.08) : 14) : 0)
+    const skH = skillsNeed + (groups.length ? grow(grouped ? Math.min(12, pool * 0.1) : 12) : 0)
+    rows.forEach((_, i) => { rowH[i] += grow(Math.min(grouped ? 12 : 30, spare / Math.max(1, rows.length - i))) })
     const alH = alsoNeed + (others.length ? grow(8) : 0)
+    if (grouped && spare > 0) { const more = Math.min(24 - GX, spare / panels); GX += more; spare -= more * panels }
 
     // The student, the photo and the homeroom comment, as on the regular page.
-    let y = startY
+    let y = startY + GX / 2
     const colTop = Math.max(y + (hrH - colH) / 2, clearTop)
     const photoY = colTop + (colH - photoD) / 2
     if (photoKey) {
@@ -912,17 +960,17 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
         putLine(hrX + 10, signY, hrW - 15, signature, F.hrSign, { italics: true, color: C.homeroomInk, align: 'right' })
       }
     }
-    y += hrH + S.gap
+    y += hrH + S.gap + GX
 
     // English in Class: the two groups of ratings side by side.
     if (groups.length) {
-      section(X, y, W, skH, SKILLS, title('skills'))
+      section(X, y, W, skH, SKILLS, skillsTitle)
       const x = X + PAD
       const w = W - 2 * PAD
       const gGap = 16
       const gw = (w - gGap * (groups.length - 1)) / groups.length
       const itemsTop = y + BAR + SKILL_TOP
-      const ih = Math.min(13, (y + skH - 2 - itemsTop) / Math.max(1, maxItems))
+      const ih = Math.min(grouped ? 15 : 13, (y + skH - 2 - itemsTop) / Math.max(1, maxItems))
       groups.forEach((g, gi) => {
         const gx = x + gi * (gw + gGap)
         kicker(gx, y + BAR + 2.5, gw, nameIn(g), SKILLS.deep)
@@ -936,14 +984,14 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
           bubbleRow(report.skills?.[it.key], gx + gw - bubblesW(SB), cy, SB)
         })
       })
-      y += skH + S.gap
+      y += skH + S.gap + GX
     }
 
     // Subjects: a row each, the name column on the left, the comment, then Next steps on a pale green panel.
     if (rows.length) {
       const h = BAR + sum(rowH)
       section(X, y, W, h, SUBJ, title('subjects'), title('subjectsNote'))
-      const iconD = Math.min(ICON_MAX, ...rows.map((r, i) => rowH[i] - S.padT - S.padB - 6 - r.textH))
+      const iconD = grouped ? 0 : Math.min(ICON_MAX, ...rows.map((r, i) => rowH[i] - S.padT - S.padB - 6 - r.textH))
       checks.iconSize = iconD >= 14 ? Math.floor(iconD) : 0
       const boxes = []
       let ry = y + BAR
@@ -951,34 +999,66 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
         if (i > 0) line(X + PAD, ry, X + W - PAD, ry, { color: mix(SUBJ.accent, 0.75), lw: 0.6 })
         const nx = X + PAD
         const mid = nx + colW / 2
-        let cy = ry + S.padT + 0.5
-        if (iconD >= 14) {
+        // A teacher's row that has grown keeps its content in the middle, the room shared above and below.
+        const lift = r.g ? Math.max(0, (rowH[i] - rowNeed(r, body)) / 2) : 0
+        let cy = ry + S.padT + 0.5 + lift
+        if (r.g) {
+          // The teacher: the icon of their first class in a circle (as a subject's row had), then the name.
+          const d = CL.badgeD
+          circle(mid, cy + d / 2, d / 2, '#ffffff')
+          strokes.push({ type: 'ellipse', x: mid, y: cy + d / 2, r1: d / 2 - 0.4, r2: d / 2 - 0.4, lineColor: SUBJ.edge, lineWidth: 0.8 })
+          icon(r.classes[0].sub.icon, mid - d * 0.29, cy + d * 0.21, d * 0.58, SUBJ.accent)
+          if (r.g.teacher) put(nx, cy + d + 4, colW, r.nameNode)
+        }
+        if (!r.g && iconD >= 14) {
           circle(mid, cy + iconD / 2, iconD / 2, '#ffffff')
           strokes.push({ type: 'ellipse', x: mid, y: cy + iconD / 2, r1: iconD / 2 - 0.4, r2: iconD / 2 - 0.4, lineColor: SUBJ.edge, lineWidth: 0.8 })
           icon(r.sub.icon, mid - iconD * 0.29, cy + iconD * 0.21, iconD * 0.58, SUBJ.accent)
           cy += iconD + 5
         }
-        if (r.lead) put(nx, cy, colW, r.lead.node)
-        put(nx, cy + r.leadH, colW, r.wrap.node)
-        cy += r.nameH
-        if (r.teacher) {
-          putLine(nx, cy + 1.5, colW, r.teacher, F.teacher, { color: C.muted, align: 'center' })
-          cy += 1.5 + F.teacher * LINE
+        if (!r.g) {
+          if (r.lead) put(nx, cy, colW, r.lead.node)
+          put(nx, cy + r.leadH, colW, r.wrap.node)
+          cy += r.nameH
+          if (r.teacher) {
+            putLine(nx, cy + 1.5, colW, r.teacher, F.teacher, { color: C.muted, align: 'center' })
+            cy += 1.5 + F.teacher * LINE
+          }
+          pill(r.s.level, mid, cy + 4, colW, 'center')
         }
-        pill(r.s.level, mid, cy + 4, colW, 'center')
         // The comment, then the Next steps panel right under it; any room left stays below.
-        const top = ry + S.padT
+        const top = ry + S.padT + lift
         const nh = nextH(r, body)
-        const ch = Math.max(body * 1.3, Math.min(commentH(r, body), rowH[i] - S.padT - S.padB - NS.gap - nh))
+        const ch = Math.max(body * 1.3, Math.min(commentH(r, body), rowH[i] - 2 * lift - S.padT - S.padB - NS.gap - nh - (r.g ? CL.gap + r.strip : 0)))
         boxes.push({ ...r.comment, base: body, y: top, h: ch })
         const ny = top + ch + NS.gap
         rect(bx, ny, bw, nh, { r: 3, fill: NEXT.tint })
         rect(bx, ny, 2.2, nh, { fill: NEXT.accent })
         boxes.push({ ...r.next, base: body, y: ny + NS.padY, h: nh - 2 * NS.padY })
+        // The teacher's classes under the writing: icon, lead and name, level on the right of each cell.
+        if (r.g) {
+          const cw = cellW(stripCols)
+          const sy = ny + nh + CL.gap
+          // Every level in the teacher's strip starts at the same distance from its cell, just after the longest name.
+          const blockW = Math.min(cw - CL.badge - 5 - 10 - 70, Math.max(...r.classes.map((c) => c.blockW)))
+          r.classes.forEach((c, k) => {
+            const cx = bx + (k % stripCols) * (cw + CL.colGap)
+            const cy0 = sy + Math.floor(k / stripCols) * CL.row
+            const midY = cy0 + CL.row / 2
+            badge(c.sub.icon, cx + CL.badge / 2, midY, CL.badge, SUBJ.tint, SUBJ.accent)
+            const tx = cx + CL.badge + 5
+            const px = tx + blockW + 10
+            pill(c.s.level, px, midY - PILL_H / 2, cx + cw - px)
+            const tw = blockW + 4
+            const nameTop = c.lead ? midY - (F.lead * 1.12 + CL.name * HEAD_METRICS.LINE) / 2 + F.lead * 1.12 : midTop(midY, CL.name, true, HF)
+            if (c.lead) putLine(tx, nameTop - F.lead * 1.12, tw, c.lead, F.lead, { color: SUBJ.deep })
+            putLine(tx, nameTop, tw, c.head, CL.name, HEAD_STYLE)
+          })
+        }
         ry += rowH[i]
       })
       placeBoxes(boxes)
-      y += h + S.gap
+      y += h + S.gap + GX
     }
 
     // Also Joined: the areas with a level only, two to a line: icon, lead, name and teacher, level.
@@ -986,6 +1066,13 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
       section(X, y, W, alH, NEXT, title('alsoJoined'), title('alsoJoinedNote'))
       const gap = 16
       const cw = (W - 2 * PAD - gap) / 2
+      // The widest name and teacher in the strip (grouped page): where every level starts.
+      const alsoBlock = Math.min(cw - 20 - 10 - 80, Math.max(0, ...others.map((s) => {
+        const { lead, head } = nameParts(nameIn(areaOf(s.subject_key)))
+        const t = teacherOf(s)
+        const nw = M.width({ text: head, ...T(F.cardTitle, { ...HEAD_STYLE, pitch: 1 }) }) + (t ? 5 + M.width({ text: t, ...T(F.teacher, { pitch: 1 }) }) : 0)
+        return Math.max(nw, lead ? M.width({ text: lead, ...T(F.lead, { pitch: 1 }) }) : 0)
+      })))
       const top = y + BAR + 3 + (alH - alsoNeed) / 2
       others.forEach((s, i) => {
         const col = i % 2
@@ -998,9 +1085,10 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
         const { lead, head } = nameParts(nameIn(sub))
         const mid = cy + ALSO_ROW / 2
         badge(sub.icon, cx + 7.5, mid, 15, NEXT.tint, NEXT.accent)
-        const p = pill(s.level, cx + cw, mid - PILL_H / 2, cw * 0.5, 'right')
         const tx = cx + 20
-        const tw = cw - 20 - p.w - 6
+        // On a page grouped by teacher the level follows the name and teacher, lined up across the strip, as in the teachers' rows.
+        const p = grouped ? pill(s.level, tx + alsoBlock + 10, mid - PILL_H / 2, cx + cw - tx - alsoBlock - 10) : pill(s.level, cx + cw, mid - PILL_H / 2, cw * 0.5, 'right')
+        const tw = grouped ? alsoBlock + 4 : cw - 20 - p.w - 6
         const nameTop = lead ? cy + 2 + F.lead * 1.12 : midTop(mid, F.cardTitle, true, HF)
         if (lead) putLine(tx, cy + 2, tw, lead, F.lead, { color: NEXT.deep })
         const nw = putLine(tx, nameTop, tw, head, F.cardTitle, HEAD_STYLE)
@@ -1010,6 +1098,12 @@ function buildPage(item, M, { proof, icons = {}, headFont = HEAD_FONT, signature
       })
     }
 
+    // A page grouped by teacher that ends well above the key brings the key and signatures up
+    // under it, so the room left is at the foot of the page rather than in the middle.
+    if (grouped) {
+      const end = others.length ? y + alH : y - S.gap - GX
+      bandY = Math.min(bandY, end + BAND_GAP + GX / 2)
+    }
     drawFoot()
     return { fills, strokes, nodes, checks }
   }

@@ -5,8 +5,8 @@
 import { useState } from 'react'
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, Hourglass, Sparkles, X } from 'lucide-react'
 import { Modal } from '../ui'
-import { claudeOf, SWEEP, openSuggestions, suggestionStale, acceptEdits, keepEdits, viUnread, readEdits } from '../../lib/newsletter/claude'
-import { diffWords, plain } from '../../lib/newsletter/text'
+import { claudeOf, SWEEP, openSuggestions, suggestionStale, acceptEdits, keepEdits, viUnread, readEdits, formatUnread, formatUndoable, formatUndoEdits, formatReadEdits } from '../../lib/newsletter/claude'
+import { cleanHtml, diffWords, plain } from '../../lib/newsletter/text'
 import { fmtWhen } from './ScheduleBits'
 
 const firstName = (email) => { const n = String(email || '').split('@')[0].split('.')[0]; return n ? n[0].toUpperCase() + n.slice(1) : '' }
@@ -19,12 +19,13 @@ const DIFF = '[&_del]:mr-0.5 [&_del]:bg-red-100 [&_del]:text-red-800 [&_ins]:bg-
 export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDefault = false }) {
   const [draft, setDraft] = useState(ey && draftDefault)
   const [checkEn, setCheckEn] = useState(true)
+  const [format, setFormat] = useState(true)
   const [writeVi, setWriteVi] = useState(needVi > 0 || (ey && draftDefault))
   const [note, setNote] = useState('')
-  const none = !checkEn && !writeVi && !draft
+  const none = !checkEn && !writeVi && !draft && !format
   return (
     <Modal open onClose={onClose} title={L('Ask Claude to check', 'Nhờ Claude kiểm tra')}
-      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" disabled={none} onClick={() => onAsk({ check_en: checkEn, write_vi: writeVi, draft: ey && draft, note })}><Sparkles size={16} />{L('Ask Claude', 'Nhờ Claude')}</button></>}>
+      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" disabled={none} onClick={() => onAsk({ check_en: checkEn, write_vi: writeVi, draft: ey && draft, format, note })}><Sparkles size={16} />{L('Ask Claude', 'Nhờ Claude')}</button></>}>
       <div className="space-y-3 text-sm text-slate-700">
         <p>{draft
           ? L('Claude reads the issue and the teachers\' answers for its week. It usually starts within a few minutes and takes about fifteen.', 'Claude đọc số này và câu trả lời của giáo viên trong tuần. Thường bắt đầu sau vài phút và mất khoảng mười lăm phút.')
@@ -40,6 +41,11 @@ export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDef
           <input type="checkbox" className="mt-1" checked={checkEn} onChange={(e) => setCheckEn(e.target.checked)} />
           <span><b className="block text-slate-800">{L('Check the English', 'Kiểm tra tiếng Anh')}</b>
             {L('Spelling, grammar, unclear sentences, dates against the academic calendar, and PRA\'s wording. Its changes come as suggestions beside each part: you use each one or keep yours.', 'Chính tả, ngữ pháp, câu chưa rõ, ngày tháng so với lịch học, và cách dùng từ của PRA. Claude chỉ gợi ý bên cạnh từng phần: bạn chọn dùng gợi ý hoặc giữ bản của mình.')}</span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
+          <input type="checkbox" className="mt-1" checked={format} onChange={(e) => setFormat(e.target.checked)} />
+          <span><b className="block text-slate-800">{L('Fix the formatting', 'Sửa định dạng')}</b>
+            {L('Bullets, bold for what families must do, lists of dates and paragraphs. Claude changes the formatting itself, in the English and the Vietnamese; the words stay exactly as you wrote them. Each part it changes is marked, with Undo.', 'Gạch đầu dòng, in đậm điều gia đình cần làm, danh sách ngày và đoạn văn. Claude tự sửa định dạng ở cả tiếng Anh và tiếng Việt; chữ giữ nguyên như bạn viết. Mỗi phần Claude sửa sẽ được đánh dấu, có nút Hoàn tác.')}</span>
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
           <input type="checkbox" className="mt-1" checked={writeVi} onChange={(e) => setWriteVi(e.target.checked)} />
@@ -83,7 +89,9 @@ export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, on
       <section className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm text-indigo-950">
         <Sparkles size={17} className="mt-0.5 flex-none animate-pulse text-indigo-600" />
         <div className="min-w-0 flex-1"><b>{L('Claude is checking this issue', 'Claude đang kiểm tra số này')}</b> <span className="text-indigo-800/80">· {L('since', 'từ')} {fmtWhen(c.started_on, L)}</span>
-          <div className="text-xs text-indigo-800/80">{L('Its Vietnamese and suggestions appear here by themselves. You can go on working; leave the Vietnamese boxes for now.', 'Phần tiếng Việt và gợi ý sẽ tự hiện ra ở đây. Bạn vẫn có thể làm việc; tạm thời đừng sửa các ô tiếng Việt.')}</div></div>
+          <div className="text-xs text-indigo-800/80">{c.format
+            ? L('Its changes appear here by themselves. You can go on working; leave the text boxes and the Vietnamese for now (a text you change meanwhile keeps your formatting).', 'Các thay đổi của Claude sẽ tự hiện ra ở đây. Bạn vẫn có thể làm việc; tạm thời đừng sửa các ô nội dung và tiếng Việt (ô bạn sửa trong lúc này sẽ giữ định dạng của bạn).')
+            : L('Its Vietnamese and suggestions appear here by themselves. You can go on working; leave the Vietnamese boxes for now.', 'Phần tiếng Việt và gợi ý sẽ tự hiện ra ở đây. Bạn vẫn có thể làm việc; tạm thời đừng sửa các ô tiếng Việt.')}</div></div>
       </section>
     )
   }
@@ -102,6 +110,7 @@ export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, on
   if (hidden && hidden === c.done_on) return null
   const sugg = parts.flatMap((p) => openSuggestions(p).map((s) => ({ ...s, part: p.id })))
   const unread = parts.filter(viUnread)
+  const reformatted = parts.filter(formatUnread)
   const confirm = Array.isArray(c.to_confirm) ? c.to_confirm : []
   const subject = String(c.subject || '').trim()
   const subjectNew = subject && subject !== String(issue.settings?.subject || '').trim()
@@ -120,6 +129,7 @@ export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, on
         {sugg.length > 0
           ? <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(sugg[0].part)}>{L(`${sugg.length} suggestion${sugg.length > 1 ? 's' : ''} to look at`, `${sugg.length} gợi ý cần xem`)}<ArrowRight size={12} className="ml-1" /></button>
           : <span className="chip bg-white text-slate-600 ring-1 ring-slate-200"><Check size={12} className="mr-1" />{L('No suggestions left', 'Không còn gợi ý')}</span>}
+        {reformatted.length > 0 && <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(reformatted[0].id)}>{L(`Formatting by Claude to look at · ${reformatted.length}`, `Định dạng do Claude sửa cần xem · ${reformatted.length}`)}<ArrowRight size={12} className="ml-1" /></button>}
         {unread.length > 0 && <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(unread[0].id)}>{L(`Vietnamese by Claude to read · ${unread.length}`, `Tiếng Việt do Claude viết cần đọc · ${unread.length}`)}<ArrowRight size={12} className="ml-1" /></button>}
       </div>
       {confirm.length > 0 && (
@@ -152,7 +162,25 @@ const FIELD = {
 }
 const fieldLabel = (path, L) => (path[0] === 'items' ? L('A line of the list', 'Một dòng trong danh sách') : L(...(FIELD[path[1]] || [path.join('.'), path.join('.')])))
 
-/** Claude's suggestions for one part's English, each to use or skip. */
+// A text box's formatting with the words taken out: its paragraphs, bullets, bold and links in order.
+const shapeOf = (html) => cleanHtml(html).replace(/>[^<]+</g, '><').replace(/^[^<]+|[^>]+$/g, '')
+const LOOK = '[&_a]:text-pra-blue [&_a]:underline [&_b]:font-semibold [&_b]:text-slate-900 [&_li]:my-0.5 [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5'
+
+/** A text box as it will look (its cleaned HTML: paragraphs, bullets, bold, links). */
+function Looks({ label, html, mine }) {
+  return (
+    <div className={`rounded-md border px-2.5 py-1.5 ${mine ? 'border-slate-200 bg-slate-50' : 'border-indigo-200 bg-indigo-50/40'}`}>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</div>
+      <div className={LOOK} dangerouslySetInnerHTML={{ __html: cleanHtml(html ?? '') }} />
+    </div>
+  )
+}
+
+/**
+ * Claude's suggestions for one part's English, each to use or skip. Changed words show as a
+ * word-by-word diff; a change to the formatting (bullets, bold, paragraphs) shows as the text
+ * will look, beside how it looks now when the words stay the same (10 December 2026).
+ */
 export function SuggestionBox({ part, canEdit, edit, me, L }) {
   const list = openSuggestions(part)
   if (!list.length) return null
@@ -161,12 +189,25 @@ export function SuggestionBox({ part, canEdit, edit, me, L }) {
       <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-indigo-700"><Sparkles size={13} />{L(`Claude suggests${list.length > 1 ? ` · ${list.length}` : ''}`, `Claude gợi ý${list.length > 1 ? ` · ${list.length}` : ''}`)}</div>
       {list.map((s) => {
         const was = plain(s.was ?? ''), now = plain(s.value ?? '')
+        const html = s.path[0] !== 'items' && s.path[s.path.length - 1] === 'body'
+        const formatting = html && cleanHtml(s.was ?? '') !== cleanHtml(s.value ?? '') && (was === now || shapeOf(s.was ?? '') !== shapeOf(s.value ?? ''))
         return (
           <div key={s.id} className="rounded-lg border border-indigo-100 bg-white p-2.5 text-[13px] leading-relaxed text-slate-700">
             <div className="label !mb-1">{fieldLabel(s.path, L)}</div>
-            {was === now
-              ? <p className="text-slate-500">{L('Only the formatting changes (bold, bullets or paragraphs).', 'Chỉ thay đổi định dạng (in đậm, gạch đầu dòng hoặc đoạn văn).')}</p>
-              : <div className={DIFF} dangerouslySetInnerHTML={{ __html: diffWords(was, now) }} />}
+            {!was && now && <p className="text-xs text-slate-500">{L('Empty now.', 'Hiện đang trống.')}</p>}
+            {was !== now && <div className={DIFF} dangerouslySetInnerHTML={{ __html: diffWords(was, now) }} />}
+            {formatting && (
+              <div className={was !== now ? 'mt-2' : ''}>
+                <p className="text-xs text-slate-500">{was === now
+                  ? L('Only the formatting changes (bold, bullets or paragraphs); the words stay the same.', 'Chỉ thay đổi định dạng (in đậm, gạch đầu dòng hoặc đoạn văn); chữ giữ nguyên.')
+                  : L('The formatting changes too. With the change it looks like this:', 'Định dạng cũng thay đổi. Sau khi sửa sẽ trông như sau:')}</p>
+                <div className={`mt-1 grid gap-2 ${was === now ? 'sm:grid-cols-2' : ''}`}>
+                  {was === now && <Looks label={L('Now', 'Hiện tại')} html={s.was} mine />}
+                  <Looks label={L('With the change', 'Sau khi sửa')} html={s.value} />
+                </div>
+              </div>
+            )}
+            {was === now && !formatting && <p className="text-slate-500">{L('Only the formatting changes (bold, bullets or paragraphs).', 'Chỉ thay đổi định dạng (in đậm, gạch đầu dòng hoặc đoạn văn).')}</p>}
             {(s.why?.en || s.why?.vi) && <p className="mt-1 text-xs text-slate-500">{L(s.why?.en || s.why?.vi, s.why?.vi || s.why?.en)}</p>}
             {suggestionStale(part, s) && <p className="mt-1 text-xs font-semibold text-amber-700">{L('The English has changed since Claude read it: check that this still fits.', 'Tiếng Anh đã sửa sau khi Claude đọc: hãy xem gợi ý này còn phù hợp không.')}</p>}
             {canEdit && (
@@ -193,6 +234,21 @@ export function ViByClaude({ part, canEdit, edit, me, L }) {
   )
 }
 
+/**
+ * "Formatting by Claude" (Fix the formatting, 11 Dec 2026), until someone looks at it: Undo puts
+ * back what was there (only while nobody has changed those boxes since); Looks fine keeps it.
+ */
+export function FormatByClaude({ part, canEdit, edit, me, L }) {
+  if (!formatUnread(part)) return null
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="chip bg-indigo-100 text-indigo-800" title={L('Claude changed the formatting of this part (bullets, bold, paragraphs). The words are as you wrote them.', 'Claude đã sửa định dạng phần này (gạch đầu dòng, in đậm, đoạn văn). Chữ giữ nguyên như bạn viết.')}><Sparkles size={12} className="mr-1" />{L('Formatting by Claude', 'Định dạng do Claude sửa')}</span>
+      {canEdit && formatUndoable(part) && <button type="button" className="text-xs font-semibold text-pra-blue hover:underline" onClick={() => edit(part.id, formatUndoEdits(part, me), { now: true })}>{L('Undo', 'Hoàn tác')}</button>}
+      {canEdit && <button type="button" className="text-xs font-semibold text-pra-blue hover:underline" onClick={() => edit(part.id, formatReadEdits(me), { now: true })}>{L('Looks fine', 'Ổn rồi')}</button>}
+    </span>
+  )
+}
+
 /** Claude's state as a chip beside the issue's other chips (the list and the editor). */
 export function ClaudeChip({ issue, parts, L }) {
   const c = claudeOf(issue)
@@ -202,6 +258,7 @@ export function ClaudeChip({ issue, parts, L }) {
   if (c.status !== 'done' || issue.status === 'published') return null
   const n = (parts || []).reduce((k, p) => k + openSuggestions(p).length, 0)
   const u = (parts || []).filter(viUnread).length
-  if (!n && !u) return null
-  return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{n ? L(`Claude: ${n} suggestion${n > 1 ? 's' : ''}`, `Claude: ${n} gợi ý`) : L(`Vietnamese by Claude to read · ${u}`, `Tiếng Việt do Claude cần đọc · ${u}`)}</span>
+  const f = (parts || []).filter(formatUnread).length
+  if (!n && !u && !f) return null
+  return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{n ? L(`Claude: ${n} suggestion${n > 1 ? 's' : ''}`, `Claude: ${n} gợi ý`) : u ? L(`Vietnamese by Claude to read · ${u}`, `Tiếng Việt do Claude cần đọc · ${u}`) : L(`Formatting by Claude to look at · ${f}`, `Định dạng do Claude sửa cần xem · ${f}`)}</span>
 }

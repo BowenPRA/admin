@@ -22,6 +22,7 @@ import { emailIssues, addressesIn } from './emailCheck'
 import { emailsOf as leadEmails, todayIso } from './leads'
 import { suggestClass } from './placement'
 import { dayText } from './studentDates'
+import { trialMailState } from './trial'
 
 export const onboardingOf = (s) => (s?.onboarding && typeof s.onboarding === 'object' && !Array.isArray(s.onboarding) ? s.onboarding : null)
 /** On the checklist: every pending student, and an enrolled one whose checklist was started and is not closed. */
@@ -201,6 +202,11 @@ export function checklistFor(s, ctx = {}, lang = 'en', today = todayIso()) {
   if (form) add({ id: 'form', state: 'done', label: 'obForm', detail: ['obFormValue', { date: dayText(isoDay(form.submitted_at || form.created_at), lang) }], actions: ['openForm'], form })
   else if (formElsewhere) add({ id: 'form', state: 'done', label: 'obForm', detail: ['obFormElsewhere', {}], record: formElsewhere, actions: ['undoFormElsewhere'] })
   else add({ id: 'form', state: 'open', label: 'obForm', detail: ['obFormNone', {}], actions: ['formElsewhere'] })
+
+  // The trial-day email (lib/trialMail.js): while a trial is still to come, or once one went.
+  const tm = trialMailState(s, { today })
+  if (tm?.sent) add({ id: 'trial_mail', state: 'done', label: 'obTrialMail', detail: ['obTrialMailSent', { date: dayText(isoDay(tm.rec.at), lang), to: tm.rec.to || '?' }], actions: ['trialMail'] })
+  else if (tm) add({ id: 'trial_mail', state: 'open', label: 'obTrialMail', detail: [tm.moved ? 'obTrialMailMoved' : 'obTrialMailOpen', { date: dayText(tm.tr.from, lang), was: tm.moved ? dayText(isoDay(tm.rec.for), lang) : '' }], actions: ['trialMail'] })
 
   // Steps a person does outside The Current.
   if (form?.photo_consent === 'private') {

@@ -68,13 +68,13 @@ function SettingsForm({ data }) {
     setBusy(true); setMsg(''); setFailed(false)
     try {
       const [invoices, payments] = await Promise.all([db.invoices.list(), db.payments.list()])
-      exportWorkbook({ invoices, payments, students: data.students, families: data.families })
+      exportWorkbook({ invoices, payments, students: data.students, families: data.families, calendar: data.calendar })
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
 
   const exportStudents = async () => {
     setBusy(true); setMsg(''); setFailed(false)
-    try { await exportStudentList({ list: officeOrder(data.students), students: data.students, families: data.families, label: 'All students', schoolYear: fees.schoolYear }) }
+    try { await exportStudentList({ list: officeOrder(data.students), students: data.students, families: data.families, label: 'All students', schoolYear: fees.schoolYear, calendar: data.calendar }) }
     catch (e) { fail(e) } finally { setBusy(false) }
   }
 

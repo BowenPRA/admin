@@ -97,23 +97,42 @@ Every Upper Secondary student pays the Acellus (online) fee, and so does every Y
 
 ### Proration
 
-For a student who joins or leaves part-way through a quarter, on a **Pay by quarter** invoice:
+For a student who joins or leaves part-way through a quarter, on a **Pay by quarter** invoice. Tuition is charged in whole weeks: Bowen set this rule on 11 November 2026.
 
-1. In **3. Options for each student**, open **Prorated quarters**.
-2. Tick the quarter and type the **Class days to charge**.
-3. **Same for all students** copies it to the siblings.
+1. In **3. Options for each student**, find **Prorated quarters** in the student's box. It is one line until it is needed: press **Set dates or days** to open it. It is already open when the student record has a start date or an expected end date inside a quarter being billed, and it stays open once a date or a number of days is set.
+2. Pick the **First day** (for a student who is leaving, the **Last day**). When the student record has a start date or an expected end date inside the year, a link under the box fills it in.
+3. The Current counts the class days from the academic calendar and fills in the quarter. A blue line says what it counted, for example "Quarter 2: 23 of 45 class days charged for tuition (5 weeks, Mon 16 Nov to Thu 17 Dec). Meals: 21 days, the days actually here."
+4. **Same for all students** copies the dates and the days to the siblings.
 
-The tuition for that quarter becomes the quarter price × days ÷ 45, rounded to the nearest 1,000 VND. Meal days follow the prorated days. The invoice prints a line such as "(Quarter 1: 30 of 45 days)".
+How the days are counted:
+
+- Tuition for the quarter is the quarter price × the class days charged ÷ 45, rounded to the nearest 1,000 VND. The invoice prints a line such as "(Quarter 2: 23 of 45 days)".
+- Class days are Monday to Friday, less the closed days and the make-up days in the academic calendar.
+- Tuition counts whole weeks. A first day on a Wednesday is charged from that week's Monday. A last day on a Wednesday is charged to that week's Friday. A first day on a Saturday or Sunday counts from the Monday after.
+- Meals are not rounded. Meal days count from the first day itself to the last day itself, for the quarters ticked to bill.
+- Only the quarter the date falls in is prorated. A quarter that ended before the first day keeps its price in the table and is unticked from **Quarters to bill now**. If that leaves nothing ticked, the quarter the student starts in is ticked. A notice at the bottom of the screen says which quarters changed.
+- A quarter is unticked this way only when nobody on the invoice is here in it. A brother or sister who has been here all year keeps their quarters.
+- If the prorated quarter is not ticked to bill, the blue line says so and offers a button to tick it.
+- Transport months do not follow the dates. Change **Months** by hand if the family should pay for fewer.
+- The number can still be typed by hand: tick the quarter and type the **Class days to charge**. When a date is set and the number was changed, a link under it goes back to the counted days. **Clear the dates** removes both dates and the days they set.
+- The dates are saved with the invoice, so **Rebuild from options** shows them again. They are not written to the student record.
+
+A worked example: a Kindergarten student starts on Wednesday 18 November 2026, in Quarter 2 (15 October to 17 December). Tuition is charged from Monday 16 November, which is 23 class days because 24 November is closed: 44,000,000 × 23 ÷ 45 = 22,489,000. Meals are the 21 days from 18 November: 21 × 75,000 = 1,575,000.
+
+The same rules are in the builder, under **How the days are counted** in the Prorated quarters box. The counting is in the code (`src/lib/invoiceDates.js`); changing the rule means asking Claude and a deploy.
+
+> **Careful:** the calendar's closed days give 44 class days for Quarter 4, where the schedule says 45 (April has 17 class days in the month list and 16 by the closed days). The Current takes the quarter's 45 and subtracts the class days missed, so a full quarter is always 45 of 45. A Quarter 4 proration can be one day higher than a count by hand until the calendar is corrected (found 11 November 2026).
 
 ### A student who joins after Quarter 1
 
 A student who joins in Quarter 2 can pay for Quarters 2, 3 and 4 on one invoice: choose **Pay by quarter** and the period **Quarters 2, 3 and 4**, which ticks those three quarters.
 
 - The invoice still prints every quarter's price, Quarter 1 included, and the **Full Year Tuition** is all four quarters. Only Quarters 2, 3 and 4 are shaded, and the blue **Tuition due in this payment** box under them gives what this invoice asks for. Bowen chose this on 20 October 2026: the shading and the box show what the family pays, so the Quarter 1 price can stay. (That morning, for a few hours, the table left out quarters that ended before the student's start date.)
-- If a quarter that is ticked to bill ended before the student's **Start date**, the builder warns: this catches Quarter 1 still ticked from the default. A wrong start date is corrected on the student record.
+- A new invoice starts on the quarter in progress (in a break, the one about to begin). Until 11 November 2026 it always started on Quarter 1.
+- If a quarter that is ticked to bill ended before the student's first day, the builder warns. The first day is the **First day** picked under **Prorated quarters**, or else the **Start date** on the student record. A wrong start date is corrected on the student record.
 - A **Tuition override** is the full-year price, shared over the four quarters in the schedule's proportions.
 - The newcomer pays the full-price Quarter 4 (see "Quarter 4" below) and, unless they are in the Global Program, the admission fee.
-- A child who joins part-way through Quarter 2 is charged for the days attended with **Prorated quarters** (see "Proration" above).
+- A child who joins part-way through Quarter 2 is charged from the week they join: pick the **First day** under **Prorated quarters** (see "Proration" above).
 
 ### Quarter 4
 
@@ -134,7 +153,9 @@ The **Staff child (materials + meals)** plan charges learning materials per mont
 
 - On every table of an invoice the priciest child comes first. The sibling discount then lands on the child at the bottom.
 - The due date is the plan's deadline (or the deadline of the first quarter or installment being billed). If that date has already passed, the due date becomes one week after the issue date. It prints in a red bar under the total.
-- The due date can be set by hand in the builder or on the invoice page; **Use the date from the plan** goes back to the automatic one.
+- The due date can be set by hand in the builder or on the invoice page; **Use the date from the plan** goes back to the automatic one. **In 7 days** and **In 14 days** set it from today, on both pages.
+- In the builder a line under the date says where it came from: worked out from the payment plan, one week after the issue date because the deadline has passed (it names the deadline), one week after the issue date because the plan has no deadline, or set by hand.
+- Under every date box on the invoice pages the date is written out with its weekday, for example "Wed 18 Nov 2026". The box itself shows the date the way the browser is set up (month first on some computers), so read the line under it.
 
 ### The expected end date
 
@@ -142,33 +163,36 @@ A student whose expected end date comes before every quarter on an invoice is le
 
 ### Discounts the app does not apply by itself
 
-The app knows one sibling percentage and nothing else. Anything else agreed with a family goes in by hand, as an **Extra discount %** (on the main tuition only) or a **Tuition override (VND, blank = schedule)**. On 23 September 2026 the website announced a Global Program sibling offer (10% off the first child, 15% off the second, until December 2026) and 35% off Nursery and Kindergarten tuition for the rest of the year; neither is built into the app (not checked since 15 October 2026).
+The app knows one sibling percentage and nothing else. Anything else agreed with a family goes in by hand, as an **Extra discount %** (on the main tuition only) or a **Tuition override** (the full-year price in VND; the line under the box gives the price from the fee schedule, which a blank box uses). On 23 September 2026 the website announced a Global Program sibling offer (10% off the first child, 15% off the second, until December 2026) and 35% off Nursery and Kindergarten tuition for the rest of the year; neither is built into the app (not checked since 15 October 2026).
 
 ## Making an invoice
 
-The **Invoice builder** is **Office** → **Invoices** → **New invoice**. The live total is on the right the whole time.
+The **Invoice builder** is **Office** → **Invoices** → **New invoice**. The card **This invoice** on the right follows every choice: who is on the invoice, the plan and period, each line as it will print, the deductions, the **Total to pay** and the due date. On a narrow screen the total and the green button stay at the bottom of the screen. The screens were reworked on 11 November 2026 to be easier to read; nothing about the prices changed.
 
-1. **1. Choose students.** Pick a family and all its children come along, or tick students one by one. **Include inactive** shows past students; picking one offers to bring them back as Pending, with the year group worked out from the birthday.
-2. **2. Payment plan and period.** Choose the **Payment plan**: **Full year - Early Bird**, **Full year - Standard**, **Pay by quarter** (tick the **Quarters to bill now**), **Installments (custom %)** (60/40 with due dates by default), **Weekly (Global / Vocational / Summer)**, **Trial day only**, **Staff child (materials + meals)** or **No tuition (meals / transport / fees only)**. Choose the period (Full year, Semester 1 or 2, Quarters 2, 3 and 4, Quarter 1 to 4, or Custom period). On **Pay by quarter** the period and the ticked quarters move together: choosing Semester 2 ticks Quarters 3 and 4, and ticking quarters by hand names the period after them (for example "Quarters 2 and 3"). Here too: the sibling discount, the **Due date** and the **Invoice language** (English or Vietnamese; it starts as the family's preferred language).
-3. **3. Options for each student.** For each child: **Year / level** and **Program** for this invoice, the tuition override, extra discount, **Full-price Quarter 4**, the Upper Secondary boxes, **Meals** (days × rate), **Transport** (months × zone), **New student admission fee**, trial days, weeks, months of materials, and **Prorated quarters**.
-4. **4. Deductions and notes.** **Already paid / deposits** (**Add deduction**, then a label and an amount), **Extra notes on the invoice**, **Cash payment only (hide bank details)**, and **Show force majeure clause** (on by default).
+1. **1. Choose students.** Pick a family and all its children come along, or tick students one by one. **Include inactive** shows past students; picking one offers to bring them back as Pending, with the year group worked out from the birthday. **Someone not in The Current** adds a person who has no student record at all (see below). Under the list, **On this invoice** names everyone chosen; the × beside a name takes that student off.
+2. **2. Payment plan and period.** Choose the **Payment plan**: **Full year - Early Bird**, **Full year - Standard**, **Pay by quarter** (tick the **Quarters to bill now**), **Installments (custom %)** (60/40 with due dates by default), **Weekly (Global / Vocational / Summer)**, **Trial day only**, **Staff child (materials + meals)** or **No tuition (meals / transport / fees only)**. Choose the period (Full year, Semester 1 or 2, Quarters 2, 3 and 4, Quarter 1 to 4, or Custom period). Each quarter under **Quarters to bill now** is a box with its dates and its deadline, and the quarter in progress is marked **now** (in a break, the one about to begin is marked **next**). On **Installments**, **Full-year price to split** chooses the price the percentages are taken from, the payment this invoice bills is the one marked **billed now**, and a line under the list says whether the payments add up to 100%. For a **Custom period**, pick the **First day of the period** and the **Last day of the period**: the two descriptions, the meal days and the weeks are filled in from the calendar and can still be changed by hand. On **Pay by quarter** the period and the ticked quarters move together: choosing Semester 2 ticks Quarters 3 and 4, and ticking quarters by hand names the period after them (for example "Quarters 2 and 3"). At the bottom of the card: the **Due date**, the **Invoice language** (English or Vietnamese; it starts as the family's preferred language) and, with two or more children, the sibling discount.
+3. **3. Options for each student.** One box for each child, with **Remove** at its top right (it takes the child off this invoice only). In it: **Year / level** and **Program** for this invoice, the **Tuition override**, the extra discount, **Full-price Quarter 4**, the Upper Secondary boxes, **Prorated quarters** with the **First day** and **Last day** (press **Set dates or days** to open it), **Meals** (days × rate), **Transport** (months × zone) and **Other fees** (**New student admission fee** and trial days). Meals and transport show what they come to. A weekly invoice has weeks and a rate; a staff child has months of materials.
+4. **4. Deductions and notes.** **Already paid / deposits** (**Add deduction**, then what was paid and the amount), **Extra notes on the invoice** (**Add note**), and under **On the printed invoice**: **Cash payment only (hide bank details)** and **Show force majeure clause** (on by default).
 5. Press **Create invoice**. The invoice opens on its own page with its number.
 
 - Meals start ticked for every student whose **Meals at PRA** is Yes or not answered, and unticked for No.
 - The admission fee row appears only when the student's **New student** box is ticked. For a Global Program child, leave it unticked.
-- The printed invoice is headed "Fee announcement" in English.
+- A student comes onto the invoice with their Program worked out from their start and expected end dates (since 11 December 2026): a stay on the roll for under 60% of every quarter it touches is the Global Program, so the tuition heading reads "TUITION FEE FOR GLOBAL PROGRAM" and the student "Year 3 (Global Program)". The student list on the left shows the same. The **Program** picker in step 3 still changes it for this invoice only; the plan (**Weekly** for a Global stay) is still chosen by hand. Invoices made before keep the Program they were made with. How the dates decide: [The student window](#/handbook/students?s=enrollment).
+- **Someone not in The Current** (under the student list) puts a person with no student record on the invoice: type the name, pick the year and program, and optionally the parent's name and email, then **Add to invoice**. Use it for a family who wants to see the fees before enrolling. Nothing is added to Students, the register or the families. They are priced as a new student (full-price Quarter 4, admission fee ticked), which can be changed in step 3. The parent name shows in the invoice list's family column and the email fills the **To** box when the invoice is emailed. If the child enrols later, add them as a student in the usual way; the old invoice does not attach itself to the new record, so make their next invoice from the record. Added 11 November 2026.
+- The printed invoice is headed "Fee announcement" in English. The line under it is the company's name, "Palm River Company Limited – Hoi An Branch" (Vietnamese "Chi nhánh Công ty TNHH Palm River tại Hội An"), not the center's: Hien asked for this on 5 November 2026. It is **Center name on invoices** in **Setup** → **Settings** and prints on every PDF made from then on, older invoices included. The invoice emails are still signed Palm River Academy English Center.
 - On a **Pay by quarter** or **Installments** invoice, the last column of the tuition table is **Full Year Tuition** (Vietnamese "Học phí cả năm"): the student's tuition for the whole year. The columns billed now are shaded, and a blue box right under them gives **Tuition due in this payment** ("Học phí cần thanh toán đợt này"), the shaded amounts added up for all the children. Both were added on 20 October 2026. Invoices saved before keep "Total" as the column name until they are rebuilt; the box appears on every PDF made from then on.
 
 ## Editing an invoice
 
 The invoice page shows the document as tables beside a live A4 preview of the PDF.
 
-- Every cell, heading and column label can be changed by hand. **Add row** and **Add section** add more; deductions and notes can be added; **Show bank details**, **Show QR code** and the force majeure clause can be switched off.
+- In the card **Tables on the invoice** every cell and heading can be changed by hand; tick **Edit column headings** to change the column labels too. A ticked column (**Billing now**) is billed on this invoice. **Add row** and **Add section** add more; deductions and notes can be added; **Show bank details**, **Show QR code** and the force majeure clause can be switched off.
 - The **Year / level** and **Program** pickers beside each student re-price the tuition table. Numbers typed by hand in that table are replaced. Changing the year here also changes it on the student record.
-- **Rebuild from options** reopens the builder for the same invoice. It replaces every hand edit to the tables, after a warning.
-- **Duplicate** copies the invoice as a new one.
+- **Rebuild from options** reopens the builder for the same invoice. The page is titled **Change invoice** with the invoice's number, **Back to the invoice** is above the title, and the green button reads **Save changes**. The builder opens with the invoice's deductions, notes and force majeure switch as they are now, including any added on the invoice page, and Save keeps them, with the bank and QR switches (unless **Cash only** was changed). Save asks first, because it makes the tables again: numbers typed by hand into them are recalculated. The status follows the payments against the new total: an invoice paid in full and rebuilt to a higher total becomes Partly paid. (Since 3 November 2026. Before then a rebuild dropped deductions and notes added on the invoice page, with no warning.)
+- **Duplicate** copies the invoice as a new one. The builder says which invoice it is a copy of, and the copy gets its own number when it is saved.
 - **Internal notes (not printed)** are for the office.
 - **Save** keeps the changes. **Download PDF** saves the file; **Open PDF** shows it full screen to print.
+- The link **Invoices** above the invoice's number goes back to the list.
 
 ### Switching the language
 
@@ -176,7 +200,7 @@ The **Invoice language** switch on the invoice page rebuilds the whole document 
 
 ## The invoice list and statuses
 
-**Office** → **Invoices** lists every invoice with its number, students, family, period, issue and due dates, total, paid, balance and status. A ✉ after the number means it was marked sent; a pen icon means a Gmail draft exists. The pills at the top filter by status, with counts.
+**Office** → **Invoices** lists every invoice with its number, students, family, period, issue and due dates, total, paid, balance and status. A ✉ after the number means it was marked sent; a pen icon means a Gmail draft exists. The pills at the top filter by status, with counts. Beside them a line adds up the invoices shown: their total, what is paid and the balance, with void invoices left out. An invoice that is Sent or Partly paid and past its due date has the date in red with the word **overdue**. Dates in the current year are written without the year.
 
 | Status | Meaning | How it is set |
 |---|---|---|
@@ -186,7 +210,7 @@ The **Invoice language** switch on the invoice page rebuilds the whole document 
 | Paid | Fully paid | By itself, when the payments reach the total |
 | Void | Cancelled; left out of every total | By hand |
 
-- The status picker on each row saves at once. Ticking several rows and using **Set status…** does the same for all of them.
+- The status picker on each row saves at once. Ticking rows opens a bar above the table with **Set status…**, **Gmail drafts (n)** and **Delete selected**; **Set status…** changes all of them at once.
 - **Mark as sent** saves at once with the date and the addresses. Setting an invoice back to Draft clears them.
 - A status chosen by hand stays as long as nothing is paid; once payments exist, they decide between Partly paid and Paid.
 - **Delete selected** and the bulk actions act only on the rows the filter shows.
@@ -232,7 +256,7 @@ It means the live app was built without the Google connection, or Google no long
 
 ## Payments and receipts
 
-1. On the invoice, in the **Payments** card, press **Record payment**.
+1. On the invoice, in the **Payments** card, press **Record payment**. The card always shows the invoice's total, what is paid and the balance.
 2. Fill in the amount, **Paid on**, **Method** (**Cash** or **Bank transfer**), **Reference / note**, **Payer**, and the receipt text in English and Vietnamese.
 3. Add the **Proof of payment** files for a transfer (below).
 4. Save. The receipt number (PT-2627-…) is given automatically, and the invoice moves to Partly paid or Paid.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Maximize2, Plus, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Copy, ExternalLink, FolderOpen, Hourglass, ImageDown, ImagePlus, Maximize2, Plus, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2, UploadCloud } from 'lucide-react'
 import { useT } from '../../lib/i18n'
 import { db } from '../../lib/db'
 import { useAuth } from '../../lib/AuthContext'
@@ -15,6 +15,10 @@ import PhotoViewer from '../../components/photos/PhotoViewer'
 import EventNotes from '../../components/photos/EventNotes'
 import PostCard from '../../components/photos/PostCard'
 import WebsitePanel from '../../components/photos/WebsitePanel'
+import AddPhotos from '../../components/photos/AddPhotos'
+import AskClaude, { LooksNote } from '../../components/photos/AskClaude'
+import { hasFolderLink } from '../../lib/drivePhotos'
+import { useFileDrop } from '../../lib/fileDrop'
 
 // The quick filters above the grid. Every one except "delisted" is about photos still in the album.
 const STATUSES = [
@@ -37,7 +41,8 @@ export default function PhotoEvent() {
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [view, setView] = useState('photos')
+  const [params] = useSearchParams()
+  const [view, setView] = useState(() => (['photos', 'event', 'facebook', 'website'].includes(params.get('view')) ? params.get('view') : 'photos'))
   const [q, setQ] = useState('')
   const [filters, setFilters] = useState({})
   const [sort, setSort] = useState('score')
@@ -47,6 +52,8 @@ export default function PhotoEvent() {
   // order when it was opened, so a photo that stops matching the filter (say, once it is
   // checked) does not vanish from under you.
   const [opened, setOpened] = useState(null)
+  // The Add photos window: null, or { tab, incoming: { files, n } } (files dropped on the page).
+  const [adding, setAdding] = useState(null)
   const [, setLinks] = useState(0) // bumps when signed links arrive, so pictures appear
 
   useEffect(() => {
@@ -63,6 +70,15 @@ export default function PhotoEvent() {
     })()
     return () => { off = true }
   }, [id, navigate])
+  // From the Photos page's list of posts: open at that post.
+  const postParam = params.get('post')
+  useEffect(() => {
+    if (loading || !postParam) return
+    const timer = setTimeout(() => document.getElementById(`post-${postParam}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+    return () => clearTimeout(timer)
+  }, [loading, postParam])
+  // Photos dragged onto the page from the computer open Add photos with them (the open window catches its own).
+  const dragging = useFileDrop((files) => setAdding({ tab: 'device', incoming: { files } }), !loading && !error && !adding)
 
   // Every change is saved as it is made; the screen is updated first so it feels immediate.
   const patchPhoto = useCallback(async (photo, fields) => {
@@ -225,8 +241,34 @@ export default function PhotoEvent() {
         <Segmented value={view} onChange={setView} options={[
           { value: 'photos', label: t('phViewPhotos') }, { value: 'event', label: t('phViewEvent') }, { value: 'facebook', label: t('phViewFacebook') }, { value: 'website', label: t('phViewWebsite') },
         ]} />
+        <button type="button" className="btn-primary" onClick={() => setAdding({})}><ImagePlus size={16} /> {t('apAdd')}</button>
         <Menu label="…" items={[{ label: t('phRemoveEvent'), icon: Trash2, onClick: removeAll }]} />
       </PageHeader>
+
+      {view === 'photos' && (hasFolderLink(event) || !photos.length) && (
+        <div className={`card flex flex-wrap items-center gap-2 p-3 ${photos.length ? '' : 'border-amber-200 bg-amber-50/60'}`}>
+          <div className="mr-auto min-w-0">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">{photos.length ? <FolderOpen size={15} /> : <Hourglass size={15} className="text-amber-600" />}{photos.length ? t('dpFolderShort') : t('dpWaiting')}</p>
+            {!photos.length && <p className="text-xs text-slate-600">{hasFolderLink(event) ? t('dpWaitingText') : t('dpNoFolder')}</p>}
+          </div>
+          {hasFolderLink(event) && <a className="btn-ghost !py-1.5 text-xs" href={event.drive_folder} target="_blank" rel="noreferrer"><ExternalLink size={14} /> {t('dpOpenDrive')}</a>}
+          {hasFolderLink(event) && <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => navigator.clipboard?.writeText(event.drive_folder).then(() => toast(t('dpCopied')), () => {})}><Copy size={14} /> {t('dpCopyLink')}</button>}
+          {hasFolderLink(event) && <button type="button" className={`${photos.length ? 'btn-secondary' : 'btn-primary'} !py-1.5 text-xs`} onClick={() => setAdding({ tab: 'drive' })}><ImageDown size={14} /> {t('dpBringShort')}</button>}
+          {!photos.length && <button type="button" className={`${hasFolderLink(event) ? 'btn-secondary' : 'btn-primary'} !py-1.5 text-xs`} onClick={() => setAdding({ tab: 'device' })}><ImagePlus size={14} /> {t('apFromDevice')}</button>}
+        </div>
+      )}
+      {view === 'photos' && <AskClaude event={event} photos={photos} onEvent={(fields) => setEvent((ev) => ({ ...ev, ...fields }))} />}
+      {view === 'photos' && <LooksNote event={event} photos={photos} onEvent={(fields) => setEvent((ev) => ({ ...ev, ...fields }))} />}
+      {adding && (
+        <AddPhotos event={event} photos={photos} startTab={adding.tab} incoming={adding.incoming} onClose={() => setAdding(null)}
+          onEvent={(fields) => setEvent((ev) => ({ ...ev, ...fields }))}
+          onAdded={(added) => { setPhotos((ps) => [...ps, ...added]); prepareFiles(allKeys(added)).then((c) => c && setLinks((n) => n + 1)).catch(() => {}) }} />
+      )}
+      {dragging && !adding && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-pra-blue/15 p-6">
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-pra-blue bg-white px-6 py-5 text-base font-semibold text-pra-blue shadow-lg"><UploadCloud size={22} /> {t('apDropHere', { name: event.name })}</div>
+        </div>
+      )}
 
       <div className="flex max-w-xl items-center gap-3" title={t('phChecked')}>
         <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
@@ -274,7 +316,7 @@ export default function PhotoEvent() {
               {!!unchecked.length && <button className="btn-secondary ml-auto !py-1.5 text-xs" onClick={checkAll}><ShieldCheck size={15} /> {t('phCheckAll')} ({unchecked.length})</button>}
             </div>
           </div>
-          {!shown.length && <Empty text={t('phNoMatch')} />}
+          {!shown.length && !!photos.length && <Empty text={t('phNoMatch')} />}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {shown.map((p) => (
               <PhotoCard key={p.id} photo={p} onView={() => openPhoto(p.id, 'view')} onDetails={() => openPhoto(p.id, 'edit')} onLook={(look) => patchPhoto(p, { look })}
@@ -296,7 +338,7 @@ export default function PhotoEvent() {
           {posts.filter((p) => p.status !== 'dropped').map((post) => (
             <div key={post.id} id={`post-${post.id}`} className="scroll-mt-4">
               <PostCard event={event} post={post} photos={photos} onPatch={(fields) => patchPost(post, fields)} onChanged={(fields) => setPosts((ps) => ps.map((p) => (p.id === post.id ? { ...p, ...fields } : p)))} onOpenPhoto={(pid) => { setView('photos'); openPhoto(pid, 'edit') }}
-                onRelist={(p) => setListed(p, true)} onDelete={() => deletePost(post)} />
+                onRelist={(p) => setListed(p, true)} onCheck={(p) => setChecked(p, true)} onDelete={() => deletePost(post)} />
             </div>
           ))}
           {posts.some((p) => p.status === 'dropped') && (

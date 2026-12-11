@@ -9,7 +9,8 @@ export default function EventNotes({ event, onSave }) {
   const [text, setText] = useState(event.description || '')
   const n = event.notes || {}
   const changed = text.trim() !== (event.description || '').trim()
-  const rows = [['phSources', n.sources], ['phCoverage', n.coverage], ['phQuality', n.quality], ['phDrive', event.drive_folder]].filter(([, v]) => v)
+  // Events made in the tab (New event…) carry who they were for and the time; their folder is a link.
+  const rows = [['dpFor', n.for], ['dpTime', n.time], ['clRunRow', n.claude?.summary], ['clStaffText', n.claude?.staff_text], ['phSources', n.sources], ['phCoverage', n.coverage], ['phQuality', n.quality], ['phDrive', event.drive_folder]].filter(([, v]) => v)
   return (
     <div className="grid gap-5 lg:grid-cols-5">
       <Card className="lg:col-span-3" title={t('phDescription')} subtitle={t('phDescriptionHint')}
@@ -26,7 +27,7 @@ export default function EventNotes({ event, onSave }) {
           {n.brought_in != null && <p className="mb-3 text-sm font-semibold text-slate-700">{t('phNumbers', { a: n.brought_in, b: n.judged, c: n.in_album })}</p>}
           <dl className="space-y-3 text-sm">
             {rows.map(([label, value]) => (
-              <div key={label}><dt className="label">{t(label)}</dt><dd className="text-slate-700">{value}</dd></div>
+              <div key={label}><dt className="label">{t(label)}</dt><dd className="break-words text-slate-700">{/^https:\/\/drive\.google\.com\//.test(value) ? <a className="text-pra-blue hover:underline" href={value} target="_blank" rel="noreferrer">{value}</a> : value}</dd></div>
             ))}
           </dl>
         </Card>

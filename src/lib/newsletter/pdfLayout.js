@@ -495,7 +495,7 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
     }
     const introBlocks = intro.length ? [{ stack: docBlocks(intro, t, { size: 9.8 }), margin: [0, 8, 0, 0] }] : []
     // The photos as a strip under the cards, not a full-height row: the cards are the reading.
-    return [{ stack: [band, ...introBlocks, ...rows.slice(0, 1)], unbreakable: true }, ...rows.slice(1), ...photoRows(p.photos || [], { maxH: 190, margin: [0, 8, 0, 0] })]
+    return [{ stack: [band, ...whenLine(p, [0, 8, 0, 0]), ...introBlocks, ...rows.slice(0, 1)], unbreakable: true }, ...rows.slice(1), ...photoRows(p.photos || [], { maxH: 190, margin: [0, 8, 0, 0] }), ...buttonOf(p, t)]
   }
 
   /** The heading of a boxed section: its icon on a white badge, its title. */
@@ -503,6 +503,13 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
     const hx = tx(p.heading)
     return heading(splitHeading(hx.text).title, { icon, t, english: hx.english || tx(p.body).english, size: 13.2 })
   }
+  /** A section's date and time line, as a story has it under its heading ([] when there is none). */
+  const whenLine = (p, margin = [31, -1, 0, 4]) => {
+    const when = clean(tx(p.when).text)
+    return when ? [{ text: when, font: F.strong, bold: true, fontSize: 9.4, color: green.ink, margin }] : []
+  }
+  /** A section's button ("Sign up" and its link) as a line ([] when there is none). */
+  const buttonOf = (p, t) => { const b = buttonLine(p.button, t); return b ? [b] : [] }
 
   /** A list of dates: each a small calendar leaf, what happens, and the day as written. */
   const datesSection = (p, t) => {
@@ -560,15 +567,18 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
         margin: [0, 8, 0, 0],
       })
     }
-    return [box([boxHead(p, t, 'calendar-days'), ...inner], { fill: t.pale, padX: 14, padY: 12, keep: k <= 8 }), ...photoRows(p.photos || [])]
+    return [box([boxHead(p, t, 'calendar-days'), ...whenLine(p), ...inner, ...buttonOf(p, t)], { fill: t.pale, padX: 14, padY: 12, keep: k <= 8 }), ...photoRows(p.photos || [])]
   }
 
   /** A short list (family reminders): a green box with a tick by each line. */
   const checkSection = (p) => {
     const g = TONES.green
     const all = partsOf(p)
-    const list = all.find((x) => x.kind === 'ul')
-    const notes = all.filter((x) => x !== list)
+    // The list keeps its place in the text: what is written above it stays above, what follows it stays below.
+    const at = all.findIndex((x) => x.kind === 'ul')
+    const list = at >= 0 ? all[at] : null
+    const before = at >= 0 ? all.slice(0, at) : all
+    const after = at >= 0 ? all.slice(at + 1) : []
     const tick = iconSvg('check', '#FFFFFF')
     const tickOn = tick && tick.replace('<g fill="none"', `<circle cx="12" cy="12" r="12" fill="${g.ink}"/><g transform="translate(5 5) scale(0.58)" fill="none"`).replace('stroke-width="2.2"', 'stroke-width="3.4"')
     const rows = (list?.items || []).map((it, i) => {
@@ -582,7 +592,14 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
         margin: [0, i ? 7 : 2, 0, 0],
       }
     })
-    return [box([boxHead(p, g, p.icon && p.icon !== 'book-open' ? p.icon : 'pin'), ...(notes.length ? [{ stack: docBlocks(notes, g, { size: 9.8 }), margin: [0, 4, 0, 4] }] : []), ...rows], { fill: g.pale, padX: 14, padY: 12, keep: true }), ...photoRows(p.photos || [])]
+    return [box([
+      boxHead(p, g, p.icon && p.icon !== 'book-open' ? p.icon : 'pin'),
+      ...whenLine(p),
+      ...(before.length ? [{ stack: docBlocks(before, g, { size: 9.8 }), margin: [0, 4, 0, 4] }] : []),
+      ...rows,
+      ...(after.length ? [{ stack: docBlocks(after, g, { size: 9.8 }), margin: [0, 10, 0, 0] }] : []),
+      ...buttonOf(p, g),
+    ], { fill: g.pale, padX: 14, padY: 12, keep: true }), ...photoRows(p.photos || [])]
   }
 
   // ------------------------------------------------------------ page 1: nameplate

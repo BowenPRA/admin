@@ -113,7 +113,13 @@ try {
   $pgRestore = Find-PgTool 'pg_restore'
 
   Write-Host "Copying the database to $target ..."
-  $dump = Invoke-Native $pgDump @('--format=custom', '--no-password', '--dbname', $config.url, '--file', $partial)
+  # The noon run often starts while the laptop is still waking up and has no network yet
+  # ("could not translate host name"), so that error is retried every minute, five times.
+  for ($try = 1; $try -le 6; $try++) {
+    $dump = Invoke-Native $pgDump @('--format=custom', '--no-password', '--dbname', $config.url, '--file', $partial)
+    if ($dump.Code -eq 0 -or ($dump.Output -join ' ') -notmatch 'could not translate host name') { break }
+    if ($try -lt 6) { Write-Host "No network yet; trying again in a minute ($try of 5)."; Start-Sleep -Seconds 60 }
+  }
   if ($dump.Code -ne 0 -or -not (Test-Path $partial)) {
     throw ("pg_dump failed (exit {0}):`n{1}" -f $dump.Code, ($dump.Output -join "`n"))
   }

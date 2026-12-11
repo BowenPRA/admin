@@ -24,7 +24,7 @@ export default function PhotoCard({ photo, onView, onDetails, onLook, onChecked,
           {off && <span className="chip bg-slate-700 text-white">{t('phDelisted')}</span>}
           {live && <span className="chip bg-green-600 text-white"><Globe size={11} className="mr-1" />{t('phWebLive')}</span>}
         </span>
-        <span className="absolute right-2 top-2" title={t('phScoreOf', { n: photo.score })}><Chip tone={scoreTone(Number(photo.score))}><Star size={11} className="mr-1" />{photo.score}</Chip></span>
+        {photo.score != null && <span className="absolute right-2 top-2" title={t('phScoreOf', { n: photo.score })}><Chip tone={scoreTone(Number(photo.score))}><Star size={11} className="mr-1" />{photo.score}</Chip></span>}
       </button>
       <div className="flex flex-1 flex-col gap-2 p-3.5">
         <div className="min-w-0">

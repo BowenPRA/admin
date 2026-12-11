@@ -10,6 +10,18 @@
 -- updates-2026-10-22-ey-questions.sql (the answers table) to have been run. Run again by
 -- Bowen on 4 December 2026; the new function, the answers rule and adm_newsletter_claude_add
 -- were checked afterwards with the newsletter login.
+-- 11 December 2026 (Bowen: "build it"): "Fix the formatting", a third tick beside checking
+-- the English and writing the Vietnamese: 'format' on ask, adm_newsletter_words(), and the
+-- rule in adm_newsletter_claude_edit that lets Claude rewrite an English text box only when
+-- 'format' was ticked and its words stay exactly the same. Run the file again for that.
+-- Run again by Bowen on 11 December 2026 ("Success. No rows returned"); adm_newsletter_words
+-- was checked afterwards with the newsletter login.
+--
+-- Fix the formatting: Claude changes the formatting of the English text boxes itself
+-- (bullets for a typed list, the deadline in bold, a list of dates written the same way,
+-- long paragraphs split), and the same in the Vietnamese. The database compares the words
+-- before and after (adm_newsletter_words) and refuses the change if one word differs. Each
+-- part it changes keeps what was there in data.claude.format, for Undo in The Current.
 --
 -- Early Years draft: when staff tick "Draft from the teachers' answers" (Early Years issues
 -- only), the routine also reads that week's answers (adm_ey_answers) and writes the opening,
@@ -31,19 +43,23 @@
 --   adm_newsletter_claude()                 take an issue that was asked for; say it is done or failed
 --   adm_newsletter_claude_edit()            in the issue it has taken: the Vietnamese, the
 --                                           "made from" note (vi_from) and its own box (claude);
---                                           in a draft also English boxes that are empty
+--                                           in a draft also English boxes that are empty;
+--                                           with "Fix the formatting" ticked, the formatting
+--                                           of an English text (en.body), never its words
 --   adm_newsletter_claude_add()             in a draft: add a section (no photos)
 --   adm_ey_answers                          read (the teachers' weekly answers)
--- It cannot change English someone wrote, the photos, the order or the subject, publish,
--- schedule or delete anything, and it cannot touch an issue that is published or scheduled.
+-- It cannot change the words of English someone wrote, the photos, the order or the subject,
+-- publish, schedule or delete anything, and it cannot touch an issue that is published or
+-- scheduled.
 --
 -- Where the state lives:
 --   adm_newsletters.settings.claude  { status: requested | working | done | failed | cancelled,
---     asked_by, asked_on, note, check_en, write_vi, via, runs, started_on, done_on,
---     summary { en, vi }, to_confirm [{ part, en, vi }], subject, counts { vi, suggest },
---     error, cancelled_by, cancelled_on, learned_on }
+--     asked_by, asked_on, note, check_en, write_vi, draft, format, via, runs, started_on,
+--     done_on, summary { en, vi }, to_confirm [{ part, en, vi }], subject,
+--     counts { vi, suggest, drafted, format }, error, cancelled_by, cancelled_on, learned_on }
 --   adm_newsletter_parts.data.claude { vi: { on, text, items, words, photos, read },
---     suggest: { <id>: { path, was, value, vi_path, vi_value, why { en, vi }, outcome } } }
+--     suggest: { <id>: { path, was, value, vi_path, vi_value, why { en, vi }, outcome } },
+--     format: { on, fields: [{ path, was, now }], read, undone } }
 
 -- ================================================================
 -- 1. The newsletter login reads every issue and part
@@ -60,6 +76,25 @@ create policy ey_claude_read on adm_ey_answers for select to authenticated using
 create or replace function adm_newsletter_blank(t text) returns boolean
 language sql immutable as $$
   select regexp_replace(regexp_replace(coalesce(t, ''), '<[^>]*>', '', 'g'), '&nbsp;|[[:space:]]', '', 'g') = ''
+$$;
+
+-- The words of a text box, to tell a formatting change from a change of words: the HTML
+-- taken out (paragraphs, bullets and line breaks become new lines, bold, italics and links
+-- go), a "-", "•", "*" or "–" typed at the start of a line dropped (it becomes a bullet),
+-- the usual entities read, and every run of spaces and new lines made one space. Two texts
+-- with the same words give the same result whatever their formatting. The routine's
+-- tools/newsletter.mjs (wordsKey) does the same before it writes anything.
+create or replace function adm_newsletter_words(t text) returns text
+language sql immutable as $$
+  select btrim(regexp_replace(
+    replace(replace(replace(replace(replace(replace(replace(
+      regexp_replace(
+        regexp_replace(
+          regexp_replace(coalesce(t, ''), '<[[:space:]]*/?[[:space:]]*(br|p|li|ul|ol|div)([[:space:]][^>]*)?/?>', E'\n', 'gi'),
+          '<[^>]*>', '', 'g'),
+        E'(^|\n)[[:space:]]*[-•*–][[:space:]]+', E'\\1', 'g'),
+      '&nbsp;', ' '), '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&#39;', ''''), '&amp;', '&'), chr(160), ' '),
+    '[[:space:]]+', ' ', 'g'))
 $$;
 
 -- ================================================================
@@ -91,6 +126,7 @@ declare
   n_vi int := coalesce((c -> 'counts' ->> 'vi')::int, 0);
   n_sug int := coalesce((c -> 'counts' ->> 'suggest')::int, 0);
   n_draft int := coalesce((c -> 'counts' ->> 'drafted')::int, 0);
+  n_fmt int := coalesce((c -> 'counts' ->> 'format')::int, 0);
   n_conf int := case when jsonb_typeof(c -> 'to_confirm') = 'array' then jsonb_array_length(c -> 'to_confirm') else 0 end;
   sum_en text := btrim(coalesce(c -> 'summary' ->> 'en', ''));
   sum_vi text := btrim(coalesce(c -> 'summary' ->> 'vi', ''));
@@ -107,6 +143,7 @@ begin
       nullif(sum_en, ''),
       concat_ws(E'\n',
         case when n_draft > 0 then n_draft || ' part' || case when n_draft > 1 then 's' else '' end || ' drafted from the teachers'' answers. Read them and add the photos.' end,
+        case when n_fmt > 0 then 'Formatting fixed in ' || n_fmt || ' part' || case when n_fmt > 1 then 's' else '' end || ', the words unchanged. Each is marked "Formatting by Claude", with Undo.' end,
         case when n_vi > 0 then 'Vietnamese written for ' || n_vi || ' part' || case when n_vi > 1 then 's' else '' end || '. Each is marked "Vietnamese by Claude" until someone has read it.' end,
         case when n_sug > 0 then n_sug || ' suggestion' || case when n_sug > 1 then 's' else '' end || ' for the English, beside the parts: use each one or keep yours.' end,
         case when n_conf > 0 then n_conf || ' thing' || case when n_conf > 1 then 's' else '' end || ' to confirm, at the top of the issue.' end),
@@ -118,6 +155,7 @@ begin
       nullif(sum_vi, ''),
       concat_ws(E'\n',
         case when n_draft > 0 then 'Đã viết nháp ' || n_draft || ' phần từ câu trả lời của giáo viên. Vui lòng đọc lại và thêm ảnh.' end,
+        case when n_fmt > 0 then 'Đã sửa định dạng ở ' || n_fmt || ' phần, giữ nguyên chữ. Mỗi phần có nhãn "Định dạng do Claude sửa", có nút Hoàn tác.' end,
         case when n_vi > 0 then 'Đã viết tiếng Việt cho ' || n_vi || ' phần. Mỗi phần có nhãn "Tiếng Việt do Claude viết" cho đến khi có người đọc lại.' end,
         case when n_sug > 0 then n_sug || ' gợi ý sửa tiếng Anh, nằm cạnh từng phần: dùng gợi ý hoặc giữ bản của mình.' end,
         case when n_conf > 0 then n_conf || ' điều cần xác nhận, ở đầu số này.' end),
@@ -149,7 +187,7 @@ end $$;
 -- 4. Asking, cancelling, taking, finishing
 -- ================================================================
 -- p_action:
---   ask      office: { check_en, write_vi, note, via }. Not when published or scheduled,
+--   ask      office: { check_en, write_vi, draft, format, note, via }. Not when published or scheduled,
 --            and not again within 15 minutes of an ask Claude has not started on.
 --   ring     office (the newsletter-claude Edge Function, as the person who asked):
 --            allowed once per ask, so one press starts at most one run.
@@ -189,8 +227,9 @@ begin
       raise exception 'Claude has already been asked about this issue and usually starts within a few minutes.';
     end if;
     if not coalesce((v ->> 'check_en')::boolean, true) and not coalesce((v ->> 'write_vi')::boolean, true)
+       and not coalesce((v ->> 'format')::boolean, false)
        and not (r.edition = 'ey' and coalesce((v ->> 'draft')::boolean, false)) then
-      raise exception 'Tick at least one: check the English, or write the Vietnamese.';
+      raise exception 'Tick at least one: check the English, fix the formatting, or write the Vietnamese.';
     end if;
     c := jsonb_build_object(
       'status', 'requested',
@@ -201,6 +240,8 @@ begin
       'write_vi', coalesce((v ->> 'write_vi')::boolean, true),
       -- Drafting from the teachers' answers is for the Early Years newsletter only.
       'draft', r.edition = 'ey' and coalesce((v ->> 'draft')::boolean, false),
+      -- Fix the formatting (11 Dec 2026): off unless ticked, so an older screen never asks for it.
+      'format', coalesce((v ->> 'format')::boolean, false),
       'via', case when v ->> 'via' = 'english_done' then 'english_done' else 'button' end,
       'runs', coalesce((c ->> 'runs')::int, 0));
 
@@ -274,7 +315,9 @@ grant execute on function adm_newsletter_claude(uuid, text, jsonb) to authentica
 -- Allowed paths, and nothing else:
 --   vi.<field>, vi_from, items.<id>.vi, items.<id>.vi_from, words.<id>.vi,
 --   photos.@<id>.vi, and anything under claude;
---   in a draft (Early Years), also en.<field> when that box is empty now.
+--   in a draft (Early Years), also en.<field> when that box is empty now;
+--   with "Fix the formatting" ticked, also en.body when it has words, if the words stay
+--   the same (adm_newsletter_words).
 -- Only while the issue is the one Claude has taken, and not published or scheduled.
 create or replace function adm_newsletter_claude_edit(p_part uuid, p_edits jsonb) returns timestamptz
 language plpgsql security definer set search_path = public as $$
@@ -304,6 +347,13 @@ begin
     p := array(select jsonb_array_elements_text(e -> 'path'));
     del := coalesce((e ->> 'delete')::boolean, false);
     if array_length(p, 1) is null then raise exception 'A change has no path.'; end if;
+    -- Fix the formatting: an English text with words in it may take new formatting, never new words.
+    if p = array['en', 'body'] and not del
+       and coalesce((n.settings -> 'claude' ->> 'format')::boolean, false)
+       and not adm_newsletter_blank(d #>> p)
+       and adm_newsletter_words(d #>> p) is distinct from adm_newsletter_words(e ->> 'value') then
+      raise exception 'Fixing the formatting may not change the words of the English text.';
+    end if;
     if not (
          (p[1] = 'vi' and array_length(p, 1) = 2)
       or (p[1] = 'vi_from' and array_length(p, 1) = 1)
@@ -315,8 +365,12 @@ begin
       or (p[1] = 'en' and array_length(p, 1) = 2 and not del
           and coalesce((n.settings -> 'claude' ->> 'draft')::boolean, false)
           and adm_newsletter_blank(r.data #>> p))
+      -- Fix the formatting: the same words in a new formatting (checked just above).
+      or (p = array['en', 'body'] and not del
+          and coalesce((n.settings -> 'claude' ->> 'format')::boolean, false)
+          and not adm_newsletter_blank(d #>> p))
     ) then
-      raise exception 'The newsletter login may write only the Vietnamese, its own notes and, in a draft, empty English boxes; not %.', array_to_string(p, '.');
+      raise exception 'The newsletter login may write only the Vietnamese, its own notes and, in a draft, empty English boxes (with "Fix the formatting", also the formatting of an English text); not %.', array_to_string(p, '.');
     end if;
     -- A date, reminder or word someone removed a moment ago stays removed.
     if p[1] in ('items', 'words') and (d #> p[1:2]) is null then continue; end if;

@@ -25,6 +25,7 @@ export default defineConfig(({ command, mode }) => {
             if (id.includes('node_modules/pdfmake')) return 'pdfmake'
             if (id.includes('node_modules/pdfjs-dist')) return undefined // its own lazy chunk
             if (id.includes('node_modules/exceljs')) return 'exceljs' // only loads when a student list is exported
+            if (id.includes('node_modules/heic-to')) return 'heic-to' // 3 MB; only loads when an iPhone HEIC picture is read (lib/studentPhoto.js)
             if (id.includes('node_modules')) return 'vendor'
           },
         },

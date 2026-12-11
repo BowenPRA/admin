@@ -4,7 +4,7 @@ This chapter follows a child from the first enquiry to a complete student record
 
 1. **A family gets in touch.** An email to admin@ is added to [Leads](#/leads) by the inbox triage. The website's contact or Book a tour form adds the family to Leads by itself and leaves the message in the "From the website" panel. A walk-in, a WhatsApp or Zalo message or a Facebook message is added by hand with **Add family**.
 2. **Reply, tour, trial.** The office replies and moves the family's stage along: Contacted, Tour/call booked, Tour/call done, Trial. A trial day is billed with the **Trial day only** plan (see [Fees, invoices and receipts](#/handbook/fees)). To put the child on the register for their trial days, add them with **Students** → **Trial student** (see [Trial students](#/handbook/students?s=trial-students)).
-3. **The enrollment form.** The family fills in the form at https://pra.edu.vn/admissions/enroll/ (Vietnamese: https://pra.edu.vn/vi/admissions/enroll/). It arrives on [Enrollments](#/enrollments), adds the child as a **Pending** student with a family, and moves the lead to Enrolled. If the family agreed before sending the form, the office can make the records from the lead first with **Make the student records**.
+3. **The enrollment form.** The family fills in the form at https://pra.edu.vn/admissions/enroll/ (Vietnamese: https://pra.edu.vn/vi/admissions/enroll/). It arrives on [Enrollments](#/enrollments). For a family already on Leads it waits for the office: open it and press **Add pending student**, which adds the child as a **Pending** student in the lead's family (see "What happens when a form arrives", below). The lead keeps its stage. If the family agreed before sending the form, the office can make the records from the lead first with **Make the student records**.
 4. **Check the record.** Open the form, press **Mark checked**, then open the student and work through the **New-student checklist**: ID, year group, start date, family and parent email, the lead link, the admission fee, the first invoice, the form.
 5. **The steps outside The Current.** The **Supply check** email to the class teachers and Hien, the parent mailing lists, the no-photo list if the family chose private photos, the student's Google account (see [Google Workspace and domains](#/handbook/google)), and a word to the homeroom teacher.
 6. **The first day.** Set the student's **Status** to **Enrolled**. From that day they are on the register and in the progress reports.
@@ -33,8 +33,8 @@ This chapter follows a child from the first enquiry to a complete student record
 | Contacted | PRA has replied (information, brochure, fees); waiting on the family or on PRA |
 | Tour/call booked | A visit or video call is booked; its date goes in Tour / call |
 | Tour/call done | The visit or call has happened; next is usually a trial day or enrollment |
-| Trial | Trial day or days booked or under way |
-| Enrolled | Enrollment form received and/or fees paid |
+| Trial | Trial day or days booked or under way; the enrollment form may already be in. Booking trial days on the child moves an earlier stage here |
+| Enrolled | The child is Enrolled on Students: the family has agreed to join. Setting the child to Enrolled moves the lead here |
 | Lost / no reply | Chose elsewhere, or no reply after following up; usually archived |
 
 ### Working the list
@@ -69,13 +69,28 @@ Five steps: the student; parents and emergency contacts; education and health; p
 
 ### What happens when a form arrives
 
-- The form is attached to an existing student only when it is clearly that child: every word of the record's name is on the form, every word of the form's first name is in the record, and exactly one record fits (by birthday, or through the lead). Otherwise the form makes a new Pending student: in the lead's family when that is clear, else in the family with the same parent email, else in a new family.
-- The row then shows **Pending student added**, **Already a student** or no student. **To check** stays until someone presses **Mark checked**; **To check only** shows those forms.
+- **A family The Current does not know yet** (no student fits, and no family, student or lead has a parent's email): the form adds the child as a Pending student in a new family by itself.
+- **A family already in The Current** (a lead, a family or a student has a parent's email): the form waits. Nothing is added or changed, and the row shows **No student yet**. This is most families, because the inbox puts every enquiry on Leads. Someone in the office opens the form, checks it is that family's child, and presses **Add pending student**. Since 6 November 2026 a form sent by anyone on the website can no longer change records that are already there.
+- **Add pending student** attaches the form to a student already on the list only when it is clearly that child: every word of the record's name is on the form, every word of the form's first name is in the record, and exactly one record fits (by birthday, or through the lead). Otherwise it makes a new Pending student: in the lead's family when that is clear, else in the family with the same parent email, else in a new family. It leaves the family's stage on Leads as it was (24 November 2026: a form is not an enrollment; families send it before their trial days). Booking trial days moves the lead to **Trial**, and setting the student to **Enrolled** moves it to **Enrolled** (see [Trial students](#/handbook/students?s=trial-students)).
+- The row then shows **Pending student added**, **Already a student** or **No student yet**. **To check** stays until someone presses **Mark checked**; **To check only** shows those forms.
 - The student's new-student checklist is shown inside the form window too.
-- A form that came in without a student gets one with **Add pending student**.
 - The family gets a thank-you email and the office an alert, both within about five minutes (next section).
 
 > **Careful:** there is no button to merge two records. If a form made a second record for a child who already had one, copy any missing details into the right record and delete the extra one (it has no attendance yet). Do not then press **Add pending student** on the form, or the duplicate comes back. Ask Claude if the form needs linking to the right child.
+
+### Printing a form or saving it as a PDF
+
+Open the form on **Enrollments** and press **Print / Save PDF** at the bottom of the window. A page opens with the form laid out on A4: the student, parents, emergency contacts, people allowed to pick the child up, education, health, photo consent, the ID details, the parent's signature and the date the form arrived. Built 11 November 2026.
+
+- **English / Tiếng Việt** changes the labels. The answers stay as the parent wrote them.
+- **ID details** is ticked to start with. Untick it for a copy without passport or ID numbers and the list of documents.
+- **Uploaded pictures** adds the pictures sent with the form (passport, ID card), one to a page, after the form. The child's photo is always at the top of the form. A document sent as a PDF is listed by name only: open it from the form window.
+- Press **Print / Save PDF** on that page. In the print window choose a printer, or **Save as PDF** to keep a file. The file is named "Enrollment Form – " and the student's name.
+- The page is for office accounts only, like Enrollments. The printout says "Confidential" at the foot.
+
+The same button is in the student window: **Students**, click the student, and in **Documents** the row **Sent from the website** has **Print / Save PDF**. It shows only for a student whose form came through the website; a form kept on Drive is already a file there.
+
+To print several students' forms, open and print each one.
 
 ### The emails after a form
 
@@ -124,28 +139,71 @@ A trial student is a Pending student booked to try some days in class before the
 
 1. Start the trial in one of three ways:
    - A Pending student already on the list: on **Students** → **Pending**, press **Make trial** on their row. The window opens at the trial days.
-   - Or open the student and set **Status** to **Trial (Pending)**.
-   - A child not on the list yet: **Students** → **Trial student** opens a new student set to Trial.
-2. Set the **First trial day** and the **Last trial day**, or press **1 day**, **2 days**, **3 days** or **5 days**. These count school days, Monday to Friday. The line under the boxes says how many school days the trial is.
-3. Check the year group, the family and any allergies, and press **Save**.
+   - Or open a Pending student and press **Book trial days** under **Status**.
+   - A child not on the list yet: **Students** → **Trial student** opens a new Pending student with trial days.
+2. Set the **First trial day** and the **Last trial day**, or press **1 day**, **2 days**, **3 days** or **5 days**. These count school days, Monday to Friday. The line under the boxes says how many school days the trial is. If PRA is closed on one of the days (a holiday in the calendar), an amber line names it: pick other days.
+3. For a short visit or part of a day, write it in **Time or note**, for example "8:30 to 9:00, with a parent". Leave it blank for a full day.
+4. Check the year group, the family and any allergies, and press **Save**.
 
-To take a trial off before it starts, set **Status** back to **Pending**: the trial days are removed.
+To take a trial off, the easiest way is the [Trial calendar](#/trials): click the child, press **Remove trial days**, then **Remove them** (see "Taking a child off the calendar" below). In the student window the same button is in the trial box; there the days come off when you press **Save**. Either way the child stays a **Pending** student, with their family, lead, forms and checklist: only the trial days and their time or note go. Trial days can come off before the first trial day, or after it while the register has no **present** or **late** mark on them (the child never came; since 1 December 2026). A trial the child came to is kept: its days can be moved or corrected, not removed. The **Status** menu never changes them, and emptying a date box does nothing.
 
 What the trial days change:
 
 - **Register:** on each trial day the student is at the top of their year group, with a teal **Trial** tag and a line such as "Trial day 2 of 3 · until Wed 28 Oct". They are marked like everyone else, and **Mark everyone else present** includes them. On other days they are not on the register.
-- **Home:** the teachers of that year group see a **Trial students** card: who is on trial today and who starts later, with allergies and partial-day times. Office accounts see every trial, and also trials that ended in the last two weeks and are still Pending. The greeting band says "On trial today:" with the names.
+- **Home:** the teachers of that year group see a **Trial students** card: who is on trial today and who starts later, with the time or note, allergies and partial-day times. Office accounts see every trial, and also trials that ended in the last two weeks and are still Pending. The greeting band says "On trial today:" with the names.
 - **Students:** a teal tag such as "trial 26–28 Oct" beside the name, and a **Trial students** filter, which opens the Pending tab.
+- **Trial calendar:** the child is on each trial day of the calendar (next section).
+- **Leads:** when the child came from a family on Leads that is still at New, Contacted or Tour/call, saving the trial days moves the family to **Trial**. A family already at Trial, Enrolled or Lost is left as it is. Setting the child to **Enrolled** later moves the family to **Enrolled**.
 - Nothing else changes. A trial student gets no progress report, is not in the enrolled count, and is invoiced with the **Trial day only** plan as before. Like every Pending student they have a new-student checklist; its steps can wait until the family decides.
 
 When the trial ends:
 
-- The family joins: set the status to **Enrolled** on the first day. The trial dates stay on the record and no longer do anything.
-- The family does not join: set the status to **Past**.
+- The family joins: press **Set to Enrolled** on the child's card on Home (it is there on the last trial day and for two weeks after), or open the student and set **Status** to **Enrolled**. Either way the family on Leads moves to **Enrolled**.
+- The family does not join: press **Didn't join** on Home, or set **Status** to **Past**. The family on Leads is left as it is.
+- Both ask before they save, and change only the status.
 
 > **Rule:** a trial never changes the status by itself. A finished trial stays Pending, and on the office's Home card, until someone sets the status.
 
-Trial days need a database update: the file in `supabase/` dated 2026-10-26 with "trial-students" in its name, run once in Supabase. Until then, saving trial days shows a message that names the file, and everything else saves as before.
+**The trial stays on the record.** Since 30 November 2026 (Bowen: kept for records and invoices) the trial days stay on the student whatever the status. In the window of an Enrolled or Past student the trial box shows them as a line, such as "3 school days: Wed 25 Nov – Fri 27 Nov", with what became of the trial ("Enrolled after the trial", "Did not join after the trial", or "Enrolled after the trial, has since left" for a Past student whose end date is after the trial) and the register on those days ("Register on the trial days: 3 present"). **Correct the dates** opens the boxes, only to put right a mistake. Teachers see the same days in the student's details. Only a Pending student's trial puts them on the register, on Home and in the trial day email.
+
+Before 30 November the **Status** menu had **Trial (Pending)** beside **Pending**, and choosing **Pending** wiped the trial days. That is how one child's trial days were taken off on 30 November.
+
+**Earlier bookings.** Moving a trial writes over its days. Once the database file dated 2026-11-30 with "trial-history" in its name has run, the database keeps every earlier booking when trial days are moved or cancelled (the days, when, and who), and the student window shows them under the trial box: "Earlier trial bookings: Wed 25 Nov (moved 25 Nov)". Until it has run there is no such line.
+
+Trial days need a database update: the file in `supabase/` dated 2026-10-26 with "trial-students" in its name, run once in Supabase. Until then, saving trial days shows a message that names the file, and everything else saves as before. The **Time or note** box and the trial day email need a second one, dated 2026-11-18 with "trial-email" in its name.
+
+### The trial calendar
+
+Built on 24 November 2026 for Bowen. [Trial calendar](#/trials) is in the menu under Attendance, for everyone on staff, and the **Trial students** card on Home links to it with **Calendar**.
+
+- **The month:** Monday to Friday, one box per day, with the arrows to go back or forward a month and **Today** to come back. Today has a blue outline. Days PRA is closed (the calendar under Settings) are grey, with the holiday's name.
+- **On each day:** every child on trial that day, with footprints, in their class's colour (the classes of the timetable: Year 4 and Year 6 children are in the Year 5 class's colour). A trial of several days shows "2/3" on its second day. Trials that have ended stay on the calendar (since 30 November 2026): a child who has since enrolled keeps their class's colour with a tick; a child who did not join, or has left since, is grey. A child on **New students' first days** (ticked to start with) has a flag and a dashed outline: a Pending student who is not on trial, on their **Start date**, or an Enrolled student whose start date is still to come. A teacher's own classes have a blue ring.
+- **Hover** over a name for the full name, year group, trial days and time or note, and for an ended trial what became of it. **Click** a trial to open its card (next list); click a first day to open the student.
+- **Coming up** under the month lists the next six months day by day, by class, with Pending children's trials only. A trial there opens the same card. The office has **Copy for email**: it copies that list as text, the way Yvonne sends "Upcoming students" to all staff, ready to paste into an email.
+
+**Taking a child off the calendar** (1 December 2026, Bowen: easy to remove a child from the trial calendar without removing them as a Pending student). Click the child on the calendar or in **Coming up**. A card opens over the calendar with the trial days, the time or note, the register on those days once they have started, and, for the office, where the trial day email stands.
+
+- **Remove trial days** (office): asks once, saying that the child stays a Pending student with their family, lead and forms and that only the trial days come off the calendar, the register and Home. **Remove them** saves straight away; **Keep them** goes back. The family on Leads stays at the stage it is at; change it on Leads if the family has stopped.
+- The button is there before the first trial day, and after it while the register has no present or late mark on those days. For a child the register has in class, the card says the days stay as the record, and they can only be changed.
+- **Change dates** (office): the first and last trial day and the time or note, as in the student window (moving the first day keeps the length; an amber line names a closed day). **Save dates** saves straight away.
+- **Open student** opens the student window. Teachers see the card without the office buttons.
+
+The calendar only shows what is on the students: a child who is not in The Current, or has no trial days, is not on it. To put a child on it, make them a trial student (above).
+
+### The trial day email
+
+Built on 18 November 2026 for Yvonne. Each family with a trial booked gets one email from admin@ before the first trial day: when, what to bring, the trial day fee, the enrollment form if it has not come in yet, and the Family Guidebook attached. Nothing goes by itself: The Current flags who needs it, and someone in the office reads it and presses **Send**.
+
+1. **Where it is flagged.** On the office's Home, the **Trial students** card has a chip on each child ("email to send", "email not sent yet", "email sent") and, under the cards, **Trial day emails**: one row per family. When a first trial day is 7 days away or less and the email has not gone, the greeting band says "Trial email to send". The Students list has the same chip, and the child's new-student checklist has a **Trial day email** line.
+2. **Write the email.** Press **Write the email** on the family's row (or on the checklist line). It opens filled in for that family: one email for all the children on trial, with a line for each child's class, days and time or note, then each child's timetable for the trial days. **To** holds the parents' addresses from the family.
+3. **Change anything.** The changes are for this family only. **What the family gets** shows the email as it will look. Words in [square brackets] are a gap to fill: the email cannot go to the family until it is filled in or taken out.
+4. **Send a test to me** sends it to your own address first, marked as a test. **Send to the family** puts it in the outbox; it leaves admin@ within five minutes, and each child's checklist line turns green with the date and the address.
+
+- **The timetable** (1 December 2026, Bowen: the email gives the child's own schedule). It comes from the [Schedule](#/schedule) page, the class the child's year group follows, so a change there shows in the next email written. Each block starts with the child's name, the trial days and the homeroom teacher, then one line per period: "8:45–9:35 English". A period that differs from day to day names the days: "12:25–13:15 Wed and Fri: Boredom; Thu: Movement & Exercise". Periods that run on (Learning time, then Learning time) are one line, closed days are left out, and the teachers' own time after pick-up is not listed. When the time or note gives hours ("8:30 to 9:00"), only those hours are shown. Brothers and sisters in the same class on the same days share one block. The **Timetable** tick box in the window takes it out or puts it back; once the timetable or the trial lines above it have been changed by hand, the box says to edit the text instead.
+- **The dates changed after it went?** The chip says "dates moved: email again" and the checklist line asks to send it again. The email window says when the first one went.
+- **The wording for every family** is under **Office** → [Emails](#/emails) → **Trial day**: the subject, the text, the Family Guidebook (on or off, its address on pra.edu.vn, and the file name the family sees) and how many days before the trial the flag turns amber. Words in braces are filled in for each family: `{parent}` (the first named contact on the family, or "parents"), `{children}`, `{first_day}`, `{schedule}` (a line for each child, then the timetable) and `{form}` (asks for the enrollment form, with the link, for the children whose form has not come in; nothing when every form is in).
+- The first wording was written from Yvonne's own emails to trial families and the website's family guidebook page. It had a gap for lunch, because whether lunch is included on a trial day was not known. Since 1 December 2026 the built-in wording says "Lunch and two snacks are included on the trial day" (the website's Global Program page says trial days are "meals included") and gives the guidebook page on the website (pra.edu.vn/families/handbook/) as well as attaching the PDF. A wording already saved under **Office** → **Emails** keeps its own text until someone changes it there. It is in English only; a Vietnamese version can be added once Vietnamese staff have read it.
+- Only office accounts can send it. Attachments can only be files on pra.edu.vn. The Outbox lists each one as "Trial day email to the family" (or "Trial day email test"), with **Open** going to the child.
 
 ## Student IDs
 
@@ -166,7 +224,12 @@ Click a student's row on **Students**. The window has these sections: the top pa
 ### Enrollment
 
 - **Year group** is picked from the birthday until it is changed by hand ("Picked from the birthday: change it if needed"). Year groups follow the English system with a 1 September cut-off, and move to the nearest class that has students when classes are combined.
-- **Program**: Regular, Global, Vocational, Hybrid Pathway, Independent Pathway, Staff child or No program. It drives the price (see [Fees, invoices and receipts](#/handbook/fees)).
+- **Program**: Regular, Global, Vocational, Hybrid Pathway, Independent Pathway, Staff child or No program. It drives the price (see [Fees, invoices and receipts](#/handbook/fees)) and the progress report a student gets.
+  - **Regular or Global comes from the dates** (Bowen, 11 December 2026: "we will actually smartly take the program from the number of days they are enrolled"). With a start date and an expected end date, a stay that is on the roll for under 60% of every quarter it touches is the Global Program; one that reaches 60% of any one quarter is Regular. It is the progress reports' cut-off (see [Leavers and late joiners](#/handbook/reports?s=leavers-and-late-joiners)), so every student gets either year-group reports or one Global Program report. The menu then shows the two as one choice, for example "Global Program · from the dates", with the count under it: "17 of Quarter 2's 45 class days, under 60%". The other programs can still be chosen.
+  - Examples: 26 October to 13 November 2026 (15 of Quarter 2's 45 days) is Global; 20 October to 17 December (42 of 45) is Regular; 5 January to 31 March 2027 is Regular (all of Quarter 3); 1 December to 22 January (13 and 14 days) is Global, with one report for the whole stay in Quarter 3.
+  - **No end date**: the Program chosen in the menu counts, Regular unless someone chose Global. Type the expected end date for every short-term family, or the child stays Regular.
+  - A stay that began before this school year's calendar keeps the Program saved on it unless it is under 60% of a quarter long (26 weekdays or fewer). So a 2025-2026 Global stay of 3 March to 8 October 2026 stays Global as saved (Bowen, 11 December 2026).
+  - The dates change nothing saved: the record keeps the Program as it was chosen (website enrollment forms always save Regular). The Students list (its Program column, filter and sort; pointing at the column shows the count), this window, Create reports, the invoice builder and the Excel exports work it out each time.
 - **Class / homeroom**: the class name when it differs from the year group, for example when two year groups are taught together.
 - **Start date**: a student added by hand starts with today's date. Change it to the real first day. The attendance summary does not expect a student before it. The window warns when it is still to come for an Enrolled student, before the form was sent, more than nine months from today, after the end date, or when the day and month look swapped.
 - **Expected end date**: only for a student who will leave. After it the register lists them last and stops expecting them, the summaries stop counting their missing marks, invoices for later quarters leave them out, and the parent mailing lists drop them. **End of quarter** buttons fill in a quarter's last day. Home and Students show who is finishing this quarter.

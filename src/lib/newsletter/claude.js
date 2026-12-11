@@ -14,14 +14,20 @@
 // Claude writes the opening, the class sections, Cooking and Family Reminders from that
 // week's answers (adm_ey_answers), into empty English boxes and new sections only.
 //
+// "Fix the formatting" (11 December 2026): Claude changes the formatting of the English text
+// boxes itself (bullets, the deadline in bold, paragraphs), and the same in the Vietnamese,
+// never a word (the database compares the words). Each part it changed shows "Formatting by
+// Claude" with Undo, which puts back what was there, until someone presses "Looks fine".
+//
 // The state lives in two places:
 //   issue.settings.claude  { status: requested | working | done | failed | cancelled,
-//                            asked_by, asked_on, note, check_en, write_vi, draft, via, started_on,
-//                            done_on, summary { en, vi }, to_confirm [{ part, en, vi }],
-//                            subject, counts { vi, suggest }, error }
+//                            asked_by, asked_on, note, check_en, write_vi, draft, format, via,
+//                            started_on, done_on, summary { en, vi }, to_confirm [{ part, en, vi }],
+//                            subject, counts { vi, suggest, drafted, format }, error }
 //   part.data.claude       { vi: { on, text, items, words, photos, read },
 //                            suggest: { <id>: { path, was, value, vi_path, vi_value,
-//                                               why { en, vi }, outcome } } }
+//                                               why { en, vi }, outcome } },
+//                            format: { on, fields: [{ path, was, now }], read, undone } }
 
 import { supabase, hasSupabase } from '../supabaseClient.js'
 import { applyEdit, setIssueSetting, newsletterError } from './data.js'
@@ -69,7 +75,7 @@ async function offline(issue, action, value) {
   if (action === 'ask') {
     if (issue.status === 'published') throw new Error('This issue is on the website already. Claude checks an issue before it is published.')
     if (c.status === 'working') throw new Error('Claude is checking this issue now. Wait for it to finish.')
-    next = { status: 'requested', asked_by: 'offline', asked_on: nowIso(), note: String(value.note || '').trim().slice(0, 1000), check_en: value.check_en !== false, write_vi: value.write_vi !== false, draft: issue.edition === 'ey' && !!value.draft, via: value.via === 'english_done' ? 'english_done' : 'button', runs: c.runs || 0 }
+    next = { status: 'requested', asked_by: 'offline', asked_on: nowIso(), note: String(value.note || '').trim().slice(0, 1000), check_en: value.check_en !== false, write_vi: value.write_vi !== false, draft: issue.edition === 'ey' && !!value.draft, format: !!value.format, via: value.via === 'english_done' ? 'english_done' : 'button', runs: c.runs || 0 }
   } else {
     if (c.status === 'working') throw new Error('Claude has already started on this issue.')
     if (c.status !== 'requested') throw new Error('This issue is not waiting for Claude.')
@@ -80,16 +86,17 @@ async function offline(issue, action, value) {
 }
 
 /**
- * Asks Claude to check this issue: { check_en, write_vi, draft, note, via }. `draft`
+ * Asks Claude to check this issue: { check_en, write_vi, draft, format, note, via }. `draft`
  * (Early Years only) also has Claude write the empty parts of the issue from the
- * teachers' weekly answers. Returns the new state. The database refuses it for a
- * published or scheduled issue, or while Claude works.
+ * teachers' weekly answers; `format` has it fix the formatting of the text boxes itself.
+ * Returns the new state. The database refuses it for a published or scheduled issue, or
+ * while Claude works.
  */
-export async function askClaude(issue, { check_en = true, write_vi = true, draft = false, note = '', via = 'button' } = {}) {
+export async function askClaude(issue, { check_en = true, write_vi = true, draft = false, format = false, note = '', via = 'button' } = {}) {
   const drafting = issue.edition === 'ey' && !!draft
-  if (!check_en && !write_vi && !drafting) throw new Error('Tick at least one: check the English, or write the Vietnamese.')
-  if (!hasSupabase) return offline(issue, 'ask', { check_en, write_vi, draft: drafting, note, via })
-  const { data, error } = await supabase.rpc('adm_newsletter_claude', { p_issue: issue.id, p_action: 'ask', p_value: { check_en, write_vi, draft: drafting, note, via } })
+  if (!check_en && !write_vi && !drafting && !format) throw new Error('Tick at least one: check the English, fix the formatting, or write the Vietnamese.')
+  if (!hasSupabase) return offline(issue, 'ask', { check_en, write_vi, draft: drafting, format: !!format, note, via })
+  const { data, error } = await supabase.rpc('adm_newsletter_claude', { p_issue: issue.id, p_action: 'ask', p_value: { check_en, write_vi, draft: drafting, format: !!format, note, via } })
   if (error) throw rpcError(error)
   return data
 }
@@ -164,3 +171,22 @@ export const viUnread = (part) => !!part?.data?.claude?.vi && !part.data.claude.
 
 /** "Read, it's fine" (also made by writing in the Vietnamese yourself). */
 export const readEdits = (me) => [[['claude', 'vi', 'read'], { by: me?.email || '', on: nowIso() }]]
+
+/** Whether Claude changed this part's formatting and nobody has looked at it or undone it yet. */
+export const formatUnread = (part) => {
+  const f = part?.data?.claude?.format
+  return !!f && Array.isArray(f.fields) && f.fields.length > 0 && !f.read && !f.undone
+}
+
+/** Whether Undo can still put back what was there: nobody has changed those boxes since Claude. */
+export const formatUndoable = (part) => formatUnread(part)
+  && part.data.claude.format.fields.every((x) => String(nowAt(part, x.path) ?? '') === String(x.now ?? ''))
+
+/** Undo: every box Claude reformatted back as it was, and the mark put away (remembered: Claude learns from it). */
+export const formatUndoEdits = (part, me) => [
+  ...part.data.claude.format.fields.map((x) => [x.path, x.was ?? '']),
+  [['claude', 'format', 'undone'], { by: me?.email || '', on: nowIso() }],
+]
+
+/** "Looks fine": the mark put away, the new formatting kept. */
+export const formatReadEdits = (me) => [[['claude', 'format', 'read'], { by: me?.email || '', on: nowIso() }]]

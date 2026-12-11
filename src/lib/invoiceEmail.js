@@ -1,6 +1,5 @@
 import { fmt, fmtDate } from './money'
 import { docTotals } from './pricing'
-import { centerName } from './invoicePdfLayout'
 
 export function invoiceFilename(inv) {
   const who = String(inv.student_names || '').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, '-')
@@ -40,7 +39,7 @@ Thông tin chuyển khoản:
 Phụ huynh chuyển tiền xong vui lòng chụp ảnh màn hình giao dịch thành công gửi lại cho trung tâm để đối chiếu.
 
 Trân trọng,
-${centerName(fees.school, true)}`
+Trung tâm Anh ngữ Palm River Academy`
     : `Dear Parents,
 
 Please find attached the fee announcement for ${period}, academic year ${inv.school_year}, for ${inv.student_names}.

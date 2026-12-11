@@ -95,7 +95,7 @@ Each entry is one or two sentences. Where a word has a chapter of its own, the e
 | Reduced Quarter 4 | Quarter 4 costs less than the other quarters for the students on the enrolled roster when the 2026-2027 fees were published. A new or returning student pays a full quarter: the **Full-price Quarter 4** box. |
 | Sibling discount | 5% off the cheapest child's tuition when two or more children with tuition are on one invoice. Children are listed priciest first so it lands on the cheapest. |
 | Admission fee | A one-time fee of 10,000,000 VND for a new student, added by the **New student** box. None for the Global Program. |
-| Prorated | A quarter charged only for the class days attended: the quarter price times the days, divided by 45, rounded to 1,000 VND. |
+| Prorated | A quarter charged only for part of its class days: the quarter price times the days, divided by 45, rounded to 1,000 VND. Tuition counts whole weeks from the Monday of the week the student joins; meals count the days attended. |
 | Invoice number | PRA-2627-0001 onwards. The middle part is the academic year, and the numbers start again at 0001 in a new year. |
 | Phiếu thu | The bilingual cash receipt printed for a payment, numbered PT-2627-0001 onwards. |
 | Proof of payment | A screenshot or PDF of a bank transfer attached to a payment. Private, seen only by office accounts, never printed on the receipt. |

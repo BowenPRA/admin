@@ -66,12 +66,13 @@ export function programTemplate(own, base) {
   const lim = { ...TEXT_LIMITS, ...(base?.limits || {}) }
   const split = Number(own.nextSteps) || 0
   const limits = split ? { ...lim, academic_comment: lim.academic_comment - split, specialist_comment: lim.specialist_comment - split, next_steps: split } : lim
-  // The program's own ratings, the Early Years set for Nursery and Kindergarten; else the year group's learner skills.
+  // The program's own ratings (English in Class). Nursery and Kindergarten rate their own Early Years
+  // report's learner skills (Bowen, 19 November 2026), unless the program sets `skillGroupsEarly`.
   const early = (base?.yearGroups || []).some((g) => g === 'Nursery' || g === 'Kindergarten')
-  const skillGroups = (early && own.skillGroupsEarly?.length ? own.skillGroupsEarly : own.skillGroups) || base?.skillGroups
+  const skillGroups = early ? (own.skillGroupsEarly?.length ? own.skillGroupsEarly : base?.skillGroups) : own.skillGroups || base?.skillGroups
   return {
     ...(base || {}), ...own,
-    areas: templateAreas(base), yearGroups: [], scoreYearGroups: [],
+    areas: templateAreas(base), yearGroups: [], scoreYearGroups: [], earlyYears: early,
     ...(skillGroups && { skillGroups }),
     limits, minimums: { ...TEXT_MINIMUMS, ...(base?.minimums || {}), ...(own.minimums || {}) },
     titles: { ...(base?.titles || {}), ...(own.titles || {}) },
@@ -180,8 +181,70 @@ export function writingFor(settings, key, yearGroup, report = null) {
   if (sub.kind === 'vocational' && sub.comment) w = WRITING.specialist
   else if (fixedDescription(sub)) w = WRITING.levelOnly
   // A Global Program report has no course descriptions: a comment where the area takes one, else a level.
-  return report && isProgramReport(settings, report) ? (w.comment ? WRITING.specialist : WRITING.levelOnly) : w
+  if (!report || !isProgramReport(settings, report)) return w
+  const t = templateOf(settings, report)
+  // Since 19 November 2026 (`byTeacher`) every class is part of its teacher's one comment, except the
+  // template's `levelOnly` classes (Movement, Presentation & Play), which take a level only.
+  if ((t?.levelOnly || []).includes(key)) return WRITING.levelOnly
+  if (t?.byTeacher) return WRITING.specialist
+  return w.comment ? WRITING.specialist : WRITING.levelOnly
 }
+
+/**
+ * Whether a report groups its classes by teacher: a Global Program report since 19 November
+ * 2026 (Bowen: "group by teacher and have one written comment from each teacher (except for
+ * Mr. Chiến who does movement)").
+ */
+export const byTeacher = (settings, report) => !!(report && isProgramReport(settings, report) && templateOf(settings, report)?.byTeacher)
+
+const foldName = (s) => String(s || '').normalize('NFC').trim().toLowerCase()
+const wroteSomething = (s) => [s.comment, s.comment_vi, s.next_focus, s.next_focus_vi].some((x) => String(x || '').trim())
+
+/**
+ * The teacher a class is grouped under: the printed name ("Mr. Caleb"), from the Teachers page,
+ * else the name saved on the section, with a helping teacher (Report settings → assistants) left
+ * out where she shares the class, as on the printed page.
+ */
+function groupTeacher(settings, teachers, s, yearGroup) {
+  const assistants = settings?.assistants || []
+  const helps = new Set(assistants.map(foldName))
+  const parts = sectionTeacher(teachers || [], s, yearGroup, assistants).split(' & ').map((p) => p.trim()).filter(Boolean)
+  const leads = parts.filter((p) => !helps.has(foldName(p.replace(/^(Mr|Ms|Mrs|Miss|Dr)\.?\s+/i, ''))))
+  return printedTeacher((leads.length ? leads : parts).join(' & '))
+}
+
+/**
+ * A by-teacher report's classes (byTeacher): { groups, levelOnly }. Each group is one teacher's
+ * classes in the page's order, { id, teacher, sections, lead, academic }: the teacher writes one
+ * comment and next steps for all of them, kept in the comment and next_focus columns of the
+ * group's `lead` (the first of its classes with anything written, else its first class); the
+ * others take a level only. The classes with no teacher on the Teachers page share one group (no
+ * `teacher`), so the page keeps one row per teacher however many are unlinked. `academic` (the group
+ * has Math, Science or English) gives it the academic comment's limit, else the specialist one's.
+ * `levelOnly` lists the classes with a level only (Movement, Presentation & Play).
+ */
+export function teacherGroups(settings, report, sections, teachers) {
+  const yearGroup = report?.year_group
+  const tiers = sectionsByTier(settings, sections || [], yearGroup)
+  const all = TIER_KEYS.flatMap((t) => tiers[t])
+  const writes = (s) => writingFor(settings, s.subject_key, yearGroup, report).comment
+  const groups = []
+  for (const s of all.filter(writes)) {
+    const teacher = groupTeacher(settings, teachers, s, yearGroup)
+    const id = teacher ? foldName(teacher) : '_unlinked'
+    let g = groups.find((x) => x.id === id)
+    if (!g) groups.push(g = { id, teacher, sections: [] })
+    g.sections.push(s)
+  }
+  for (const g of groups) {
+    g.lead = g.sections.find(wroteSomething) || g.sections[0]
+    g.academic = g.sections.some((s) => tierOf(settings, s, yearGroup) === 'academic')
+  }
+  return { groups, levelOnly: all.filter((s) => !writes(s)) }
+}
+
+/** The limit (and minimum) key of a teacher's comment: the academic comment's when the group has an academic class. */
+export const groupCommentKey = (g) => (g?.academic ? 'academic_comment' : 'specialist_comment')
 
 /** The area's fixed course description ({ description, description_vi }), printed on every report instead of one written each quarter, or null. */
 export const fixedDescription = (sub) =>
@@ -339,15 +402,24 @@ const written = (text, min) => charCount(text) >= Math.max(1, min || 0)
  * comment, a comment at least as long as its minimum. A shorter comment is
  * flagged as incomplete everywhere (completion, task lists), though nothing
  * stops it being saved. `report` picks the template's minimums (Early Years).
+ * On a report grouped by teacher (Global Program), `ctx` ({ sections, teachers }: the report's
+ * sections and the Teachers page) finds the section's group: only the group's lead holds the
+ * teacher's comment, and the others need a level only.
  */
-export function sectionDone(settings, s, report = null) {
+export function sectionDone(settings, s, report = null, ctx = null) {
   if (!s.level) return false
   const tier = tierOf(settings, s, report?.year_group)
   if (!writingFor(settings, s.subject_key, report?.year_group, report).comment) return true
   const min = textMinimums(settings, report)
+  let key = tier === 'academic' ? 'academic_comment' : 'specialist_comment'
+  if (ctx?.sections && byTeacher(settings, report)) {
+    const g = teacherGroups(settings, report, ctx.sections, ctx.teachers).groups.find((x) => x.sections.some((y) => y.id === s.id))
+    if (g && g.lead.id !== s.id) return true
+    if (g) key = groupCommentKey(g)
+  }
   // A Global Program subject also has its next steps (the next_focus column).
   if (textLimits(settings, report).next_steps && !written(s.next_focus, min.next_steps)) return false
-  return written(s.comment, min[tier === 'academic' ? 'academic_comment' : 'specialist_comment'])
+  return written(s.comment, min[key])
 }
 
 /** The homeroom teacher comment is done once it reaches its minimum; an optional one (Global Program) always counts as done. */
@@ -361,11 +433,11 @@ export function descriptionDone(settings, note, yearGroup) {
   return written(note?.description, min)
 }
 
-/** How much of a report is filled in: every section plus the homeroom teacher comment (unless it is optional). */
-export function completion(report, sections, settings) {
+/** How much of a report is filled in: every section plus the homeroom teacher comment (unless it is optional). `teachers` groups a Global Program report's classes. */
+export function completion(report, sections, settings, teachers = []) {
   const homeroom = optionalPart(settings, report, 'homeroom') ? 0 : 1
   const total = Math.max(1, sections.length + homeroom)
-  const done = sections.filter((s) => sectionDone(settings, s, report)).length + (homeroom && homeroomDone(settings, report) ? 1 : 0)
+  const done = sections.filter((s) => sectionDone(settings, s, report, { sections, teachers })).length + (homeroom && homeroomDone(settings, report) ? 1 : 0)
   return { done, total, pct: Math.round((done / total) * 100) }
 }
 
@@ -410,9 +482,10 @@ export function descriptionTasks(settings, reports, sections, { subjects = [], n
  *   { done, total, groups: [{ yearGroup, done, total,
  *       areas: [{ key, name, tier, writing, done, total, description: null | { done } }] }] }
  * Group and overall totals include the description tasks. Areas follow the
- * order of settings.subjects, with the homeroom comment last.
+ * order of settings.subjects, with the homeroom comment last. `teachers` (the Teachers page)
+ * groups a Global Program report's classes by teacher (sectionDone).
  */
-export function reportWork(settings, reports, sections, { subjects = [], homeroom_groups = [], notes = [] } = {}) {
+export function reportWork(settings, reports, sections, { subjects = [], homeroom_groups = [], notes = [], teachers = [] } = {}) {
   const byReport = new Map()
   for (const s of sections) byReport.set(s.report_id, [...(byReport.get(s.report_id) || []), s])
   const groups = new Map()
@@ -433,7 +506,7 @@ export function reportWork(settings, reports, sections, { subjects = [], homeroo
   for (const r of reports) {
     const published = isPublished(r)
     for (const s of byReport.get(r.id) || []) {
-      if (subjects.includes(`${s.subject_key}:${r.year_group}`)) tally(r.year_group, s.subject_key, published || sectionDone(settings, s, r))
+      if (subjects.includes(`${s.subject_key}:${r.year_group}`)) tally(r.year_group, s.subject_key, published || sectionDone(settings, s, r, { sections: byReport.get(r.id), teachers }))
     }
     // An optional homeroom comment (Global Program) is not on anyone's list.
     if (homeroom_groups.includes(r.year_group) && !optionalPart(settings, r, 'homeroom')) tally(r.year_group, HOMEROOM_PART, published || homeroomDone(settings, r))

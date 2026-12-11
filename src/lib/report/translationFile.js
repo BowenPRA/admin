@@ -2,7 +2,7 @@
 // one JSON file, has Claude (desktop app) fill in the Vietnamese, then uploads
 // the file Claude returns. Nothing is sent anywhere by the app itself.
 
-import { subjectByKey, sectionsByTier, studentSections, TIER_KEYS, templateForYearGroup, textLimits, writingFor, sectionTeacher, reportHomeroom, printedTeacher, isPublished } from './utils'
+import { subjectByKey, sectionsByTier, studentSections, TIER_KEYS, templateForYearGroup, textLimits, writingFor, sectionTeacher, reportHomeroom, printedTeacher, isPublished, byTeacher, teacherGroups, groupCommentKey } from './utils'
 import { legalFirstName } from '../names'
 import { wordingIssues } from './wording'
 
@@ -52,12 +52,21 @@ function reportParts(report, sections, settings, teachers, schedule) {
   const add = (id, where, writer, english, vietnamese, max) => { if (filled(english)) parts.push({ id, where, writer, max_chars: max, english: english.trim(), vietnamese: vietnamese || '' }) }
   add(`report:${report.id}:homeroom_note`, 'Homeroom teacher comment', printedTeacher(reportHomeroom(schedule, report)), report.homeroom_note, report.homeroom_note_vi, limits.homeroom_note)
   const tiers = sectionsByTier(settings, sections, report.year_group)
+  // A Global Program report grouped by teacher (since 19 November 2026) has one comment per teacher, on the group's lead section.
+  const groups = byTeacher(settings, report) ? teacherGroups(settings, report, sections, teachers).groups : null
   for (const tier of TIER_KEYS) {
     for (const s of tiers[tier] || []) {
-      const name = subjectByKey(settings, s.subject_key).name
+      let name = subjectByKey(settings, s.subject_key).name
       const writer = printedTeacher(sectionTeacher(teachers, s, report.year_group, settings.assistants))
       if (writingFor(settings, s.subject_key, report.year_group, report).comment) {
-        add(`section:${s.id}:comment`, `${name}: individual teacher comment`, writer, s.comment, s.comment_vi, limits[tier === 'academic' ? 'academic_comment' : 'specialist_comment'])
+        let max = limits[tier === 'academic' ? 'academic_comment' : 'specialist_comment']
+        if (groups) {
+          const g = groups.find((x) => x.lead.id === s.id)
+          if (!g) continue
+          name = g.sections.map((x) => subjectByKey(settings, x.subject_key).name).join(', ')
+          max = limits[groupCommentKey(g)]
+        }
+        add(`section:${s.id}:comment`, `${name}: ${groups ? 'one teacher comment' : 'individual teacher comment'}`, writer, s.comment, s.comment_vi, max)
         // A Global Program report's next steps for the subject (since 18 November 2026).
         if (limits.next_steps) add(`section:${s.id}:next_focus`, `${name}: next steps`, writer, s.next_focus, s.next_focus_vi, limits.next_steps)
       }

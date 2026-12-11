@@ -109,8 +109,9 @@ export const DEFAULT_FEES = {
     addressVi: 'Thôn Thanh Nhì, Phường Hội An Đông, T.P Đà Nẵng, Việt Nam',
   },
   school: {
-    nameEn: 'Palm River Academy English Language Center',
-    nameVi: 'Trung tâm Anh ngữ Palm River Academy',
+    // The invoice header carries the company's name, not the center's (Hien, 5 November 2026).
+    nameEn: 'Palm River Company Limited – Hoi An Branch',
+    nameVi: 'Chi nhánh Công ty TNHH Palm River tại Hội An',
     email: 'admin@palmriveracademy.edu.vn',
     addressEn: 'Hoi An Dong Ward, Danang City, Vietnam',
     addressVi: 'Phường Hội An Đông, thành phố Đà Nẵng, Việt Nam',
@@ -150,6 +151,13 @@ export const DEFAULT_CALENDAR = {
     { id: 'q4', en: 'Quarter 4', vi: 'Quý 4', start: '2027-03-29', end: '2027-06-04', days: 45, months: 3, // Mar 3 + Apr 17 + May 21 + Jun 4
       rangeEn: 'March 29th to June 4th, 2027', rangeVi: '29.03.2027 - 04.06.2027' },
   ],
+  // Weekdays with no classes (a single day or [first, last]) and the make-up days kept for
+  // bad weather, which are not class days unless they are used. The same dates as the
+  // website's calendar (pra-website src/_data/calendar.json, grid.closed and grid.makeup).
+  // They count a student's class days in a quarter for the progress reports (lib/studentDates.js).
+  closed: [['2026-08-31', '2026-09-02'], ['2026-10-09', '2026-10-14'], ['2026-11-24'], ['2026-12-18', '2027-01-04'],
+    ['2027-02-03', '2027-02-15'], ['2027-03-26'], ['2027-04-16'], ['2027-04-26', '2027-04-30']],
+  makeup: ['2027-01-29', '2027-02-01', '2027-02-02'],
 }
 
 export function totalSchoolDays(cal = DEFAULT_CALENDAR) {
@@ -179,6 +187,12 @@ const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
 const dayEn = (iso, withYear) => `${MONTHS_EN[Number(iso.slice(5, 7)) - 1]} ${ordinal(Number(iso.slice(8, 10)))}${withYear ? `, ${iso.slice(0, 4)}` : ''}`
 const dayVi = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+
+/** Two dates written the way the quarters' ranges are: 'August 4th to October 8th, 2026' and '04.08.2026 - 08.10.2026'. */
+export function rangeText(from, to) {
+  const sameYear = from.slice(0, 4) === to.slice(0, 4)
+  return { en: `${dayEn(from, !sameYear)} to ${dayEn(to, true)}`, vi: `${dayVi(from)} - ${dayVi(to)}` }
+}
 
 // Transport months for a set of quarters: 3 for a quarter on its own, 5 for both
 // quarters of a semester (June's 4 class days are not charged), so 10 for the year.

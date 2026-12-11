@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Circle, AlertTriangle, Info, ClipboardCheck, Copy, PackageCheck, ExternalLink } from 'lucide-react'
+import { CheckCircle2, Circle, AlertTriangle, Info, ClipboardCheck, Copy, PackageCheck, ExternalLink, Mail } from 'lucide-react'
 import { db } from '../../lib/db'
 import { useToast } from '../../lib/toast'
 import { isEnrolled } from '../../lib/studentRecords'
@@ -10,6 +10,8 @@ import { whoName } from '../../lib/todos'
 import { fmtDay, todayIso } from '../../lib/leads'
 import { familyNameFor } from '../../lib/families'
 import SupplyCheckModal from './SupplyCheckModal'
+import { TrialEmailModal } from './TrialEmail'
+import { trialFamilyOf } from '../../lib/trialMail'
 
 const ICON = {
   done: <CheckCircle2 size={17} className="mt-0.5 flex-none text-green-600" />,
@@ -44,6 +46,8 @@ export default function NewStudentChecklist({ student, record = student, ctx, me
   const toast = useToast()
   const [busy, setBusy] = useState('')
   const [supply, setSupply] = useState(false)
+  // The trial-day email for this child's family (lib/trialMail.js), worked out from the saved records.
+  const [trialGroup, setTrialGroup] = useState(null)
   const result = checklistFor(student, ctx, lang)
   const by = me?.email || ''
 
@@ -95,6 +99,11 @@ export default function NewStudentChecklist({ student, record = student, ctx, me
     if (a in TICKS) return run(key, () => setStep(db, record, line.id, TICKS[a], by))
     if (a in ELSEWHERE) return run(key, () => setStep(db, record, ELSEWHERE[a][0], ELSEWHERE[a][1], by))
     if (a === 'supply') return setSupply(true)
+    if (a === 'trialMail') {
+      const others = (ctx.students || []).filter((x) => x.id !== record.id)
+      const g = trialFamilyOf(record, [...others, record], ctx.families || [])
+      return g ? setTrialGroup(g) : toast.error(t('obSaveFirst'))
+    }
     if (a === 'linkLead') return linkLead(line.lead)
     if (a === 'addLead') return addLead()
     if (a === 'makeStudent') return run(key, async () => { await onMakeStudent?.() })
@@ -119,10 +128,11 @@ export default function NewStudentChecklist({ student, record = student, ctx, me
       tick: t('obTick'), untick: t('obUntick'), supply: line.record ? t('obSupplyAgain') : t('obSupplyButton'), linkLead: t('obLinkLead'), addLead: t('obAddLead'),
       tickFee: t('obTickFee'), noFee: t('obNoFee'), undoNoFee: t('obUndo'), invoiceElsewhere: t('obInvoiceElsewhereButton'), undoInvoiceElsewhere: t('obUndo'),
       formElsewhere: t('obFormElsewhereButton'), undoFormElsewhere: t('obUndo'), copyEmails: t('obCopyEmails'), makeStudent: t('enMakeStudent'),
+      trialMail: line.state === 'done' ? t('obTrialMailAgain') : t('obTrialMailButton'),
     }
     if (!labels[a]) return null
     const quiet = a === 'untick' || a.startsWith('undo') || (a === 'tick' && line.id === 'supply')
-    const icon = a === 'supply' ? <PackageCheck size={13} className="mr-1 inline" /> : a === 'copyEmails' ? <Copy size={12} className="mr-1 inline" /> : null
+    const icon = a === 'supply' ? <PackageCheck size={13} className="mr-1 inline" /> : a === 'copyEmails' ? <Copy size={12} className="mr-1 inline" /> : a === 'trialMail' ? <Mail size={12} className="mr-1 inline" /> : null
     const text = a === 'tick' && line.id === 'supply' ? t('obSupplyByHand') : labels[a]
     // tickFee works on the unsaved form, so it stays on while the rest wait for Save.
     return <button key={a} type="button" className={quiet ? ghost : cls} disabled={!!busy || (locked && a !== 'tickFee')} onClick={() => act(line, a)}>{icon}{text}</button>
@@ -169,6 +179,16 @@ export default function NewStudentChecklist({ student, record = student, ctx, me
             await onChanged?.()
             toast([draft ? t('supplyDrafted') : t('supplyComposed'), task && t('supplyTodoAdded', { n: task.number })].filter(Boolean).join(' '))
             if (problems?.length) toast.error(problems.join(' '))
+          }} />,
+        document.body,
+      )}
+      {trialGroup && createPortal(
+        <TrialEmailModal group={trialGroup} ctx={ctx} me={me} onClose={() => setTrialGroup(null)}
+          onSent={async () => {
+            // The database noted it on the child: show that here straight away.
+            const fresh = await db.students.get(record.id).catch(() => null)
+            if (fresh) onSaved?.(fresh)
+            await onChanged?.()
           }} />,
         document.body,
       )}

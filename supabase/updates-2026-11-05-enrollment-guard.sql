@@ -1,5 +1,7 @@
 -- PRA Admin: the website's enrollment form no longer changes records that are
--- already in The Current (5 November 2026). NOT RUN YET. Run once in Supabase >
+-- already in The Current (5 November 2026). RUN: live since 6 November 2026 (seen in
+-- the database backups on 24 November). Its lead step is replaced by
+-- updates-2026-11-24-enrollment-lead-stage.sql. Run once in Supabase >
 -- SQL Editor, after updates-2026-10-02-student-dates-onboarding.sql. Safe to run
 -- again. Found in the PRA Learn security review (C:\Users\sbowe\learn\docs\DESIGN.md,
 -- section 6.2, finding 3; C:\Users\sbowe\learn\REVIEW-SECURITY.md).

@@ -7,8 +7,9 @@ import { guessFirstName } from '../../lib/names'
 import { resizeImage, photoSrc } from '../../lib/report/photo'
 import { nextStudentCode, codeTakenBy, normalizeCode } from '../../lib/studentIds'
 import { ageOf, STATUSES, statusOf, withStatus, partialFrom, DEFAULT_PARTIAL_FROM, endDateOf, startsLater } from '../../lib/studentRecords'
-import { quartersOf, currentQuarter, dayText } from '../../lib/studentDates'
-import { trialOf, isTrial, nextSchoolDay, addSchoolDays, schoolDays, trialLine } from '../../lib/trial'
+import { quartersOf, currentQuarter, dayText, noClassDays } from '../../lib/studentDates'
+import { programInfo, programReason, DATED_PROGRAMS } from '../../lib/program'
+import { trialOf, nextSchoolDay, addSchoolDays, schoolDays, trialLine, trialNote, trialOutcome, trialStarted, trialMarks, trialHistoryOf, canRemoveTrial } from '../../lib/trial'
 import { onChecklist, onboardingOf, startedBy, startChecklist, ChecklistSetupError } from '../../lib/onboarding'
 import { todayIso } from '../../lib/leads'
 import { db } from '../../lib/db'
@@ -62,19 +63,47 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   const startTracking = async () => {
     try { onChecklistSaved(await startChecklist(db, saved, me?.email)); await checklist?.onChanged?.() } catch (e) { onError?.(e instanceof ChecklistSetupError ? t('checklistSetup') : e.message) }
   }
-  // Trial days (lib/trial.js): a Pending student booked to try some days in class. The Status menu
-  // offers Trial beside Pending: it stays 'pending' in the database, with trial days. Choosing Trial
-  // books one school day from today; choosing Pending takes the trial days off; Enrolled and Past keep
-  // them as a record. Moving the first day keeps the trial's length.
+  // Trial days (lib/trial.js): a Pending student booked to try some days in class; the status stays
+  // 'pending', with trial days. Since 30 November 2026 (Bowen) the days are a record kept on the
+  // student whatever the status: the Status menu never touches them (it used to offer Trial beside
+  // Pending, and choosing Pending wiped the days), and the Trial days box shows them for Enrolled and
+  // Past students too. Only Remove trial days takes them off, and only before the first trial day (or
+  // days booked in this window and not saved yet), or for a Pending student the register never marked
+  // present or late on them (1 Dec 2026, lib/trial.js canRemoveTrial); otherwise they can be corrected,
+  // not removed. Moving the first day keeps the trial's length; an emptied date box is ignored.
   const trialLength = (cur) => { const tr = trialOf(cur); return tr ? schoolDays(tr.from, tr.to) : 1 }
   const trialRef = useRef(null)
   useEffect(() => { if (focusTrial) trialRef.current?.scrollIntoView({ block: 'center' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const pickStatus = (v) => {
-    changeStatus(v === 'trial' ? 'pending' : v)
-    if (v === 'trial') setS((cur) => (cur.trial_from ? cur : { ...cur, trial_from: nextSchoolDay(), trial_to: nextSchoolDay() }))
-    if (v === 'pending') setS((cur) => ({ ...cur, trial_from: '', trial_to: '' }))
+  const pickStatus = (v) => changeStatus(v)
+  const bookTrial = () => setS((cur) => ({ ...cur, trial_from: nextSchoolDay(), trial_to: nextSchoolDay() }))
+  // An Enrolled or Past student's trial is shown as a line; Correct the dates opens the boxes.
+  const [trialEdit, setTrialEdit] = useState(false)
+  const savedTrial = trialOf(value)
+  const cancelTrial = () => {
+    if (savedTrial && !confirm(t('trialCancelConfirm', { dates: trialLine(savedTrial, lang) }))) return
+    setS((cur) => ({ ...cur, trial_from: '', trial_to: '', ...(cur.trial_note ? { trial_note: '' } : {}) }))
+    setTrialEdit(false)
   }
-  const setTrialFrom = (v) => setS((cur) => ({ ...cur, trial_from: v, trial_to: v ? addSchoolDays(v, trialLength(cur)) : '' }))
+  const setTrialFrom = (v) => { if (v) setS((cur) => ({ ...cur, trial_from: v, trial_to: addSchoolDays(v, trialLength(cur)) })) }
+  const setTrialTo = (v) => setS((cur) => ({ ...cur, trial_to: v || cur.trial_from }))
+  // The register on the trial days, once the saved trial has started (read when the window opens).
+  const [marks, setMarks] = useState(null)
+  useEffect(() => {
+    if (!value.id || !savedTrial || !trialStarted(value, todayIso())) return
+    let live = true
+    db.attendance.list({ student_id: value.id }).then((rows) => { if (live) setMarks(trialMarks(savedTrial, rows)) }).catch(() => {})
+    return () => { live = false }
+  }, [value.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const canCancelTrial = !savedTrial || canRemoveTrial(value, marks, todayIso())
+  const marksText = marks && (marks.marked
+    ? t('trialMarksLine', { list: ['present', 'late', 'absent'].filter((k) => marks[k]).map((k) => `${marks[k]} ${t(k).toLowerCase()}`).join(', ') })
+    : t('trialMarksNone'))
+  const OUTCOME_WORDS = { joined: 'trialRecordJoined', not_joined: 'trialRecordNotJoined', left: 'trialRecordLeft' }
+  // Trial days moved or taken off earlier (supabase/updates-2026-11-30-trial-history.sql), as one line.
+  const trialHistoryText = (() => {
+    const list = trialHistoryOf(value)
+    return list.length ? t('trialHistoryLine', { list: list.map((h) => `${trialLine(h, lang)} (${t(h.change === 'removed' ? 'trialHistRemoved' : 'trialHistMoved', { date: h.on ? dayText(h.on, lang) : '' }).trim()})`).join(', ') }) : ''
+  })()
   // New students: the class follows the birthday until someone picks a class by hand.
   const [levelTouched, setLevelTouched] = useState(false)
   const [levelAuto, setLevelAuto] = useState(false)
@@ -93,6 +122,16 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   const thisQuarter = currentQuarter(calendar)
   const endsThisQuarter = !!end && status === 'active' && !!thisQuarter && end <= thisQuarter.end
   const endBeforeStart = !!end && !!s.start_date && end < String(s.start_date).slice(0, 10)
+  // Regular or Global from the dates (lib/program.js, 11 December 2026): with a start date and an
+  // expected end date the dates decide, so the menu offers the two as one choice and says why.
+  const prog = programInfo(s, calendar)
+  const programLabel = (p) => (lang === 'vi' ? p.vi : p.en)
+  const programChoices = prog.fromDates
+    ? [{ value: s.program || 'regular', label: `${programName(prog.program)} · ${lang === 'vi' ? 'theo ngày học' : 'from the dates'}` },
+      ...PROGRAMS.filter((p) => !DATED_PROGRAMS.includes(p.id)).map((p) => ({ value: p.id, label: programLabel(p) }))]
+    : PROGRAMS.map((p) => ({ value: p.id, label: programLabel(p) }))
+  const programHint = prog.fromDates ? programReason(prog, lang)
+    : DATED_PROGRAMS.includes(prog.saved) && !(s.start_date && end) ? (lang === 'vi' ? 'Khi có đủ ngày bắt đầu và ngày kết thúc, Regular hay Global sẽ theo ngày học.' : 'Once both dates are in, the dates decide Regular or Global.') : undefined
   // Coming back from Past, not saved yet: say what happened to the end date.
   const backFromPast = wasPast && status !== 'inactive'
   const oldEnd = endDateOf(value)
@@ -102,6 +141,21 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   const lead = s.lead_id ? (checklist?.ctx?.leads || []).find((l) => l.id === s.lead_id) : null
   const trial = trialOf(s)
   const trialBad = !!s.trial_from && !!s.trial_to && s.trial_to < s.trial_from
+  // A Pending student's trial is booked and moved in the boxes; anyone else's is a record line.
+  const trialEditing = status === 'pending' || trialEdit
+  const outcome = trialOutcome(s)
+  // Trial days on which PRA is closed (the calendar's holidays): pointed out, not blocked.
+  const closedTrialDays = (() => {
+    if (!trial || trialBad || status !== 'pending') return []
+    const off = noClassDays(calendar)
+    const out = []
+    for (const d = new Date(`${trial.from}T00:00:00`); ; d.setDate(d.getDate() + 1)) {
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      if (iso > trial.to || out.length > 30) break
+      if (d.getDay() !== 0 && d.getDay() !== 6 && off.has(iso)) out.push(iso)
+    }
+    return out
+  })()
 
   const save = async (e) => {
     e?.preventDefault()
@@ -114,6 +168,8 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
     if (!partialFrom(row) && !('partial_from' in value)) delete row.partial_from
     // And the trial days (supabase/updates-2026-10-26-trial-students.sql).
     if (!trialOf(row) && !('trial_from' in value)) { delete row.trial_from; delete row.trial_to }
+    // And the trial's time or note (supabase/updates-2026-11-18-trial-email.sql).
+    if (!trialNote(row) && !('trial_note' in value)) delete row.trial_note
     try { await onSave(row) } finally { setBusy(false) }
   }
   const pickPhoto = async (file) => { try { set('photo')(await resizeImage(file)) } catch (err) { alert(err.message) } }
@@ -128,14 +184,14 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
           <Avatar src={photoSrc(s.photo)} name={s.full_name} size={64} />
           <div>
             {s.nickname && <div className="text-lg font-bold text-slate-800">“{s.nickname}”</div>}
-            <div className="text-sm text-slate-500">{programName(s.program)}{age != null && ` · ${age} ${lang === 'vi' ? 'tuổi' : 'years old'}`}</div>
+            <div className="text-sm text-slate-500">{programName(prog.program)}{age != null && ` · ${age} ${lang === 'vi' ? 'tuổi' : 'years old'}`}</div>
           </div>
         </div>
         <div className="divide-y divide-slate-100">
           {row(t('legalFirstName'), (s.first_name || '').trim() || guessFirstName(s.full_name, s.nickname))}
           {row(t('classGroup'), s.class_group)}
           {row(t('allergies'), s.allergies && <span className="font-semibold text-red-700">{s.allergies}</span>)}
-          {row(t('trialRow'), isTrial(s) && <span className="font-semibold text-teal-800">{trialLine(trialOf(s), lang)}</span>)}
+          {row(t('trialRow'), trial && <span className={outcome === 'trial' ? 'font-semibold text-teal-800' : ''}>{trialLine(trial, lang)}{trialNote(s) ? ` · ${trialNote(s)}` : ''}{OUTCOME_WORDS[outcome] ? ` · ${t(OUTCOME_WORDS[outcome])}` : ''}</span>)}
           {row(t('arrivesAt'), partialFrom(s) && <span className="font-semibold text-amber-700">{partialFrom(s)} · {t('partialDay')}</span>)}
           {row(t('endDate'), end && <span className={endsThisQuarter ? 'font-semibold text-sky-800' : ''}>{dayText(end, lang)}{endsThisQuarter ? ` · ${t('endsThisQuarter')}` : ''}</span>)}
           {row(t('dob'), s.dob)}
@@ -197,9 +253,14 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                   : isNew && <span className="mt-1 block text-xs text-slate-400">{t('idAutoHint')}</span>}
               </div>
               <Field label={t('status')} className="sm:col-span-3" hint={status === 'pending' && !s.trial_from ? t('pendingHint') : undefined}>
-                <Select value={status === 'pending' && s.trial_from ? 'trial' : status} onChange={pickStatus}
-                  options={STATUSES.flatMap((v) => (v === 'pending' ? ['pending', 'trial'] : [v])).map((v) => ({ value: v, label: t(v === 'active' ? 'enrolled' : v === 'pending' ? 'pending' : v === 'trial' ? 'statusTrial' : 'past') }))} />
+                <Select value={status} onChange={pickStatus}
+                  options={STATUSES.map((v) => ({ value: v, label: t(v === 'active' ? 'enrolled' : v === 'pending' ? 'pending' : 'past') }))} />
               </Field>
+              {status === 'pending' && !s.trial_from && (
+                <div className="sm:col-span-6">
+                  <button type="button" className="btn-secondary text-xs" onClick={bookTrial} title={t('makeTrialHint')}><Footprints size={14} /> {t('trialBook')}</button>
+                </div>
+              )}
               {backFromPast && (
                 <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 sm:col-span-6">
                   <History size={16} className="mt-0.5 flex-none text-sky-600" />
@@ -211,12 +272,25 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                   </div>
                 </div>
               )}
-              {status === 'pending' && !!s.trial_from && (
-                <div ref={trialRef} className="rounded-lg border border-teal-200 bg-teal-50/60 px-3 py-2.5 sm:col-span-6">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold text-teal-900"><Footprints size={15} className="text-teal-600" /> {t('trialCheck')}</div>
-                  <div className="mt-2.5 grid gap-3 sm:grid-cols-6">
+              {!!s.trial_from && (
+                <div ref={trialRef} className={`rounded-lg border px-3 py-2.5 sm:col-span-6 ${status === 'pending' ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50'}`}>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-teal-900"><Footprints size={15} className="text-teal-600" /> {t(status === 'pending' ? 'trialCheck' : 'trialRow')}</div>
+                    <span className="ml-auto flex items-center gap-3">
+                      {!trialEditing && <button type="button" className="text-xs font-semibold text-pra-blue hover:underline" onClick={() => setTrialEdit(true)}>{t('trialCorrect')}</button>}
+                      {canCancelTrial && <button type="button" className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-600 hover:border-red-300 hover:text-red-700" onClick={cancelTrial}><Trash2 size={12} />{t('trialCancel')}</button>}
+                    </span>
+                  </div>
+                  {!trialEditing && trial && (
+                    <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">
+                      <p className="text-sm font-semibold text-slate-800">{t(trialLength(s) === 1 ? 'trialOneSchoolDay' : 'trialSchoolDays', { n: trialLength(s), dates: trialLine(trial, lang) })}{trialNote(s) ? ` · ${trialNote(s)}` : ''}</p>
+                      {OUTCOME_WORDS[outcome] && <p>{t(OUTCOME_WORDS[outcome])}</p>}
+                      {marksText && <p>{marksText}</p>}
+                    </div>
+                  )}
+                  {trialEditing && <div className="mt-2.5 grid gap-3 sm:grid-cols-6">
                     <Field label={t('trialFrom')} className="sm:col-span-2"><TextInput type="date" value={s.trial_from} onChange={setTrialFrom} /></Field>
-                    <Field label={t('trialTo')} className="sm:col-span-2"><TextInput type="date" value={s.trial_to || ''} min={s.trial_from} onChange={set('trial_to')} /></Field>
+                    <Field label={t('trialTo')} className="sm:col-span-2"><TextInput type="date" value={s.trial_to || ''} min={s.trial_from} onChange={setTrialTo} /></Field>
                     {/* Buttons sit outside the Field: a click inside its label would land on the date box. */}
                     <div className="sm:col-span-2">
                       <span className="label">{t('trialLength')}</span>
@@ -232,14 +306,20 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                         })}
                       </div>
                     </div>
+                    <Field label={t('trialNoteLabel')} className="sm:col-span-6" hint={t('trialNoteHint')}>
+                      <TextInput value={s.trial_note || ''} onChange={set('trial_note')} placeholder={t('trialNotePlaceholder')} />
+                    </Field>
                     <div className="space-y-0.5 text-xs sm:col-span-6">
                       {trialBad ? <p className="font-semibold text-red-600">{t('trialEndBeforeStart')}</p>
                         : trial && <p className="font-semibold text-teal-800">{t(trialLength(s) === 1 ? 'trialOneSchoolDay' : 'trialSchoolDays', { n: trialLength(s), dates: trialLine(trial, lang) })}</p>}
-                      <p className="text-slate-500">{t('trialHint')}</p>
+                      {closedTrialDays.length > 0 && <p className="flex items-center gap-1 font-semibold text-amber-700"><AlertTriangle size={13} className="flex-none" />{t('trialClosedDays', { dates: closedTrialDays.map((d) => dayText(d, lang)).join(', ') })}</p>}
+                      {marksText && <p className="text-slate-600">{marksText}</p>}
+                      <p className="text-slate-500">{status !== 'pending' ? t('trialCorrectHint') : canCancelTrial ? t('trialHint') : t('trialKeptHint')}</p>
                     </div>
-                  </div>
+                  </div>}
                 </div>
               )}
+              {trialHistoryText && <p className="text-xs text-slate-500 sm:col-span-6">{trialHistoryText}</p>}
             </div>
           </div>
         </Section>
@@ -249,7 +329,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
             <Field label={t('yearGroup')} hint={levelAuto && !levelTouched ?t('placeAutoHint') : undefined}>
               <Select value={s.level} onChange={(v) => { setLevelTouched(true); set('level')(v) }} options={LEVELS.map((l) => ({ value: l, label: l }))} />
             </Field>
-            <Field label={t('program')}><Select value={s.program} onChange={set('program')} options={PROGRAMS.map((p) => ({ value: p.id, label: lang === 'vi' ? p.vi : p.en }))} /></Field>
+            <Field label={t('program')} hint={programHint}><Select value={s.program || 'regular'} onChange={set('program')} options={programChoices} /></Field>
             <Field label={t('classGroup')} className="sm:col-span-2"><TextInput value={s.class_group} onChange={set('class_group')} placeholder={s.level} /></Field>
             <Field label={t('startDate')}><TextInput type="date" value={s.start_date || ''} onChange={set('start_date')} /></Field>
             <Field label={t('endDate')} hint={endsThisQuarter ? <span className="font-semibold text-sky-700">{t('endsThisQuarter')}</span> : undefined}>

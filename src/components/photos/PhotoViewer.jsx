@@ -11,6 +11,8 @@ const preload = (url) => { if (url) new Image().src = url }
  * One photo at a time, filling the screen, for going through an event: arrows or
  * swipes move between photos and N A B C picks the look, which is saved at once.
  * It asks the browser for full screen; leaving full screen (Esc) closes it.
+ * onDetails, onWebsite and onListed are left out on a post's own page (PhotoPost), which
+ * shows only the looks and the check.
  */
 export default function PhotoViewer({ photo, index, total, onClose, onPrev, onNext, onLook, onChecked, onListed, onWebsite: onChoose, onDetails }) {
   const { t } = useT()
@@ -76,14 +78,14 @@ export default function PhotoViewer({ photo, index, total, onClose, onPrev, onNe
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="truncate text-sm font-bold sm:text-base">{photo.title || photo.code}</h2>
-            <span className="inline-flex flex-none items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-xs font-semibold" title={t('phScoreOf', { n: photo.score })}><Star size={11} />{photo.score}</span>
+            {photo.score != null && <span className="inline-flex flex-none items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-xs font-semibold" title={t('phScoreOf', { n: photo.score })}><Star size={11} />{photo.score}</span>}
             {photo.hero && <span className="hidden flex-none rounded-full bg-pra-blue px-2 py-0.5 text-xs font-semibold sm:inline">{t('phHero')}</span>}
             {off && <span className="flex-none rounded-full bg-slate-600 px-2 py-0.5 text-xs font-semibold">{t('phDelisted')}</span>}
             {!!flags.length && <span className="inline-flex flex-none items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-semibold text-amber-950" title={`${flags.join(', ')}${photo.privacy_note ? `: ${photo.privacy_note}` : ''}`}><ShieldAlert size={11} />{t('phPrivacy')}</span>}
           </div>
           {photo.caption && <p className="hidden truncate text-xs text-white/60 sm:block">{photo.caption}</p>}
         </div>
-        <button type="button" className={ghost} onClick={onDetails}><PencilLine size={16} /><span className="hidden sm:inline">{t('phDetails')}</span></button>
+        {onDetails && <button type="button" className={ghost} onClick={onDetails}><PencilLine size={16} /><span className="hidden sm:inline">{t('phDetails')}</span></button>}
         <button type="button" className={ghost} onClick={onClose} aria-label={t('phClose')} title={`${t('phClose')} (Esc)`}><X size={20} /></button>
       </div>
 
@@ -109,13 +111,13 @@ export default function PhotoViewer({ photo, index, total, onClose, onPrev, onNe
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${photo.cleared ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-amber-400 text-amber-950 hover:bg-amber-300'}`}>
           {photo.cleared ? <><Check size={16} /> {t('phStatusChecked')}</> : <><ShieldAlert size={16} /> {t('phMarkChecked')}</>}
         </button>
-        <button type="button" aria-pressed={want} disabled={live || (!want && !canPublish(photo))} onClick={() => onChoose(!want)}
+        {onChoose && <button type="button" aria-pressed={want} disabled={live || (!want && !canPublish(photo))} onClick={() => onChoose(!want)}
           className={`${ghost} ${want ? '!bg-pra-blue !text-white' : ''}`} title={live ? t('phWebLive') : canPublish(photo) ? t(want ? 'phWebUnchoose' : 'phWebChoose') : t('phWebNeedsCheck')}>
           <Globe size={16} /><span className="hidden md:inline">{live ? t('phWebLive') : t('phWebChoose')}</span>
-        </button>
-        <button type="button" className={ghost} onClick={() => onListed(off)} title={off ? t('phRelist') : `${t('phDelist')}: ${t('phDelistHint')}`}>
+        </button>}
+        {onListed && <button type="button" className={ghost} onClick={() => onListed(off)} title={off ? t('phRelist') : `${t('phDelist')}: ${t('phDelistHint')}`}>
           {off ? <Eye size={16} /> : <EyeOff size={16} />}<span className="hidden md:inline">{off ? t('phRelist') : t('phDelist')}</span>
-        </button>
+        </button>}
         <span className="ml-auto hidden text-[11px] text-white/45 xl:block">{t('phKeys')}</span>
       </div>
     </div>

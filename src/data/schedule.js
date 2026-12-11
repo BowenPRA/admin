@@ -1,5 +1,6 @@
 // Weekly timetable for 2026-2027, from the workbook "Schedule 2026-2027"
-// (sheets Nursery+Kindy, SubjectTeacher Year 1-HS and Duty). These are only the
+// (sheets Nursery+Kindy, Year 1-6, Teacher's schedule and Duty; updated
+// 16 November 2026 from Hien's and Seth's answers of 12-13 November). These are only the
 // starting values: once someone edits the schedule in the app it is stored in
 // adm_settings (key 'schedule') and that copy is used instead.
 //
@@ -28,6 +29,7 @@ const THAM_N = 'Ms. Tham N'
 const THANH = 'Ms. Thanh'
 const THOA = 'Ms. Thoa'
 const CHIEN = 'Mr. Chiến'
+const VI = 'Ms. Vi'
 
 const primaryMorning = (homeroom, p1, p2, p3) => [
   all('8:00–8:30', 'Arrival / Soft Start', 'routine'),
@@ -41,10 +43,10 @@ const primaryMorning = (homeroom, p1, p2, p3) => [
 // Years 2 to 5 share their afternoons.
 const afternoonY2to5 = () => [
   all('11:35–12:25', 'Lunch', 'lunch'),
-  { time: '12:25–13:15', days: [c('Review', THAM_V), c('Movement & Exercise', CHIEN), c('Dance', CALEB), c('Movement & Exercise', CHIEN), c('Everyday Experts', CALEB)] },
-  { time: '13:15–14:05', days: [c('Book Worms', CALEB), c('Wellbeing', KIU), c('Craft', THAM_V), c('Review', THAM_V), c('Craft, then snack at 13:45', THAM_V)] },
+  { time: '12:25–13:15', days: [c('Review', THAM_V, VI), c('Movement & Exercise', CHIEN), c('Boredom', THAM_V), c('Movement & Exercise', CHIEN), c('Boredom', CALEB)] },
+  { time: '13:15–14:05', days: [c('Book Worms', CALEB), c('Wellbeing', KIU), c('Craft', VI), c('Review', THAM_V, VI), c('Craft, then snack at 13:45', THAM_V, VI)] },
   { time: '14:05–14:25', days: [SNACK, SNACK, SNACK, SNACK, c('Cooking', SETH)].map((x) => ({ ...x })) },
-  { time: '14:25–15:15', days: [c('Technology', CALEB), c('Everyday Experts', CALEB), c('Boredom', THAM_V), c('Art', CALEB), c('Cooking', SETH)] },
+  { time: '14:25–15:15', days: [c('Technology', CALEB), c('Everyday Experts', CALEB), c('Dance', CALEB), c('Everyday Experts', CALEB), c('Cooking', SETH)] },
 ]
 
 export const DEFAULT_SCHEDULE = {
@@ -109,9 +111,9 @@ export const DEFAULT_SCHEDULE = {
         { time: '9:35–10:25', days: week(c('English', DAVID)) },
         all('10:25–10:45', 'Snack / Break', 'break'),
         { time: '10:45–11:35', days: week(c('Science', BOWEN)) },
-        { time: '11:35–12:25', days: [c('Social Studies', KIU), c('Executive Function', KIU), c('Social Studies', KIU), c('Executive Function', KIU), c('Review: Social Studies / Executive Function', KIU)] },
+        { time: '11:35–12:25', days: [c('Social Studies', KIU), c('Think Smart', KIU), c('Social Studies', KIU), c('Think Smart', DAVID), c('Review: Social Studies / Think Smart', KIU)] },
         all('12:25–13:15', 'Lunch', 'lunch'),
-        { time: '13:15–14:05', days: [c('Art of Science', SETH), c('Movement', CALEB), c('Art of Science', SETH), c('Movement', CALEB), c('Art of Science', SETH)] },
+        { time: '13:15–14:05', days: [c('Science Workshop', SETH), c('Movement', CALEB), c('Science Workshop', SETH), c('Movement', CALEB), c('Science Workshop', SETH)] },
         all('14:05–14:25', 'Snack / Break', 'break'),
         { time: '14:25–15:20', days: [c('Review', DAVID), c('Maker Space', DAVID), c('Maker Space', DAVID), c('Review', BOWEN), c('Wellbeing', KIU)] },
       ],
@@ -126,11 +128,11 @@ export const DEFAULT_SCHEDULE = {
         { time: '9:35–10:25', days: week(c('Block 1', BOWEN)) },
         all('10:25–10:45', 'Snack / Break', 'break'),
         { time: '10:45–11:35', days: week(c('Block 2', SETH)) },
-        { time: '11:35–12:25', days: week(c('Block 2', BOWEN)) },
+        { time: '11:35–12:25', days: [c('Block 2', VI), c('Block 2', VI), c('Block 2', BOWEN), c('Block 2', BOWEN), c('Block 2', BOWEN)] },
         all('12:25–13:15', 'Lunch', 'lunch'),
-        { time: '13:15–14:05', days: [c('Study time', DAVID), c('Movement', CALEB), c('Study time', DAVID), c('Movement', CALEB), c('Art of Science or Study time', DAVID)] },
+        { time: '13:15–14:05', days: [c('Study time', DAVID), c('Movement', CALEB), c('Study time', DAVID), c('Movement', CALEB), c('Science Workshop or Study time', DAVID)] },
         all('14:05–14:25', 'Snack / Break', 'break'),
-        { time: '14:25–15:20', days: [c('Study time', DUYEN), c('Study time', BOWEN), c('Maker Space or Study time', SETH), c('Wellbeing', KIU), c('Study time', DUYEN)] },
+        { time: '14:25–15:20', days: [c('Study time', BOWEN), c('Maker Space', DAVID), c('Maker Space', DAVID), c('Wellbeing', KIU), c('Study time', BOWEN)] },
       ],
     },
   ],
@@ -139,12 +141,13 @@ export const DEFAULT_SCHEDULE = {
     { time: '8:00–8:30', area: 'Gate', classes: 'All', who: week({ t: [DUYEN] }).map((x) => x.t) },
     { time: '8:00–8:30', area: 'Treehouse', classes: 'All', who: week({ t: [THAM_V] }).map((x) => x.t) },
     { time: '8:00–8:30', area: 'Yard', classes: 'All', who: week({ t: [THANH, THAM_N] }).map((x) => x.t) },
-    { time: '8:30–8:45', area: 'Gate (late arrivals)', classes: 'All', who: week({ t: ['Ms. Khuyen'] }).map((x) => x.t) },
+    { time: '8:30–8:45', area: 'Gate (late arrivals)', classes: 'All', who: week({ t: [VI] }).map((x) => x.t) },
     { time: '10:25–10:45', area: 'Yard', classes: 'Year 1 – Teens', who: [[DAVID], [DUYEN], [DUYEN], [DAVID], [SETH]] },
     { time: '10:25–10:45', area: 'Jungle', classes: 'Year 1 – Teens', who: [[DUYEN], [CALEB], [SOLO], [DUYEN], [DUYEN]] },
     { time: '11:35–12:10', area: 'Cafeteria (lunch)', classes: 'Year 1–5', who: week({ t: [THAM_V] }).map((x) => x.t) },
     { time: '12:10–12:25', area: 'Treehouse and yard', classes: 'Year 1–5', who: [[CALEB], [SOLO], [DAVID], [SOLO], [THAM_V]] },
     { time: '12:25–13:15', area: 'Cafeteria, yard and treehouse', classes: 'Year 7 – Teens', who: [[KIU], [SETH], [KIU], [BOWEN], [BOWEN]] },
     { time: '14:05–14:25', area: 'Cafeteria, yard and treehouse', classes: 'Year 1 – Teens', who: [[CALEB], [DUYEN], [THAM_V], [KIU], [DAVID]] },
+    { time: '15:15–15:30', area: 'Gate (pick-up)', classes: 'All', who: week({ t: [VI] }).map((x) => x.t) },
   ],
 }

@@ -2,11 +2,12 @@ import * as XLSX from 'xlsx'
 import { rowTotal } from './pricing'
 import { statusOf } from './studentRecords'
 import { LEVELS } from './fees'
+import { programOf } from './program'
 import { downloadBlob } from './pdf'
 import { todayISO } from './money'
 
 // One workbook, four sheets: Invoices, Line items, Payments, Students.
-function invoiceWorkbook({ invoices, payments, students, families }) {
+function invoiceWorkbook({ invoices, payments, students, families, calendar }) {
   const famName = (id) => families.find((f) => f.id === id)?.name || ''
 
   const inv = invoices.map((i) => ({
@@ -40,7 +41,8 @@ function invoiceWorkbook({ invoices, payments, students, families }) {
   }))
 
   const stu = students.map((s) => ({
-    'Full name': s.full_name, Nickname: s.nickname, Level: s.level, Program: s.program, Family: famName(s.family_id),
+    // Program: Regular or Global as the dates give it (lib/program.js; the saved calendar, else the default one).
+    'Full name': s.full_name, Nickname: s.nickname, Level: s.level, Program: programOf(s, calendar), Family: famName(s.family_id),
     Legacy: s.legacy ? 'yes' : '', 'New student': s.is_new ? 'yes' : '', Status: statusOf(s), DOB: s.dob || '', Nationality: s.nationality || '', Notes: s.notes || '',
   }))
 

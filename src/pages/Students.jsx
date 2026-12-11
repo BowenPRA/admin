@@ -10,6 +10,7 @@ import { useToast } from '../lib/toast'
 import { LEVELS, PROGRAMS } from '../lib/fees'
 import { photoSrc } from '../lib/report/photo'
 import { proposeFamilies, familyNameFor, looksVietnamese, emailsOf } from '../lib/families'
+import { TRIAL_FROM_STAGES } from '../lib/leads'
 import { normalizeCode, needsCodeUpdate, nextStudentCode } from '../lib/studentIds'
 import { Card, Checkbox, Empty, Spinner, Avatar, Segmented, SearchInput, PageHeader, Menu } from '../components/ui'
 import StudentModal from '../components/students/StudentModal'
@@ -17,7 +18,9 @@ import FamilyModal from '../components/students/FamilyModal'
 import DriveDocsModal from '../components/students/DriveDocsModal'
 import { blankStudent, ageOf, blankFamily, contactsOf, familyMissingContact, isEnrolled, isPending, isPast, statusOf, familyStatus, partialFrom, endDateOf, startsLater } from '../lib/studentRecords'
 import { finishingThisQuarter, dayText } from '../lib/studentDates'
-import { isTrial, trialOf, trialLine, trialShort, nextSchoolDay } from '../lib/trial'
+import { programInfo, programReason } from '../lib/program'
+import { isTrial, trialOf, trialLine, trialShort, nextSchoolDay, trialNote, trialMailState } from '../lib/trial'
+import { TrialMailChip } from '../components/students/TrialEmail'
 import { todayIso } from '../lib/attendanceSummary'
 import { withOpenSteps, startedBy, parentEmails } from '../lib/onboarding'
 import { emailIssues } from '../lib/emailCheck'
@@ -114,6 +117,9 @@ export default function Students() {
   // Yes first, then No, then not answered: the order the Meals column sorts in.
   const mealsRank = (s) => (s.meals === true ? 0 : s.meals === false ? 1 : 2)
   const programName = (id) => { const p = PROGRAMS.find((x) => x.id === id); return p ? (lang === 'vi' ? p.vi : p.en).replace(/ Program$| Pathway$/, '') : id }
+  // Regular or Global as the dates give it (lib/program.js): the column, the filter and the sort use it.
+  const programs = useMemo(() => new Map(students.map((s) => [s.id, programInfo(s, calendar)])), [students, calendar])
+  const programOfRow = (s) => programs.get(s.id)?.program || s.program
 
   const counts = useMemo(() => ({
     active: students.filter(isEnrolled).length,
@@ -157,7 +163,7 @@ export default function Students() {
     const list = students
       .filter(inStatus)
       .filter((s) => !level || s.level === level)
-      .filter((s) => !program || s.program === program)
+      .filter((s) => !program || programOfRow(s) === program)
       .filter((s) => !noFamily || !s.family_id)
       .filter((s) => !ending || finishingIds.has(s.id))
       .filter((s) => !steps || openSteps.has(s.id))
@@ -171,12 +177,12 @@ export default function Students() {
       name: byName,
       level: (a, b) => levelIndex(a.level) - levelIndex(b.level) || byName(a, b),
       age: (a, b) => (b.dob || '9999').localeCompare(a.dob || '9999'),
-      program: (a, b) => (a.program || '').localeCompare(b.program || '') || byName(a, b),
+      program: (a, b) => (programOfRow(a) || '').localeCompare(programOfRow(b) || '') || byName(a, b),
       family: (a, b) => (famById[a.family_id]?.name || '~').localeCompare(famById[b.family_id]?.name || '~') || byName(a, b),
       meals: (a, b) => mealsRank(a) - mealsRank(b) || byName(a, b),
     }[sort.col] || byName
     return [...list].sort((a, b) => cmp(a, b) * dir)
-  }, [students, q, status, level, program, noFamily, ending, finishingIds, steps, openSteps, noMeals, trialOnly, famById, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [students, q, status, level, program, noFamily, ending, finishingIds, steps, openSteps, noMeals, trialOnly, famById, sort, programs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const famRows = useMemo(() => {
     const needle = norm(q)
@@ -222,12 +228,17 @@ export default function Students() {
       // have loaded yet. The student is saved either way; a lead that could not be read or changed
       // is said. A lead that no longer exists needs nothing.
       const becameActive = statusOf(row) === 'active' && (!orig || statusOf(orig) !== 'active')
+      // And when this save books trial days on a Pending student (lib/trial.js), a lead still at
+      // an earlier stage becomes Trial (TRIAL_FROM_STAGES). A lead at Trial, Enrolled or Lost is
+      // left as it is (Bowen, 24 Nov 2026: the lead says Trial while the child is trialling).
+      const trialBooked = !becameActive && isTrial(row) && trialOf(row).from !== (orig && isTrial(orig) ? trialOf(orig).from : '')
       let lead = null
       let leadError = null
-      if (becameActive && row.lead_id) {
+      if ((becameActive || trialBooked) && row.lead_id) {
         try {
           lead = await db.leads.get(row.lead_id)
-          if (lead && (lead.stage !== 'enrolled' || lead.archived)) await db.leads.patch(lead.id, { stage: 'enrolled', archived: false, updated_by: me?.email || null })
+          if (lead && becameActive && (lead.stage !== 'enrolled' || lead.archived)) await db.leads.patch(lead.id, { stage: 'enrolled', archived: false, updated_by: me?.email || null })
+          if (lead && trialBooked && TRIAL_FROM_STAGES.includes(lead.stage)) await db.leads.patch(lead.id, { stage: 'trial', archived: false, updated_by: me?.email || null })
         } catch (e) { leadError = e }
       }
       newFamily.current = null
@@ -237,9 +248,10 @@ export default function Students() {
       toast(t('studentSaved', { name: s.nickname || s.full_name }))
       if (leadError) {
         const error = leadError.message || String(leadError)
-        toast.error(lead ? t('leadEnrolledFailed', { name: lead.family, error }) : t('leadEnrolledUnread', { name: s.nickname || s.full_name, error }))
+        const key = trialBooked ? ['leadTrialFailed', 'leadTrialUnread'] : ['leadEnrolledFailed', 'leadEnrolledUnread']
+        toast.error(lead ? t(key[0], { name: lead.family, error }) : t(key[1], { name: s.nickname || s.full_name, error }))
       }
-    } catch (e) { toast.error(/trial_(from|to)/.test(e.message || '') ? t('trialSetup') : /partial_from/.test(e.message || '') ? t('partialDaySetup') : /end_date/.test(e.message || '') ? t('endDateSetup') : /'meals'/.test(e.message || '') ? t('mealsSetup') : e.message) }
+    } catch (e) { toast.error(/trial_note/.test(e.message || '') ? t('trialNoteSetup') : /trial_(from|to)/.test(e.message || '') ? t('trialSetup') :/partial_from/.test(e.message || '') ? t('partialDaySetup') : /end_date/.test(e.message || '') ? t('endDateSetup') : /'meals'/.test(e.message || '') ? t('mealsSetup') : e.message) }
   }
   const removeStudent = async (s) => {
     if (!confirm(t('confirmDeleteStudent', { name: s.full_name }))) return
@@ -329,7 +341,7 @@ export default function Students() {
   // The students listed right now (status tab, filters, search and sort) as an Excel file.
   const exportList = () => run(async () => {
     const label = [status === 'all' ? 'All students' : status === 'active' ? 'Enrolled' : status === 'pending' ? 'Pending' : 'Past', level, program && programName(program), ending && 'Finishing this quarter', trialOnly && 'Trial students'].filter(Boolean).join(' · ')
-    await exportStudentList({ list: rows, students, families, label, schoolYear: fees?.schoolYear })
+    await exportStudentList({ list: rows, students, families, label, schoolYear: fees?.schoolYear, calendar })
     toast(t('exportStudentListDone', { n: rows.length }))
   })
 
@@ -493,7 +505,7 @@ export default function Students() {
                                 {s.nickname && <span>“{s.nickname}”</span>}
                                 {s.allergies && <span className="rounded bg-red-50 px-1 text-[10px] font-semibold text-red-700" title={s.allergies}>{lang === 'vi' ? 'dị ứng' : 'allergy'}</span>}
                                 {partialFrom(s) && <span className="rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-700" title={t('partialDay')}>{t('fromTime', { time: partialFrom(s) })}</span>}
-                                {isTrial(s) && <span className="whitespace-nowrap rounded bg-teal-50 px-1 text-[10px] font-semibold text-teal-800" title={`${t('trialRow')}: ${trialLine(trialOf(s), lang)}`}>{t('trialChip', { dates: trialShort(trialOf(s), lang) })}</span>}
+                                {isTrial(s) && <span className="whitespace-nowrap rounded bg-teal-50 px-1 text-[10px] font-semibold text-teal-800" title={`${t('trialRow')}: ${trialLine(trialOf(s), lang)}${trialNote(s) ? ` · ${trialNote(s)}` : ''}`}>{t('trialChip', { dates: trialShort(trialOf(s), lang) })}</span>}
                                 {finishingIds.has(s.id) && <span className="rounded bg-sky-50 px-1 text-[10px] font-semibold text-sky-800" title={t('endDate')}>{t(endDateOf(s) < today ? 'endedOnShort' : 'endsOnShort', { date: dayText(endDateOf(s), lang) })}</span>}
                                 <span className="md:hidden">{age != null ? `${age}y` : ''}</span>
                               </div>
@@ -508,7 +520,7 @@ export default function Students() {
                           <MealsMark value={s.meals} onChange={canEdit ? (v) => setMeals(s, v) : null} disabled={busy} t={t} />
                         </td>
                         <td className="td hidden text-slate-500 md:table-cell">{age ?? '—'}</td>
-                        <td className="td hidden whitespace-nowrap text-slate-600 md:table-cell">{programName(s.program)}</td>
+                        <td className="td hidden whitespace-nowrap text-slate-600 md:table-cell" title={programs.get(s.id)?.fromDates ? `${lang === 'vi' ? 'Theo ngày học' : 'From the dates'}: ${programReason(programs.get(s.id), lang)}` : undefined}>{programName(programOfRow(s))}</td>
                         <td className="td hidden min-w-[190px] lg:table-cell" onClick={(e) => canEdit && e.stopPropagation()}>
                           {canEdit ? (
                             <select className={`input !py-1 text-xs ${s.family_id ? '' : '!border-amber-300 text-amber-700'}`} value={s.family_id || ''} disabled={busy} onChange={(e) => assignFamily(s, e.target.value)} aria-label={t('family')}>
@@ -518,6 +530,7 @@ export default function Students() {
                         </td>
                         <td className="td hidden whitespace-nowrap pr-4 text-right text-xs sm:table-cell">
                           {openSteps.has(s.id) && <span className="chip mr-1 bg-sky-100 text-sky-800" title={t('obTitle')}>{t(openSteps.get(s.id) === 1 ? 'stepsOpenOne' : 'stepsOpen', { n: openSteps.get(s.id) })}</span>}
+                          {canEdit && (() => { const m = trialMailState(s, { today }); return m && !m.sent ? <TrialMailChip m={m} className="mr-1" /> : null })()}
                           {isPending(s) && <span className="chip mr-1 bg-amber-100 text-amber-700">{t('pending').toLowerCase()}</span>}
                           {canEdit && isPending(s) && !isTrial(s) && (
                             <button type="button" className="chip mr-1 gap-1 bg-teal-50 text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100" title={t('makeTrialHint')}

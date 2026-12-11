@@ -7,9 +7,10 @@ import { draftInvoice, logDraft, lastDraft, invoiceRecipients } from '../lib/inv
 import { db } from '../lib/db'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
-import { fmt, fmtDate } from '../lib/money'
+import { fmt, todayISO } from '../lib/money'
+import { dayText } from '../lib/studentDates'
 import { INVOICE_STATUSES, statusFields } from '../lib/invoiceStatus'
-import { Card, StatusSelect, Empty, Spinner } from '../components/ui'
+import { Card, StatusSelect, Empty, Spinner, SearchInput } from '../components/ui'
 import { exportWorkbook } from '../lib/exportExcel'
 
 const FILTERS = ['all', ...INVOICE_STATUSES]
@@ -17,7 +18,7 @@ const FILTERS = ['all', ...INVOICE_STATUSES]
 export default function Invoices() {
   const { t, lang } = useT()
   const navigate = useNavigate()
-  const { students, families, fees } = useData()
+  const { students, families, fees, calendar } = useData()
   const toast = useToast()
   const [rendering, setRendering] = useState(null) // { progress } while making drafts
   const [invoices, setInvoices] = useState(null)
@@ -112,59 +113,78 @@ export default function Invoices() {
   }
 
   const doExport = async () => {
-    try { exportWorkbook({ invoices: invoices || [], payments: await db.payments.list(), students, families }) }
+    try { exportWorkbook({ invoices: invoices || [], payments: await db.payments.list(), students, families, calendar }) }
     catch (e) { toast.error(e.message || String(e)) }
   }
 
   if (!invoices) return <Spinner />
+
+  // What the rows on screen add up to. Void invoices are left out, as they are everywhere else.
+  const live = rows.filter((r) => r.status !== 'void')
+  const sum = (key) => live.reduce((n, r) => n + (Number(r[key]) || 0), 0)
+  const today = todayISO()
+  const th = 'px-1.5 py-2 font-semibold'
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-black text-slate-800">{t('invoices')}</h1>
         <div className="flex-1" />
-        <input className="input max-w-xs" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {picked.length > 0 && (
-          <select className="input w-auto font-semibold" value="" disabled={busy} aria-label={t('setStatus')} onChange={(e) => { if (e.target.value) changeSelected(e.target.value) }}>
-            <option value="">{t('setStatus')} ({picked.length})</option>
-            {INVOICE_STATUSES.map((s) => <option key={s} value={s}>{t(s)}</option>)}
-          </select>
-        )}
-        {picked.length > 0 && <button className="btn-green" onClick={draftSelected} disabled={busy} title={gmailConfigured ? '' : t('gmailNotConfigured')}><FilePen size={16} /> {rendering ? `${t('makingDraft')} ${rendering.progress}` : `${t('gmailDrafts')} (${picked.length})`}</button>}
-        {picked.length > 0 && <button className="btn-danger" onClick={removeSelected} disabled={busy}><Trash2 size={16} /> {t('deleteSelected')} ({picked.length})</button>}
+        <SearchInput className="w-full max-w-xs" placeholder={t('search')} value={q} onChange={setQ} />
         <button className="btn-secondary" onClick={doExport}><Download size={16} /> {t('export')}</button>
         <Link className="btn-secondary" to="/print/fees"><Printer size={16} /> {t('printSummary')}</Link>
         <button className="btn-green" onClick={() => navigate('/invoices/new')}><PlusCircle size={16} /> {t('newInvoice')}</button>
       </div>
-      <div className="flex flex-wrap gap-1">
-        {FILTERS.map((s) => (
-          <button key={s} onClick={() => setStatus(s)} className={`rounded-full px-3 py-1 text-xs font-bold ${status === s ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>{t(s)} <span className="opacity-60">{s === 'all' ? invoices.length : invoices.filter((i) => i.status === s).length}</span></button>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap gap-1">
+          {FILTERS.map((s) => (
+            <button key={s} onClick={() => setStatus(s)} className={`rounded-full px-3 py-1 text-xs font-bold ${status === s ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-400'}`}>{t(s)} <span className="opacity-60">{s === 'all' ? invoices.length : invoices.filter((i) => i.status === s).length}</span></button>
+          ))}
+        </div>
+        {rows.length > 0 && <span className="ml-auto text-xs text-slate-500" title={t('ibListSumVoid')}>{t('ibListSum', { n: rows.length, total: fmt(sum('total')), paid: fmt(sum('paid')), balance: fmt(sum('total') - sum('paid')) })}</span>}
       </div>
+      {picked.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2">
+          <span className="mr-1 text-sm font-semibold text-slate-700">{t('ibSelected', { n: picked.length })}</span>
+          <select className="input w-auto font-semibold" value="" disabled={busy} aria-label={t('setStatus')} onChange={(e) => { if (e.target.value) changeSelected(e.target.value) }}>
+            <option value="">{t('setStatus')} ({picked.length})</option>
+            {INVOICE_STATUSES.map((s) => <option key={s} value={s}>{t(s)}</option>)}
+          </select>
+          <button className="btn-green" onClick={draftSelected} disabled={busy} title={gmailConfigured ? '' : t('gmailNotConfigured')}><FilePen size={16} /> {rendering ? `${t('makingDraft')} ${rendering.progress}` : `${t('gmailDrafts')} (${picked.length})`}</button>
+          <button className="btn-danger ml-auto" onClick={removeSelected} disabled={busy}><Trash2 size={16} /> {t('deleteSelected')} ({picked.length})</button>
+        </div>
+      )}
       <Card>
-        {rows.length === 0 ? <Empty text={t('noData')} /> : (
+        {rows.length === 0 ? (
+          invoices.length === 0
+            ? <Empty text={t('ibNoInvoices')}><div className="mt-3"><button className="btn-green" onClick={() => navigate('/invoices/new')}><PlusCircle size={16} /> {t('newInvoice')}</button></div></Empty>
+            : <Empty text={t('ibNoInvoiceMatch')}><div className="mt-3"><button className="btn-secondary" onClick={() => { setQ(''); setStatus('all') }}>{t('ibShowAll')}</button></div></Empty>
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs uppercase text-slate-500">
-                <th className="py-2 w-6"><input type="checkbox" checked={rows.length > 0 && rows.every((r) => selected.has(r.id))} onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
-                <th>{t('number')}</th><th>{t('student')}</th><th>{t('family')}</th><th>{t('period')}</th><th>{t('issued')}</th><th>{t('due')}</th><th className="text-right">{t('total')}</th><th className="text-right">{t('paidAmt')}</th><th className="text-right">{t('balance')}</th><th className="pl-3">{t('status')}</th><th></th></tr></thead>
+                <th className="w-6 py-2"><input type="checkbox" checked={rows.length > 0 && rows.every((r) => selected.has(r.id))} onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
+                <th className={th}>{t('number')}</th><th className={th}>{t('student')}</th><th className={th}>{t('family')}</th><th className={th}>{t('period')}</th><th className={th}>{t('issued')}</th><th className={th}>{t('due')}</th><th className={`${th} text-right`}>{t('total')}</th><th className={`${th} text-right`}>{t('paidAmt')}</th><th className={`${th} text-right`}>{t('balance')}</th><th className={th}>{t('status')}</th><th></th></tr></thead>
               <tbody>
                 {rows.map((i) => {
                   const bal = (Number(i.total) || 0) - (Number(i.paid) || 0)
+                  const paid = Number(i.paid) || 0
+                  // Sent to the family, not paid in full, and the due date has gone by.
+                  const late = ['sent', 'partial'].includes(i.status) && bal > 0 && !!i.due_date && i.due_date < today
                   return (
-                    <tr key={i.id} className={`border-t border-slate-100 hover:bg-slate-50 cursor-pointer ${selected.has(i.id) ? 'bg-sky-50' : ''}`} onClick={() => navigate(`/invoices/${i.id}`)}>
+                    <tr key={i.id} className={`border-t border-slate-100 hover:bg-slate-50 cursor-pointer ${selected.has(i.id) ? 'bg-sky-50' : ''} ${i.status === 'void' ? 'text-slate-400' : ''}`} onClick={() => navigate(`/invoices/${i.id}`)}>
                       <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} /></td>
-                      <td className="py-2"><Link className="font-semibold text-pra-blue" to={`/invoices/${i.id}`} onClick={(e) => e.stopPropagation()}>{i.number}</Link> <span className="text-[10px] uppercase text-slate-400">{i.lang}</span>{i.sent_at && <span className="ml-1 text-[10px] text-green-700" title={`${t('sentAt')}: ${new Date(i.sent_at).toLocaleString()}${i.sent_to ? ` → ${i.sent_to}` : ''}`}>✉</span>}{!i.sent_at && lastDraft(i) && <FilePen size={11} className="ml-1 inline text-slate-400" aria-label={t('draftSavedAt')} />}</td>
-                      <td>{i.student_names}</td>
-                      <td className="text-slate-500">{i.family_name}</td>
-                      <td>{i.period_label}</td>
-                      <td>{fmtDate(i.issue_date, lang)}</td>
-                      <td>{fmtDate(i.due_date, lang)}</td>
-                      <td className="text-right tabular-nums">{fmt(i.total)}</td>
-                      <td className="text-right tabular-nums text-green-700">{fmt(i.paid)}</td>
-                      <td className={`text-right tabular-nums font-semibold ${bal > 0 && i.status !== 'void' ? 'text-amber-700' : ''}`}>{i.status === 'void' ? '—' : fmt(bal)}</td>
-                      <td className="pl-3" onClick={(e) => e.stopPropagation()}><StatusSelect status={i.status} statuses={INVOICE_STATUSES} t={t} disabled={busy || savingStatus.has(i.id)} onChange={(s) => changeStatus(i, s)} /></td>
-                      <td className="text-right" onClick={(e) => e.stopPropagation()}><button className="btn-ghost p-1.5 text-red-500" title={t('delete')} disabled={busy} onClick={() => removeOne(i)}><Trash2 size={15} /></button></td>
+                      <td className="whitespace-nowrap px-1.5 py-2"><Link className="font-semibold text-pra-blue" to={`/invoices/${i.id}`} onClick={(e) => e.stopPropagation()}>{i.number}</Link> <span className="text-[10px] uppercase text-slate-400">{i.lang}</span>{i.sent_at && <span className="ml-1 text-[10px] text-green-700" title={`${t('sentAt')}: ${new Date(i.sent_at).toLocaleString()}${i.sent_to ? ` → ${i.sent_to}` : ''}`}>✉</span>}{!i.sent_at && lastDraft(i) && <FilePen size={11} className="ml-1 inline text-slate-400" aria-label={t('draftSavedAt')} />}</td>
+                      <td className="px-1.5">{i.student_names}</td>
+                      <td className="whitespace-nowrap px-1.5 text-slate-500">{i.family_name}</td>
+                      <td className="px-1.5">{i.period_label}</td>
+                      <td className="whitespace-nowrap px-1.5 text-slate-500">{dayText(i.issue_date, lang)}</td>
+                      <td className={`whitespace-nowrap px-1.5 ${late ? 'font-semibold text-red-700' : ''}`}>{dayText(i.due_date, lang)}{late && <span className="chip ml-1.5 bg-red-100 px-1.5 text-[10px] text-red-700">{t('ibOverdue')}</span>}</td>
+                      <td className="px-1.5 text-right tabular-nums">{fmt(i.total)}</td>
+                      <td className={`px-1.5 text-right tabular-nums ${paid > 0 ? 'text-green-700' : 'text-slate-300'}`}>{paid > 0 ? fmt(paid) : '—'}</td>
+                      <td className={`px-1.5 text-right tabular-nums font-semibold ${i.status === 'void' ? '' : bal > 0 ? 'text-amber-700' : 'text-slate-400'}`}>{i.status === 'void' ? '—' : fmt(bal)}</td>
+                      <td className="px-1.5" onClick={(e) => e.stopPropagation()}><StatusSelect status={i.status} statuses={INVOICE_STATUSES} t={t} disabled={busy || savingStatus.has(i.id)} onChange={(s) => changeStatus(i, s)} /></td>
+                      <td className="text-right" onClick={(e) => e.stopPropagation()}><button className="btn-ghost p-1.5 text-slate-400 hover:text-red-600" title={t('delete')} aria-label={t('delete')} disabled={busy} onClick={() => removeOne(i)}><Trash2 size={15} /></button></td>
                     </tr>
                   )
                 })}

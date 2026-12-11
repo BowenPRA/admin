@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints } from 'lucide-react'
+import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail } from 'lucide-react'
 import { db } from '../lib/db'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
+import { useToast } from '../lib/toast'
 import { fmt, fmtDate } from '../lib/money'
 import { LEVELS } from '../lib/fees'
 import { splitSubjectKey } from '../data/staff'
 import { isEnrolled, activeFamilies, afterEnd, partialFrom } from '../lib/studentRecords'
-import { onTrial, trialsFor, trialDay, trialLine, trialDayLabel } from '../lib/trial'
+import { onTrial, trialsFor, trialDay, trialLine, trialDayLabel, trialNote, trialMailState } from '../lib/trial'
+import { trialFamilies, flagDaysOf, useTrialTemplate } from '../lib/trialMail'
+import { TrialEmailList, TrialMailChip } from '../components/students/TrialEmail'
 import { photoSrc } from '../lib/report/photo'
 import { finishingThisQuarter } from '../lib/studentDates'
 import { withOpenSteps } from '../lib/onboarding'
@@ -98,7 +101,7 @@ function ecaFact(eca, offDays, { email, office }, t, lang) {
  * assigned to them on the Teachers page; `work` is null while loading.
  */
 function useReportWork() {
-  const { reportSettings: settings, students } = useData()
+  const { reportSettings: settings, students, teachers } = useData()
   const { me } = useAuth()
   const [work, setWork] = useState(null)
   const period = settings ? currentPeriod(settings) : null
@@ -121,7 +124,7 @@ function useReportWork() {
         ])
         // A partial-day student's academic sections are not part of their report.
         const ss = mine.flatMap((r) => studentSections(settings, saved.filter((x) => x.report_id === r.id), students.find((st) => st.id === r.student_id)))
-        return reportWork(settings, mine, ss, { subjects, homeroom_groups: homerooms, notes })
+        return reportWork(settings, mine, ss, { subjects, homeroom_groups: homerooms, notes, teachers })
       })
       .then((w) => alive && setWork(w))
       .catch(() => alive && setWork({ error: true, done: 0, total: 0, groups: [] }))
@@ -208,39 +211,56 @@ function TodayCard({ items, onSchedule }) {
 /**
  * Trial students (lib/trial.js) in these classes: in class today, starting later, and for the office
  * those whose trial ended in the last two weeks and who are still Pending. Hidden when there are none.
+ * The time or note shows under the dates. `mail` (office only): the trial-day emails, a chip on each
+ * child and the list of families under the cards (components/students/TrialEmail.jsx).
+ * `onOutcome(s, status)` (office only, 30 Nov 2026): Set to Enrolled and Didn't join on a trial that
+ * has ended or is on its last day; the trial days stay on the student either way.
  */
-function TrialCard({ trials, office }) {
+function TrialCard({ trials, office, mail = null, onOutcome = null }) {
   const { t, lang } = useT()
   const today = todayIso()
   const rows = [...trials.today.map((x) => ({ ...x, when: 'today' })), ...trials.coming.map((x) => ({ ...x, when: 'coming' })), ...trials.ended.map((x) => ({ ...x, when: 'ended' }))]
   if (!rows.length) return null
   return (
     <Section icon={Footprints} tone="bg-teal-100 text-teal-700" title={t('trialCardTitle')} subtitle={t(office ? 'trialCardHintOffice' : 'trialCardHint')}
-      action={<Link to={office ? '/students?trial=1' : '/attendance'} className="btn-ghost text-xs">{office ? t('students') : t('takeAttendance')} <ArrowRight size={14} /></Link>}>
+      action={<span className="flex flex-wrap items-center gap-1">
+        <Link to="/trials" className="btn-ghost text-xs">{t('tcCalendarLink')} <ArrowRight size={14} /></Link>
+        <Link to={office ? '/students?trial=1' : '/attendance'} className="btn-ghost text-xs">{office ? t('students') : t('takeAttendance')} <ArrowRight size={14} /></Link>
+      </span>}>
       <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {rows.map(({ s, tr, when }) => {
           const day = trialDay(tr, today)
           const chip = when === 'today' ? { text: day.of > 1 ? t('trialToday', day) : t('trialTodayOne'), tone: 'bg-teal-600 text-white' }
             : when === 'coming' ? { text: t('trialStarts', { date: trialDayLabel(tr.from, lang) }), tone: 'bg-slate-100 text-slate-600' }
             : { text: t('trialEnded', { date: trialDayLabel(tr.to, lang) }), tone: 'bg-amber-100 text-amber-800' }
+          const decide = !!onOutcome && (when === 'ended' || (when === 'today' && tr.to === today))
           return (
-            <li key={s.id}>
-              <Link to={`/students?student=${s.id}`} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors hover:border-pra-blue ${when === 'today' ? 'border-teal-300 bg-teal-50/50' : 'border-slate-200'}`}>
+            <li key={s.id} className={`overflow-hidden rounded-xl border transition-colors hover:border-pra-blue ${when === 'today' ? 'border-teal-300 bg-teal-50/50' : 'border-slate-200'}`}>
+              <Link to={`/students?student=${s.id}`} className="flex items-center gap-3 px-3 py-2.5">
                 <Avatar src={photoSrc(s.photo)} name={s.full_name} size={40} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-1.5"><span className="truncate font-semibold text-slate-800">{s.nickname || s.full_name}</span><span className="flex-none text-xs text-slate-500">{s.level}</span></span>
                   <span className="block truncate text-xs text-slate-500">{trialLine(tr, lang)}</span>
+                  {trialNote(s) && <span className="block truncate text-xs font-semibold text-teal-800" title={trialNote(s)}>{trialNote(s)}</span>}
                   <span className="mt-1 flex flex-wrap gap-1">
                     <span className={`chip !text-[11px] ${chip.tone}`}>{chip.text}</span>
+                    {mail && <TrialMailChip m={trialMailState(s, { today, flagDays: flagDaysOf(mail.tpl) })} />}
                     {s.allergies && <span className="chip max-w-full truncate bg-red-50 !text-[11px] text-red-700" title={s.allergies}>{lang === 'vi' ? 'dị ứng' : 'allergy'}: {s.allergies}</span>}
                     {partialFrom(s) && <span className="chip bg-amber-50 !text-[11px] text-amber-700" title={t('partialDay')}>{t('fromTime', { time: partialFrom(s) })}</span>}
                   </span>
                 </span>
               </Link>
+              {decide && (
+                <div className="flex flex-wrap gap-1.5 border-t border-slate-100 px-3 py-2">
+                  <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => onOutcome(s, 'active')}><Check size={13} /> {t('trialSetEnrolled')}</button>
+                  <button type="button" className="btn-ghost !py-1 text-xs text-slate-600" onClick={() => onOutcome(s, 'inactive')}>{t('trialNotJoined')}</button>
+                </div>
+              )}
             </li>
           )
         })}
       </ul>
+      {mail && <TrialEmailList {...mail} />}
     </Section>
   )
 }
@@ -439,9 +459,33 @@ function OfficeHome() {
   const [todos, setTodos] = useState(null)
   const [toApprove, setToApprove] = useState(0)
   const [mailer, setMailer] = useState(null)
+  const trialTpl = useTrialTemplate()
+  const toast = useToast()
   const today = useTodayAttendance(data.students, data.travel)
   const reports = useReportWork()
   const lessons = useTodayLessons()
+  // Set to Enrolled / Didn't join on the trial card: the status only, the trial days stay (lib/trial.js).
+  // Enrolled moves the family's lead to Enrolled, as a save in the student window does (pages/Students.jsx);
+  // the student is saved even when the lead cannot be read or changed, and that is said.
+  const setTrialOutcome = async (s, status) => {
+    const name = s.nickname || s.full_name
+    if (!confirm(t(status === 'active' ? 'trialSetEnrolledConfirm' : 'trialSetPastConfirm', { name }))) return
+    try { await db.students.patch(s.id, { status }) } catch (e) { toast.error(e.message || String(e)); return }
+    let lead = null
+    let leadError = null
+    if (status === 'active' && s.lead_id) {
+      try {
+        lead = await db.leads.get(s.lead_id)
+        if (lead && (lead.stage !== 'enrolled' || lead.archived)) await db.leads.patch(lead.id, { stage: 'enrolled', archived: false, updated_by: me?.email || null })
+      } catch (e) { leadError = e }
+    }
+    await data.refresh(true)
+    toast(t('studentSaved', { name }))
+    if (leadError) {
+      const error = leadError.message || String(leadError)
+      toast.error(lead ? t('leadEnrolledFailed', { name: lead.family, error }) : t('leadEnrolledUnread', { name, error }))
+    }
+  }
 
   useEffect(() => { db.invoices.list().then(setInvoices).catch(() => setInvoices([])) }, [])
   // Until supabase/updates-2026-09-30-leads.sql has run there is no leads table; the line is then left out.
@@ -475,6 +519,8 @@ function OfficeHome() {
   const groups = [...new Set([...enrolled, ...data.students.filter((s) => onTrial(s, todayIso()))].map((s) => s.level).filter(Boolean))].sort(byLevel)
   const att = today(groups)
   const trials = trialsFor(data.students, { withEnded: true })
+  // Trial families whose trial-day email is due (lib/trialMail.js): in the band, and listed on the trial card.
+  const trialMailDue = trialFamilies(data.students, data.families, { flagDays: flagDaysOf(trialTpl) }).filter((g) => g.urgent).length
   const toRegister = att.filter((x) => x.total && x.marked < x.total).length
   // Enrolled students expected to finish by the end of this quarter: the chip opens them on the Students page.
   const finishing = finishingThisQuarter(data.students, data.calendar).students.length
@@ -493,6 +539,7 @@ function OfficeHome() {
           !reports.hidden && reports.work && !reports.work.error && reports.work.total > 0 && { icon: ClipboardList, text: `${reports.period.label}: ${reports.work.total - reports.work.done ? t('nLeft', { n: reports.work.total - reports.work.done }) : t('reportsAllDone')}` },
           leads && (leads.new || leads.due || webWaiting) && { icon: Sprout, to: '/leads', text: `${t('leadsNav')}: ${[leads.new && t('ldNewShort', { n: leads.new }), leads.due && t('ldDueShort', { n: leads.due }), webWaiting && t('ldWebShort', { n: webWaiting })].filter(Boolean).join(' · ')}` },
           trialFact(trials, t),
+          trialMailDue > 0 && { icon: Mail, text: trialMailDue === 1 ? t('trialMailHomeOne') : t('trialMailHome', { n: trialMailDue }) },
           travelFact(data.travel, data.students, t, lang),
           ecaFact(data.eca, offDays, { email: me?.email, office: true }, t, lang),
           finishing > 0 && { icon: CalendarX, to: '/students?ending=1', text: t('endingHome', { n: finishing }) },
@@ -514,7 +561,7 @@ function OfficeHome() {
 
       <TodayCard items={lessons.items} onSchedule={lessons.onSchedule} />
 
-      <TrialCard trials={trials} office />
+      <TrialCard trials={trials} office onOutcome={setTrialOutcome} mail={{ tpl: trialTpl, students: data.students, families: data.families, enrollments: forms, teachers: data.teachers, me, onSent: () => data.refresh(true) }} />
 
       <div className={`grid gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
         {groups.length > 0 && <AttendanceCard rows={att} />}

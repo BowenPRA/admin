@@ -171,7 +171,7 @@ function SettingsForm({ initial }) {
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
                   For students whose Program on the Students page is {PROGRAM_NAMES[t.forProgram] || t.forProgram}, whatever their year group.{t.layout === 'global'
-                    ? <> The report has a page of its own: the stay's dates and length, the homeroom comment, {reportTitle(t, 'skills', 'en')} (the ratings below), Subjects (for each area that takes a comment on the year group's report: a level, a comment and next steps, sharing that area's characters, {t.nextSteps} of them for next steps), and {reportTitle(t, 'alsoJoined', 'en')} (a level for the other areas). No review scores and no course descriptions.</>
+                    ? <> The report has a page of its own: the stay's dates and length, the homeroom comment, {reportTitle(t, 'skills', 'en')} (the ratings below; Nursery and Kindergarten rate their own report's learner skills under {reportTitle(t, 'skillsEarly', 'en')} unless a list is set below), Subjects (for each area that takes a comment on the year group's report: a level, a comment and next steps, sharing that area's characters, {t.nextSteps} of them for next steps), and {reportTitle(t, 'alsoJoined', 'en')} (a level for the other areas). No review scores and no course descriptions.</>
                     : <> Each report has the learning areas, learner skills and character limits of the student's year-group template: one comment on each area that takes a comment, a level on the others, no review scores and no course descriptions.</>}
                   {(t.optional || []).length > 0 && ` The ${(t.optional || []).map((p) => ({ homeroom: 'homeroom comment', skills: t.layout === 'global' ? 'ratings' : 'learner skills' })[p] || p).join(' and the ')} ${(t.optional || []).length > 1 ? 'are' : 'is'} optional: left empty, ${(t.optional || []).length > 1 ? 'they are' : 'it is'} left off the page.`}
                 </p>
@@ -199,9 +199,12 @@ function SettingsForm({ initial }) {
                 </div>
                 {t.layout === 'global' && (<>
                   <details className="mt-3 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2">
-                    <summary className="cursor-pointer text-sm font-semibold text-slate-600">{reportTitle(t, 'skills', 'en')}: the ratings <span className="font-normal text-slate-400">(Years 1 and up, then Nursery and Kindergarten)</span></summary>
+                    <summary className="cursor-pointer text-sm font-semibold text-slate-600">The ratings <span className="font-normal text-slate-400">({reportTitle(t, 'skills', 'en')} for Years 1 and up; Nursery and Kindergarten below)</span></summary>
                     <div className="mt-2 space-y-3">
                       {Array.isArray(t.skillGroups) && <SkillGroupsEditor groups={t.skillGroups} path={`templates.${k}.skillGroups`} set={set} add={add} del={del} iconOpts={iconOpts} />}
+                      {/* Nursery and Kindergarten: their own report's learner skills (Bowen, 19 November 2026), or a list of their own. */}
+                      <Checkbox checked={!Array.isArray(t.skillGroupsEarly)} label="Nursery and Kindergarten rate the learner skills of their own Early Years report (the same as on their regular reports)"
+                        onChange={(on) => setS((cur) => { const n = clone(cur); if (on) delete n.templates[k].skillGroupsEarly; else n.templates[k].skillGroupsEarly = clone(Object.values(cur.templates || {}).find((x) => !x.forProgram && (x.yearGroups || []).includes('Nursery'))?.skillGroups || cur.skillGroups); return n })} />
                       {Array.isArray(t.skillGroupsEarly) && <SkillGroupsEditor groups={t.skillGroupsEarly} path={`templates.${k}.skillGroupsEarly`} set={set} add={add} del={del} iconOpts={iconOpts} />}
                     </div>
                   </details>

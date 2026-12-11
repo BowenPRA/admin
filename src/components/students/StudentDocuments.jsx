@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, File, FileQuestion, FileText, FolderOpen, Globe, IdCard, Image as ImageIcon, Pencil, Plus, RefreshCw, Users, X } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, File, FileQuestion, FileText, FolderOpen, Globe, IdCard, Image as ImageIcon, Pencil, Plus, Printer, RefreshCw, Users, X } from 'lucide-react'
 import { db } from '../../lib/db'
 import { useT } from '../../lib/i18n'
 import { useAuth } from '../../lib/AuthContext'
@@ -194,7 +194,9 @@ export default function StudentDocuments({ student }) {
             {DOC_KINDS.map((k) => <option key={k} value={k}>{t(`docsKind_${k}`)}</option>)}
           </select>
           <button type="button" className="btn-ghost flex-none !p-1.5 text-red-600 hover:bg-red-50" disabled={busy} title={t('docsNotTheirs')} aria-label={t('docsNotTheirs')} onClick={() => notTheirs(d)}><X size={14} /></button>
-        </>) : d.source === 'drive' && (
+        </>) : d.source === 'webform' ? (
+          <Link to={`/print/enrollment/${d.formId}?back=student`} className="btn-secondary flex-none !px-2.5 !py-1 text-xs"><Printer size={13} /> {t('print')}</Link>
+        ) : d.source === 'drive' && (
           <a className="btn-ghost flex-none !p-1.5" href={driveUrl(openId(d.file))} target="_blank" rel="noopener noreferrer" title={t('docsOpenInDrive')} aria-label={t('docsOpenInDrive')}><ExternalLink size={14} /></a>
         )}
       </div>

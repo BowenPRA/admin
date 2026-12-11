@@ -11,7 +11,7 @@ import { Avatar } from '../ui'
 import { Meter, Note, RichText, TwoCols, ViChip } from './bits'
 import { NlIcon } from './icons'
 import PhotoStrip from './PhotoStrip'
-import { SuggestionBox, ViByClaude } from './ClaudeBits'
+import { SuggestionBox, ViByClaude, FormatByClaude } from './ClaudeBits'
 import { viUnread, readEdits } from '../../lib/newsletter/claude'
 
 const VI_TEXT_FIELDS = ['heading', 'when', 'body', 'ask', 'text', 'who', 'blurb', 'button_label']
@@ -150,7 +150,7 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
           <div className="font-bold text-slate-800">{part.type === 'class' ? <>{d.class} <span className="font-normal text-slate-500">· {L('class corner', 'góc lớp')}</span></> : L(T.label, VI_LABELS[part.type])}</div>
           {part.type === 'class' && <div className="text-xs text-slate-500">{d.teacher ? L(`Written by ${d.teacher}, or the office`, `Do ${d.teacher} hoặc văn phòng viết`) : L('No class teacher set', 'Chưa có giáo viên chủ nhiệm')}{part.updated_by ? ` · ${L('last change', 'sửa lần cuối')}: ${part.updated_by.split('@')[0]}` : ''}</div>}
         </div>
-        <span className="flex flex-wrap gap-1"><ViChip state={vs} L={L} />{office && <ViByClaude part={part} canEdit={canEdit} edit={edit} me={me} L={L} />}{(part.public === false || T.familiesOnly) && <span className="chip bg-violet-100 text-violet-800"><EyeOff size={12} className="mr-1" />{L('Families only', 'Chỉ gửi gia đình')}</span>}</span>
+        <span className="flex flex-wrap gap-1"><ViChip state={vs} L={L} />{office && <ViByClaude part={part} canEdit={canEdit} edit={edit} me={me} L={L} />}{office && <FormatByClaude part={part} canEdit={canEdit} edit={edit} me={me} L={L} />}{(part.public === false || T.familiesOnly) && <span className="chip bg-violet-100 text-violet-800"><EyeOff size={12} className="mr-1" />{L('Families only', 'Chỉ gửi gia đình')}</span>}</span>
         <span className="flex-1" />
         {office && part.type === 'class' && (
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">

@@ -77,7 +77,7 @@ export default function FacebookPost({ post, caption, photos, by, onBeforeSend, 
           <div className="label">{t('fbPhotos', { n: photos.length, shape: post.shape || '4:5' })}</div>
           <div className="grid grid-cols-4 gap-1.5">
             {photos.map((p, i) => (
-              <div key={p.code} className={`relative overflow-hidden rounded-md bg-slate-100 ${i === 0 ? 'col-span-4' : ''}`} style={{ aspectRatio: i === 0 ? (post.shape || '4:5').replace(':', ' / ') : '1 / 1' }}>
+              <div key={p.id || p.code} className={`relative overflow-hidden rounded-md bg-slate-100 ${i === 0 ? 'col-span-4' : ''}`} style={{ aspectRatio: i === 0 ? (post.shape || '4:5').replace(':', ' / ') : '1 / 1' }}>
                 <img src={fileUrl(fileKey(p, p.look, true))} alt={p.caption || ''} className="absolute inset-0 h-full w-full object-cover" />
                 {progress && (i < progress.done || progress.publishing) && <span className="absolute inset-0 bg-pra-green/30" />}
               </div>

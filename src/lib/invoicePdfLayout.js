@@ -15,9 +15,14 @@ const C = {
   line: '#d7dee7', soft: '#f3f6fa', head: '#e9f0f8', billed: '#dfeaf8', red: '#c62828', fm: '#4b5563',
 }
 
-// PRA is an English language center, never a "school", on anything parents see.
-export const centerName = (school, vi) =>
-  (vi ? school?.nameVi : school?.nameEn) || (vi ? 'Trung tâm Anh ngữ Palm River Academy' : 'Palm River Academy English Language Center')
+// The name under "Fees announcement" in the invoice header: the company's, as Hien asked on
+// 5 November 2026 (Setup > Settings > "Center name on invoices"). The center's name, which the
+// header carried until then, may still be in the saved settings: it counts as not set.
+const OLD_NAMES = ['Palm River Academy English Language Center', 'Trung tâm Anh ngữ Palm River Academy']
+export const centerName = (school, vi) => {
+  const saved = ((vi ? school?.nameVi : school?.nameEn) || '').trim()
+  return saved && !OLD_NAMES.includes(saved) ? saved : (vi ? 'Chi nhánh Công ty TNHH Palm River tại Hội An' : 'Palm River Company Limited – Hoi An Branch')
+}
 
 const PAGE_W = 595.28
 const MARGIN_X = 34

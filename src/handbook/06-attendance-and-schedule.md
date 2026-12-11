@@ -82,8 +82,9 @@ A partial-day student comes only in the afternoon. In Quarter 1 of 2026-2027 the
 Both dates are in the student window under **Enrollment**.
 
 - **Start date:** the summary does not expect a student before it, so the days before do not count as missing. The register itself lists every Enrolled student of the year group, whatever their start date.
-- **Expected end date:** after it the register lists the student last, with "Expected end date: (date). Mark only if they came in." They are not counted as unmarked and **Mark everyone else present** leaves them out. They can still be marked if they come. The summary stops expecting them, a trip no longer turns their days into A(T), and the date stays in force after their status is set to Past.
+- **Expected end date:** until then the register shows "Until (date)" in blue under the student's name, so teachers can see when a short-term student leaves, and the summary shows "until (date)" beside the name (since 11 December 2026). After it the register lists the student last, with "Expected end date: (date). Mark only if they came in." They are not counted as unmarked and **Mark everyone else present** leaves them out. They can still be marked if they come. The summary stops expecting them, a trip no longer turns their days into A(T), and the date stays in force after their status is set to Past.
 - Neither date changes the status. Set a leaver to Past by hand (see [Students, families and enrollment](#/handbook/students)).
+- Both dates also decide whether a child gets a progress report for a quarter: they need to be on the roll for at least 60% of its class days (see [Leavers and late joiners](#/handbook/reports?s=leavers-and-late-joiners)).
 
 ## Traveling students
 
@@ -194,7 +195,9 @@ There are two copies:
 - The **built-in** timetable is in the code, in `src/data/schedule.js` in `C:/Users/sbowe/admin`. It was made from the "Schedule 2026-2027" spreadsheet. Claude edits it, and a deploy makes it live.
 - The **saved** copy is in the database. It exists only once someone has pressed **Save** on the Schedule page, and from then on it is the one everyone sees.
 
-Whether a saved copy exists on the live database has not been checked since 15 October 2026. If one does, a change to the built-in timetable shows only after **Built-in schedule** and **Save** are pressed.
+On 16 November 2026 the live database had no saved copy (checked in the 15 November backup: `adm_settings` has no `schedule` row), so a deploy of the built-in timetable is all it takes. If someone has pressed **Save** since, a change to the built-in timetable shows only after **Built-in schedule** and **Save** are pressed.
+
+The built-in timetable was last brought in line with the spreadsheet on 16 November 2026, from Hien's and Seth's answers of 12-13 November: Year 7 Think Smart and Science Workshop, the Teens' 11:35 and last lessons, the Years 2-5 afternoons (the sheet's "Year 1-6" tab is the one to follow), and Ms. Vi on the late-arrivals gate at 8:30 and the pick-up gate at 15:15.
 
 > **Ask Claude:** "From Monday, Year 5's Science lesson moves to Thursday afternoon. Update the built-in schedule in The Current, deploy, and tell me whether I then need to press Built-in schedule and Save on the Schedule page."
 

@@ -49,6 +49,10 @@ const TABLES = {
   ecaAttendance: 'adm_eca_attendance',
   // Staff signatures, one per person, kept as a PNG in the row
   signatures: 'adm_signatures',
+  // The language each report is sent to the family in (Super Admin and Admin set it)
+  reportSend: 'adm_report_send',
+  // Upper Secondary: homeroom comment, academic comment and transcript, per student per quarter
+  upperSecondary: 'adm_upper_secondary',
   // Lessons: teachers' lesson requests, what the builder knows about each class, the book catalogue
   lessonRequests: 'adm_lesson_requests',
   classProfiles: 'adm_class_profiles',
@@ -57,7 +61,7 @@ const TABLES = {
 
 // Rows that come straight from form inputs may hold '' where Postgres wants
 // null (date / numeric columns). Applied to the report tables and students.
-const CLEAN = new Set([TABLES.students, TABLES.teachers, TABLES.reports, TABLES.sections, TABLES.courseNotes, TABLES.attendance, TABLES.travel, TABLES.photoEvents, TABLES.eventPhotos, TABLES.eventPosts, TABLES.leads, TABLES.todos, TABLES.ecaTerms, TABLES.ecaActivities, TABLES.ecaMembers, TABLES.ecaAttendance])
+const CLEAN = new Set([TABLES.students, TABLES.teachers, TABLES.reports, TABLES.sections, TABLES.courseNotes, TABLES.attendance, TABLES.travel, TABLES.photoEvents, TABLES.eventPhotos, TABLES.eventPosts, TABLES.leads, TABLES.todos, TABLES.ecaTerms, TABLES.ecaActivities, TABLES.ecaMembers, TABLES.ecaAttendance, TABLES.upperSecondary])
 // Invoices and payments keep their text as typed; only a date that was cleared needs to be null.
 const DATE_COLS = { [TABLES.invoices]: ['issue_date', 'due_date'], [TABLES.payments]: ['paid_on'] }
 const cleanRow = (table, row) => {
@@ -141,7 +145,7 @@ const localAdapter = {
     const d = lsRead()
     d[table] = (d[table] || []).filter((r) => r.id !== id)
     if (table === TABLES.invoices) d[TABLES.payments] = (d[TABLES.payments] || []).filter((p) => p.invoice_id !== id)
-    if (table === TABLES.reports) d[TABLES.sections] = (d[TABLES.sections] || []).filter((p) => p.report_id !== id)
+    if (table === TABLES.reports) for (const t of [TABLES.sections, TABLES.reportSend]) d[t] = (d[t] || []).filter((p) => p.report_id !== id)
     if (table === TABLES.photoEvents) for (const t of [TABLES.eventPhotos, TABLES.eventPosts]) d[t] = (d[t] || []).filter((p) => p.event_id !== id)
     // A term takes its activities with it, and an activity its list and register (as in the database).
     const gone = table === TABLES.ecaTerms ? (d[TABLES.ecaActivities] || []).filter((a) => a.term_id === id).map((a) => a.id) : table === TABLES.ecaActivities ? [id] : []
@@ -302,7 +306,8 @@ const dropStatus = (row) => { const r = { ...row }; delete r.status; return r }
 // column) and says which file to run.
 //   lead_id, onboarding: the same file, Part 2 (the lead a student came from; the checklist's ticks)
 //   meals: supabase/updates-2026-10-15-parent-groups.sql (meals at PRA: yes, no, or not answered)
-const LATER_COLUMNS = ['end_date', 'lead_id', 'onboarding', 'meals']
+//   trial_note: supabase/updates-2026-11-18-trial-email.sql (a trial's time or note)
+const LATER_COLUMNS = ['end_date', 'lead_id', 'onboarding', 'meals', 'trial_note']
 const SOFT_LATER = ['lead_id', 'onboarding']
 const missingLaterColumn = (e) => (/(does not exist|schema cache)/i.test(e?.message || '') && LATER_COLUMNS.find((c) => new RegExp(`['"]${c}['"]`).test(e.message))) || null
 const isBlank = (v) => v == null || v === ''
@@ -452,6 +457,7 @@ export const db = {
   // are read, marked checked, and (super admin) deleted.
   enrollments: {
     list: () => A.list(TABLES.enrollments),
+    get: (id) => A.get(TABLES.enrollments, id),
     patch: (id, fields) => A.patch(TABLES.enrollments, id, fields),
     /** Deletes a form and its documents. The documents go first: once the form is gone, nothing lists them. */
     async remove(id) {
@@ -503,6 +509,22 @@ export const db = {
     list: () => A.list(TABLES.signatures),
     save: (row) => A.upsertBy(TABLES.signatures, [row], ['person']).then((r) => r[0]),
     remove: (id) => A.removeStrict(TABLES.signatures, id),
+  },
+  // Send in: English, Tiếng Việt or both, one per report (supabase/updates-2026-10-23-report-send.sql).
+  reportSend: {
+    list: (reportIds) => A.list(TABLES.reportSend, { report_id: reportIds }),
+    set: (reportId, lang) => A.upsertBy(TABLES.reportSend, [{ report_id: reportId, lang }], ['report_id']).then((r) => r[0]),
+    // The family's Gmail draft, noted on each child's row (supabase/updates-2026-10-23-report-drafts.sql).
+    noteDraft: (ids, { id, messageId, by }) => Promise.all(ids.map((rowId) => A.patch(TABLES.reportSend, rowId,
+      { draft_id: id, draft_message_id: messageId, drafted_at: new Date().toISOString(), drafted_by: by || null }))),
+  },
+  // Reports > Upper Secondary (supabase/updates-2026-10-27-upper-secondary.sql). One row per
+  // student per quarter. A saved row gets only the parts that changed, so two people
+  // writing different parts at the same time both keep theirs.
+  upperSecondary: {
+    list: (filter) => A.list(TABLES.upperSecondary, filter),
+    save: (row, fields) => (row.id ? A.patch(TABLES.upperSecondary, row.id, fields)
+      : A.upsertBy(TABLES.upperSecondary, [{ student_id: row.student_id, school_year: row.school_year, period_label: row.period_label, ...fields }], ['student_id', 'school_year', 'period_label']).then((r) => r[0])),
   },
   // Lessons (supabase/updates-2026-11-05-lessons.sql). The database numbers a request, stamps
   // done_at, notes each change of status and adds comments (adm_lesson_add_update); offline

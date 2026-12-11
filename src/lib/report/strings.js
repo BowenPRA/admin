@@ -24,7 +24,7 @@ const STRINGS = {
     // page's headings (since 18 November 2026; its template words most of them itself).
     titles: {
       academic: 'Academic Learning', specialist: 'Specialist Learning', vocational: 'Vocational Learning', academicNote: '',
-      homeroom: 'Homeroom Teacher Comment', skills: 'How I Learn', subjects: 'Subjects', subjectsNote: '', nextSteps: 'Next steps', alsoJoined: 'Also Joined', alsoJoinedNote: '',
+      homeroom: 'Homeroom Teacher Comment', skills: 'How I Learn', skillsEarly: 'How I Learn', subjects: 'Subjects', subjectsNote: '', nextSteps: 'Next steps', alsoJoined: 'Also Joined', alsoJoinedNote: '',
       specialistNote: "Individual comments on {nickname}'s progress",
       vocationalNote: 'Course descriptions: topics the {yearGroup} group covered this quarter',
     },
@@ -49,7 +49,7 @@ const STRINGS = {
     // "các lớp kỹ năng và thực hành"; "Hướng nghiệp" means careers guidance.
     titles: {
       academic: 'Học thuật', specialist: 'Các lớp kỹ năng', vocational: 'Các lớp thực hành', academicNote: '',
-      homeroom: 'Nhận xét của giáo viên chủ nhiệm', skills: 'Kỹ năng học tập', subjects: 'Các môn học', subjectsNote: '', nextSteps: 'Bước tiếp theo', alsoJoined: 'Các lớp khác', alsoJoinedNote: '',
+      homeroom: 'Nhận xét của giáo viên chủ nhiệm', skills: 'Kỹ năng học tập', skillsEarly: 'Kỹ năng học tập', subjects: 'Các môn học', subjectsNote: '', nextSteps: 'Bước tiếp theo', alsoJoined: 'Các lớp khác', alsoJoinedNote: '',
       specialistNote: 'Nhận xét riêng về sự tiến bộ của {nickname}',
       vocationalNote: 'Mô tả khóa học: nội dung lớp {yearGroup} đã học trong quý này',
     },
@@ -71,6 +71,7 @@ export const TITLE_FIELDS = [
 export const GLOBAL_TITLE_FIELDS = [
   { key: 'homeroom', label: 'Homeroom comment heading' },
   { key: 'skills', label: 'Ratings heading' },
+  { key: 'skillsEarly', label: 'Ratings heading, Nursery and Kindergarten' },
   { key: 'subjects', label: 'Subjects heading' },
   { key: 'subjectsNote', label: 'Subjects subtitle' },
   { key: 'nextSteps', label: 'Next steps label' },

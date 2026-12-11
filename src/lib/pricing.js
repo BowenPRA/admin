@@ -23,6 +23,9 @@ const uid = (p = 'r') => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`
 
 const L = (lang, en, vi) => (lang === 'vi' ? vi : en)
 
+/** The first note on a cash-only invoice (the builder's "Cash only" switch). */
+export const CASH_NOTE = { en: 'Please pay this amount in cash.', vi: 'Phụ huynh vui lòng thanh toán bằng tiền mặt.' }
+
 export function programLabel(programId, lang) {
   const p = PROGRAMS.find((x) => x.id === programId)
   if (!p) return programId || ''
@@ -199,9 +202,15 @@ export function quartersBeforeStart(student, billQuarters, calendar) {
   return (calendar?.quarters || []).filter((q) => q.end && q.end < start && !(billQuarters || []).includes(q.id)).map((q) => q.id)
 }
 
-/** Meal days for the billed quarters, using prorated days where set. */
+/**
+ * Meal days for the billed quarters, using prorated days where set. When the days come
+ * from a first or last day picked in the builder (lib/invoiceDates.js), tuition counts whole
+ * weeks but meals count the days actually attended, kept in opts.attend.
+ */
 export function billedDays(billQuarters, opts, calendar) {
   return (billQuarters || []).reduce((s, k) => {
+    const a = opts?.attend?.[k]
+    if (a !== undefined && a !== '' && a !== null) return s + Math.max(0, Number(a) || 0)
     const p = proratedQuarters(opts, calendar).find((x) => x.qid === k)
     return s + (p ? p.days : quarterDays(calendar, k))
   }, 0)
@@ -585,7 +594,7 @@ export function buildDocument(inputs, fees, calendar) {
   }
 
   const notes = [...(inputs.extraNotes || []).filter(Boolean)]
-  if (inputs.cashOnly) notes.unshift(L(lang, 'Please pay this amount in cash.', 'Phụ huynh vui lòng thanh toán bằng tiền mặt.'))
+  if (inputs.cashOnly) notes.unshift(L(lang, CASH_NOTE.en, CASH_NOTE.vi))
 
   return {
     lang, schoolYear: sy, periodId: inputs.periodId,

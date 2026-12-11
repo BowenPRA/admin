@@ -7,7 +7,7 @@ import { partialFrom } from '../../lib/studentRecords'
 import { useAuth } from '../../lib/AuthContext'
 import { db, genId } from '../../lib/db'
 import { loadReportBundle } from '../../lib/report/loaders'
-import { subjectByKey, completion, charCount, levelInfo, hasNum, sectionsByTier, missingAreas, buildSection, pctFromRaw, isNA, teacherNameFor, sectionTeacher, hasReviewScores, scheduledHomeroom, reportHomeroom, isHomeroomSignature, templateOf, skillGroupsFor, textLimits, textMinimums, writingFor, fixedDescription, classScores, avg, isPublished, isProgramReport, stayLine, optionalPart, ownLayout, tierOf } from '../../lib/report/utils'
+import { subjectByKey, completion, charCount, levelInfo, hasNum, sectionsByTier, missingAreas, buildSection, pctFromRaw, isNA, teacherNameFor, sectionTeacher, hasReviewScores, scheduledHomeroom, reportHomeroom, isHomeroomSignature, templateOf, skillGroupsFor, textLimits, textMinimums, writingFor, fixedDescription, classScores, avg, isPublished, isProgramReport, stayLine, optionalPart, ownLayout, tierOf, teacherGroups } from '../../lib/report/utils'
 import { TIERS } from '../../lib/report/defaults'
 import { reportTitle } from '../../lib/report/strings'
 import { Card, Field, TextInput, TextArea, NumberInput, Select, Spinner, LevelPicker, SaveState, ReportStatusChip } from '../../components/ui'
@@ -289,7 +289,7 @@ export default function ReportEditor() {
   const bi = report.lang === 'bi'
   const shownLang = bi ? previewLang : 'en'
   const tiers = sectionsByTier(settings, sections, report.year_group)
-  const comp = completion(report, sections, settings)
+  const comp = completion(report, sections, settings, teachers)
   const periods = settings.periods || []
   const isLastPeriod = periods.length > 0 && Number(report.period_index) >= Math.max(...periods.map((p) => Number(p.index)))
   const lastLabel = periods.length ? periods[periods.length - 1].label : 'final'
@@ -315,9 +315,21 @@ export default function ReportEditor() {
   // The Global Program page (since the redesign): its areas in two groups as the page shows
   // them, Subjects (a comment and next steps) and Also joined (a level only); else the tiers.
   const ownPage = ownLayout(settings, report)
+  // Its ratings' heading: English in Class, or How I Learn in Nursery and Kindergarten (their own report's learner skills).
+  const skillsTitle = reportTitle(template, template?.earlyYears ? 'skillsEarly' : 'skills', 'en')
   // A function, as tierHint below is defined after it.
   const editorGroups = () => {
     if (!ownPage) return TIERS.map((tier) => ({ key: tier.key, title: reportTitle(template, tier.key, 'en'), hint: tierHint(tier), sections: tiers[tier.key] }))
+    // Grouped by teacher (since 19 November 2026): a card for each teacher, then the level-only classes.
+    if (template?.byTeacher) {
+      const { groups, levelOnly } = teacherGroups(settings, report, sections, teachers)
+      return [
+        { key: 'teachers', title: reportTitle(template, 'subjects', 'en'), sections: [], teacherGroups: groups,
+          hint: `A card for each teacher: a level for each of their classes, then one comment and next steps covering all of them. The comment answers Seth's questions 1 to 3, the next steps question 4. Up to ${L.academic_comment} characters for a teacher with Math, Science or English, ${L.specialist_comment} for the others, and ${L.next_steps} for next steps. The classes come from the Teachers page.` },
+        { key: 'also', title: reportTitle(template, 'alsoJoined', 'en'), sections: levelOnly,
+          hint: 'A level only: these classes print in one strip with no comment.' },
+      ]
+    }
     const all = [...tiers.academic, ...tiers.specialist, ...tiers.vocational]
     const has = (s) => writingFor(settings, s.subject_key, report.year_group, report).comment
     return [
@@ -434,11 +446,15 @@ export default function ReportEditor() {
           </Card>
         )}
 
-        {editorGroups().map((grp) => grp.sections.length > 0 && (
+        {editorGroups().map((grp) => (grp.sections.length > 0 || grp.teacherGroups?.length > 0) && (
           <div key={grp.key}>
             <h2 className="text-lg font-bold">{grp.title}</h2>
             <p className="mb-2 text-xs text-slate-500">{grp.hint}</p>
             <div className="space-y-4">
+              {(grp.teacherGroups || []).map((g) => (
+                <TeacherCard key={g.id} group={g} settings={settings} levels={levels} bi={bi} isHead={isHead} subjectOk={subjectOk} onPatch={patchSection}
+                  yearGroup={report.year_group} name={name} viAll={viAll} limits={L} minimums={MIN} prompts={template?.prompts || []} />
+              ))}
               {grp.sections.map((s) => (
                 <SubjectCard key={s.id} tier={tierOf(settings, s, report.year_group)} section={s} editable={subjectOk(s.subject_key)} onPatch={(p) => patchSection(s.id, p)}
                   classList={classScores(bundle.cohort, Number(report.period_index), s.subject_key, s)} note={notes[s.subject_key]} onNote={(p) => patchNote(s.subject_key, p)} {...cardProps} />
@@ -448,8 +464,8 @@ export default function ReportEditor() {
         ))}
 
         {(homeroomOk || showHomeroom) && (<>
-          <Card title={`${ownPage ? reportTitle(template, 'skills', 'en') : 'How I learn'}${optionalSkills ? ' (optional)' : ''}`} locked={!homeroomOk}
-            subtitle={ownPage ? `Rated by the homeroom teacher with the five levels: Seth's questions 2 and 3 for the whole stay. Optional: with no level given, ${reportTitle(template, 'skills', 'en')} is left off the page. Click a level again to clear it.`
+          <Card title={`${ownPage ? skillsTitle : 'How I learn'}${optionalSkills ? ' (optional)' : ''}`} locked={!homeroomOk}
+            subtitle={ownPage ? `${template?.earlyYears && !template?.skillGroupsEarly?.length ? 'The learner skills of the Early Years report' : "Seth's questions 2 and 3"}, rated by the homeroom teacher with the five levels for the whole stay. Optional: with no level given, ${skillsTitle} is left off the page. Click a level again to clear it.`
               : optionalSkills ? `Learner skills, printed as a level beside each skill. Optional on ${template?.name || 'these'} reports: with no level given, How I Learn is left off the page.` : 'Learner skills, printed as a level beside each skill.'}>
             <div className="space-y-4">
               {skillGroupsFor(settings, report).map((g) => (
@@ -494,6 +510,86 @@ export default function ReportEditor() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * One teacher's part of a Global Program report grouped by teacher (since 19 November 2026): a
+ * level for each of their classes, then one comment and next steps for all of them, kept on the
+ * group's lead section (teacherGroups in utils.js). Comments written earlier on the group's other
+ * classes stay saved and are shown, as they no longer print.
+ */
+function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, yearGroup, name, viAll, limits, minimums, prompts = [] }) {
+  const lead = group.lead
+  const editable = subjectOk(lead.subject_key)
+  const sub = (s) => subjectByKey(settings, s.subject_key, yearGroup)
+  const names = group.sections.map((s) => sub(s).name)
+  const key = group.academic ? 'academic_comment' : 'specialist_comment'
+  const max = limits[key]
+  const min = minimums[key]
+  const nextMax = limits.next_steps || 0
+  const commentPrompts = prompts.filter((p) => !nextMax || p.part !== 'next')
+  const nextPrompts = nextMax ? prompts.filter((p) => p.part === 'next') : []
+  const earlier = group.sections.filter((s) => s.id !== lead.id && [s.comment, s.comment_vi, s.next_focus, s.next_focus_vi].some(filled))
+  const who = group.teacher || 'No teacher linked'
+  return (
+    <div id={`sec-${lead.subject_key}`} className="scroll-mt-28">
+      <Card className={`!p-4 ${editable ? '' : 'bg-slate-50/70'}`} locked={!editable}
+        title={<span className="flex flex-wrap items-center gap-2"><Users size={18} className="text-pra-navy" /> {who}</span>}
+        subtitle={`One comment and next steps for ${names.length > 1 ? `all ${names.length} classes` : 'the class'}: ${names.join(', ')}`}>
+        <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
+          <div className="space-y-3">
+            {group.sections.map((s) => {
+              const ok = subjectOk(s.subject_key)
+              const lvl = levelInfo(settings, s.level)
+              return (
+                <div key={s.id} id={s.id === lead.id ? undefined : `sec-${s.subject_key}`}>
+                  <div className="label flex items-center gap-1.5"><Icon name={sub(s).icon} size={14} className="text-pra-navy" /> {sub(s).name}</div>
+                  {ok ? <LevelPicker levels={levels} value={s.level} onChange={(v) => onPatch(s.id, { level: v })} />
+                    : lvl ? <span className="chip text-white" style={{ background: lvl.color }}>{lvl.code} · {lvl.name}</span> : <span className="chip bg-slate-100 text-slate-500">Not yet assessed</span>}
+                  {ok && <div className="mt-1 text-xs text-slate-500">{lvl ? <>{lvl.name}{lvl.short && <span className="text-slate-400"> · {lvl.short.toLowerCase()}</span>}</> : 'Not yet assessed'}</div>}
+                </div>
+              )
+            })}
+          </div>
+          <div className="space-y-3">
+            {editable ? (<>
+              {commentPrompts.length > 0 && <PromptList title={`One comment on ${name?.legal || 'the student'} in ${names.length > 1 ? 'these classes' : 'this class'}, answering these questions`} prompts={commentPrompts} />}
+              <Field label="Comment" right={<Count text={lead.comment} max={max} min={min} />} hint={<Wording text={lead.comment} name={name} />}>
+                <TextArea {...EN} rows={6} value={lead.comment} onChange={(v) => onPatch(lead.id, { comment: v })} placeholder={`${name?.legal || 'The student'} in ${names.join(', ')}: understanding, English, communication and taking part…`} />
+              </Field>
+              {nextMax > 0 && (<>
+                {nextPrompts.length > 0 && <PromptList title="Next steps answer this question" prompts={nextPrompts} start={commentPrompts.length + 1} />}
+                <Field label="Next steps" right={<Count text={lead.next_focus} max={nextMax} min={minimums.next_steps} />} hint={<Wording text={lead.next_focus} name={name} />}>
+                  <TextArea {...EN} rows={2} value={lead.next_focus || ''} onChange={(v) => onPatch(lead.id, { next_focus: v })} placeholder={`${name?.legal || 'The student'}'s progress over the stay, strengths, and what to work on next…`} />
+                </Field>
+              </>)}
+            </>) : (
+              <div className="space-y-1 text-sm">
+                {(lead.comment || '').trim() ? <p className="line-clamp-4 text-slate-600">{lead.comment}</p> : <p className="italic text-slate-400">No comment yet</p>}
+                {(lead.next_focus || '').trim() && <p className="line-clamp-2 text-slate-600"><b className="font-semibold">Next steps: </b>{lead.next_focus}</p>}
+              </div>
+            )}
+            {earlier.map((s) => <NoLongerPrinted key={s.id} label={`The ${sub(s).name} comment`} text={[s.comment, s.next_focus]} />)}
+            {!group.teacher && (
+              <p className="text-xs font-semibold text-amber-700">Nobody is linked to {names.join(', ')} for {yearGroup} on the {isHead ? <Link to="/teachers" className="text-pra-blue">Teachers page</Link> : 'Teachers page'}, so {names.length > 1 ? 'these classes share' : 'it has'} a comment of {names.length > 1 ? 'their' : 'its'} own, written by the head. Link a class to its teacher and it joins that teacher&apos;s comment.</p>
+            )}
+            {bi && editable && (
+              <ViPanel openAll={viAll} pairs={[[lead.comment, lead.comment_vi], ...(nextMax ? [[lead.next_focus, lead.next_focus_vi]] : [])]}>
+                <Field label="Comment" right={<Count text={lead.comment_vi} max={max} min={min} />} hint={<Wording lang="vi" text={lead.comment_vi} name={name} />}>
+                  <TextArea {...VI} rows={4} value={lead.comment_vi} onChange={(v) => onPatch(lead.id, { comment_vi: v })} />
+                </Field>
+                {nextMax > 0 && (
+                  <Field label="Next steps" right={<Count text={lead.next_focus_vi} max={nextMax} min={minimums.next_steps} />} hint={<Wording lang="vi" text={lead.next_focus_vi} name={name} />}>
+                    <TextArea {...VI} rows={2} value={lead.next_focus_vi || ''} onChange={(v) => onPatch(lead.id, { next_focus_vi: v })} />
+                  </Field>
+                )}
+              </ViPanel>
+            )}
+          </div>
+        </div>
+      </Card>
     </div>
   )
 }

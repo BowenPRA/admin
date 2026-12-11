@@ -7,6 +7,7 @@
 
 import { LEVELS, PROGRAMS, DEFAULT_FEES } from './fees'
 import { statusOf, contactsOf, ageOf, isPast } from './studentRecords'
+import { programOf } from './program'
 import { photoSrc, preparePhotos } from './report/photo'
 
 const loadExcel = () => import('exceljs/dist/exceljs.min.js').then((m) => m.default || m)
@@ -92,7 +93,7 @@ function placePhoto(ws, imageId, row, col, rowHeight = ROW_H) {
  * @param {string} [label]  what the list is, for the subtitle ("Enrolled", "Year 3", …)
  * @returns {Promise<Blob>}
  */
-export async function studentWorkbookBlob({ list, students, families, label = '', schoolYear = DEFAULT_FEES.schoolYear }) {
+export async function studentWorkbookBlob({ list, students, families, label = '', schoolYear = DEFAULT_FEES.schoolYear, calendar = null }) {
   const ExcelJS = await loadExcel()
   const wb = new ExcelJS.Workbook()
   wb.creator = 'PRA Admin'
@@ -121,7 +122,8 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
     { key: 'name', head: 'Full name', w: 30, group: 'STUDENT', h: 'left', bold: true, get: (s) => s.full_name || '' },
     { key: 'nick', head: 'Nickname', w: 13, group: 'STUDENT', bold: true, get: (s) => s.nickname || '' },
     { key: 'level', head: 'Year group', w: 15, group: 'STUDENT', get: (s) => s.level || '' },
-    { key: 'program', head: 'Program', w: 13, group: 'STUDENT', get: (s) => programName(s.program) },
+    // Regular or Global as the dates give it (lib/program.js; the saved calendar, else the default one).
+    { key: 'program', head: 'Program', w: 13, group: 'STUDENT', get: (s) => programName(programOf(s, calendar)) },
     { key: 'status', head: 'Status', w: 11, group: 'STUDENT', get: (s) => STATUS[statusOf(s)] },
     { key: 'gender', head: 'Gender', w: 9, group: 'ABOUT', get: (s) => cap(s.gender) },
     { key: 'dob', head: 'Birthday', w: 13, group: 'ABOUT', numFmt: DATE_FMT, get: (s) => asDate(s.dob) || '' },

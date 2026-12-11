@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, Eye, Image as ImageIcon, Languages, Lightbulb, Mail, MailCheck, MoreHorizontal, Plus, Send, Sparkles, Trash2, Wand2, X, CheckCheck } from 'lucide-react'
+import { ChevronLeft, Eye, Image as ImageIcon, Languages, Lightbulb, Mail, MailCheck, MessageSquareText, MoreHorizontal, Plus, Send, Sparkles, Trash2, Wand2, X, CheckCheck } from 'lucide-react'
 import { useAuth } from '../../lib/AuthContext'
 import { useData } from '../../lib/DataContext'
 import { useToast } from '../../lib/toast'
@@ -24,6 +24,7 @@ import PhotoPicker from '../../components/newsletter/PhotoPicker'
 import PublishPanel from '../../components/newsletter/PublishPanel'
 import TestDialog from '../../components/newsletter/TestDialog'
 import NoPhotoList from '../../components/newsletter/NoPhotoList'
+import EyAnswersPanel from '../../components/newsletter/EyAnswersPanel'
 import { StatusChips, ownsCorner } from '../../components/newsletter/status'
 import { JobChip, isLiveJob, fmtWhen } from '../../components/newsletter/ScheduleBits'
 import { listNewsletterJobs } from '../../lib/mail'
@@ -76,6 +77,7 @@ function IssueEditor({ id }) {
   const [addAt, setAddAt] = useState(null)
   const [publishing, setPublishing] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [answersOpen, setAnswersOpen] = useState(false)
   // "Ask Claude to check": the window, and whether the routine could be started at once.
   const [askOpen, setAskOpen] = useState(false)
   const [started, setStarted] = useState(null)
@@ -280,6 +282,7 @@ function IssueEditor({ id }) {
               </div>
               {office && (
                 <div className="flex flex-wrap items-center gap-2">
+                  {issue.edition === 'ey' && <button className="btn-secondary" onClick={() => setAnswersOpen(true)}><MessageSquareText size={16} />{L("Teachers' answers", 'Câu trả lời của giáo viên')}</button>}
                   {issue.status !== 'published' && !isLiveJob(job) && !claudeBusy(issue) && <button className="btn-secondary" onClick={() => setAskOpen(true)}><Sparkles size={16} />{L('Ask Claude to check', 'Nhờ Claude kiểm tra')}</button>}
                   {status === 'draft' && <button className="btn-secondary" onClick={() => setDoneOpen(true)}><CheckCheck size={16} />{L('English is done', 'Đã xong tiếng Anh')}</button>}
                   <button className="btn-secondary" onClick={() => flushThen(() => setTesting(true))}><MailCheck size={16} />{L('Send a test…', 'Gửi thử…')}</button>
@@ -387,6 +390,7 @@ function IssueEditor({ id }) {
         </Modal>
       )}
       {testing && <TestDialog issue={issue} job={job} toast={toast} L={L} onClose={() => setTesting(false)} />}
+      {answersOpen && <EyAnswersPanel issue={issue} toast={toast} L={L} lang={lang} onClose={() => setAnswersOpen(false)} />}
       {publishing && <PublishPanel open onClose={() => { setPublishing(false); loadJob() }} issue={issue} parts={parts} onIssue={iss.replaceIssue} flush={iss.flush} refresh={iss.refresh} L={L} toast={toast} job={job} onJob={setJob} />}
       {doneOpen && <EnglishDoneModal onClose={() => setDoneOpen(false)} onDone={englishDone} needVi={c.needVi.length} L={L} />}
       {askOpen && <AskClaudeModal onClose={() => setAskOpen(false)} onAsk={(o) => askNow(o)} needVi={c.needVi.length} L={L} ey={issue.edition === 'ey'} draftDefault={draftLikely(issue, parts)} />}

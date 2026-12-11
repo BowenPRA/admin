@@ -54,6 +54,68 @@ export function FamilyTab({ k, value, onChange, L, readOnly }) {
   )
 }
 
+/**
+ * The wording of the trial-day email (lib/trialMail.js): English only for now. The office
+ * opens it filled in for each family (Home, or the student's checklist) and can change it there.
+ */
+export function TrialTab({ value, onChange, L, readOnly }) {
+  const v = value
+  const k = 'trial_family'
+  const vars = sampleVars(k, 'en')
+  const preview = renderFamily({ subject: { en: v.subject?.en }, body: { en: v.body?.en } }, 'en', vars, vars)
+  const gb = v.guidebook || {}
+  const setText = (field) => (e) => onChange((t) => { t[field] = { ...t[field], en: e.target.value }; return t })
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-600">
+        <b className="block text-slate-800">{L('One email to each trial family before the first trial day', 'Mỗi gia đình học thử nhận một email trước ngày học thử đầu tiên')}</b>
+        {L('Nothing goes by itself. Home and the student’s checklist flag each trial family who has not had it; the office opens it filled in for that family, changes what it likes, and presses Send. It goes from admin@ within five minutes.', 'Không có email nào tự gửi. Trang chủ và danh sách việc cần làm của học viên đánh dấu những gia đình học thử chưa nhận email; văn phòng mở email đã điền sẵn cho gia đình đó, sửa nếu cần, rồi bấm Gửi. Email rời admin@ trong vòng năm phút.')}
+      </p>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">{L('Subject', 'Tiêu đề')} · English</span>
+            <input className="input" value={v.subject?.en || ''} disabled={readOnly} onChange={setText('subject')} />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">{L('Email', 'Nội dung')} · English</span>
+            <textarea className="input font-[inherit] leading-relaxed" rows={20} value={v.body?.en || ''} disabled={readOnly} onChange={setText('body')} />
+          </label>
+          <div className="rounded-xl border border-slate-200 p-3 text-xs text-slate-600">
+            <b className="mb-1 block text-slate-700">{L('Filled in for each family', 'Tự điền cho từng gia đình')}</b>
+            <ul className="space-y-0.5">{SPOTS[k].map((s) => <li key={s.key}><code className="code">{`{${s.key}}`}</code> {L(s.en, s.vi)}</li>)}</ul>
+            <p className="mt-1.5">{L('A blank line starts a new paragraph. Web addresses become links. Words in [square brackets] are a gap to fill: the email cannot go to a family until it is filled in or taken out.', 'Một dòng trống bắt đầu đoạn mới. Địa chỉ web sẽ thành đường link. Chữ trong [ngoặc vuông] là chỗ cần điền: email chưa gửi được cho gia đình khi chỗ đó chưa được điền hoặc xóa.')}</p>
+          </div>
+          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3">
+            <input type="checkbox" className="mt-0.5" checked={gb.on !== false} disabled={readOnly} onChange={(e) => onChange((t) => ({ ...t, guidebook: { ...t.guidebook, on: e.target.checked } }))} />
+            <span className="min-w-0 flex-1">
+              <b className="block text-slate-800">{L('Attach the Family Guidebook', 'Đính kèm Cẩm nang phụ huynh')}</b>
+              <span className="mt-1 block text-xs text-slate-500">{L('The PDF on pra.edu.vn (only files there can be attached). When there is a new guidebook, put its address here.', 'File PDF trên pra.edu.vn (chỉ đính kèm được file trên trang này). Khi có cẩm nang mới, dán địa chỉ mới vào đây.')}</span>
+              <input className="input mt-1.5" value={gb.url || ''} disabled={readOnly} onChange={(e) => onChange((t) => ({ ...t, guidebook: { ...t.guidebook, url: e.target.value.trim() } }))} />
+              <span className="mt-1.5 block text-xs font-semibold text-slate-600">{L('File name the family sees', 'Tên file gia đình thấy')}</span>
+              <input className="input mt-1" value={gb.name || ''} disabled={readOnly} onChange={(e) => onChange((t) => ({ ...t, guidebook: { ...t.guidebook, name: e.target.value } }))} />
+              {gb.url && !/^https:\/\/pra\.edu\.vn\/\S+$/.test(gb.url) && <span className="mt-1 block text-xs font-semibold text-red-600">{L('This address is not on pra.edu.vn: the email would be refused.', 'Địa chỉ này không thuộc pra.edu.vn: email sẽ bị từ chối.')}</span>}
+            </span>
+          </label>
+          <label className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3">
+            <span className="text-slate-700">{L('Flag it in amber', 'Đánh dấu màu cam')}</span>
+            <input type="number" min={0} max={60} className="input w-20" value={v.flag_days ?? 7} disabled={readOnly} onChange={(e) => onChange((t) => ({ ...t, flag_days: Math.max(0, Math.min(60, Number(e.target.value) || 0)) }))} />
+            <span className="text-slate-700">{L('days before the first trial day', 'ngày trước ngày học thử đầu tiên')}</span>
+          </label>
+        </div>
+        <div className="space-y-2">
+          <span className="text-xs font-semibold text-slate-600">{L('What the family gets (made-up details)', 'Gia đình sẽ nhận được (thông tin mẫu)')}</span>
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600"><b className="text-slate-800">{preview.subject}</b><br />{L('From Palm River Academy, admin@', 'Từ Palm River Academy, admin@')}{gb.on !== false && gb.name ? ` · ${gb.name}` : ''}</div>
+            <div className="max-h-[40rem] overflow-y-auto" dangerouslySetInnerHTML={{ __html: preview.html }} />
+          </div>
+          {v.updated_at && <p className="text-xs text-slate-400">{L('Last changed', 'Sửa lần cuối')} {new Date(v.updated_at).toLocaleString()}{v.updated_by ? ` · ${v.updated_by}` : ''}</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Who gets the office alerts and the newsletter notes. */
 export function OfficeTab({ value, onChange, L, readOnly }) {
   return (

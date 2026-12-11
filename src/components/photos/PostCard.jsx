@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, CalendarClock, Check, Copy, Download, ExternalLink, Eye, Lock, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarClock, Check, Copy, Download, ExternalLink, Eye, ImagePlus, Lock, Send, Trash2, Undo2, X } from 'lucide-react'
 import { useT } from '../../lib/i18n'
 import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
 import { Card, Chip, Field, NumberInput, Select, TextArea, TextInput } from '../ui'
 import { FACEBOOK_PAGE, SHAPES, cropBox, fileKey, fileUrl, postZip, saveBlob } from '../../lib/eventPhotos'
 import { cancelScheduled, isScheduled } from '../../lib/facebook'
+import { isLoose, photoRef } from '../../lib/posts'
 import { isoDate } from '../../lib/money'
 import FacebookPost from './FacebookPost'
 
@@ -25,7 +26,10 @@ function Cut({ photo, shape }) {
 // One draft post: its text, its photos in order, and what the office does with
 // it: post it to the Page (or schedule it) from here, or copy the text and
 // download the photos to post by hand.
-export default function PostCard({ event, post, photos, onPatch, onChanged, onOpenPhoto, onRelist, onDelete }) {
+// A post of an event names its photos by code and picks more from the event. A post that
+// belongs to no one event (lib/posts.js, 8 December 2026) names them by id and picks them
+// from any album with onChoosePhotos. onCheck marks a locked photo as checked from here.
+export default function PostCard({ event, post, photos, onPatch, onChanged, onOpenPhoto, onRelist, onCheck, onChoosePhotos, onDelete }) {
   const { t } = useT()
   const toast = useToast()
   const { displayName } = useAuth()
@@ -35,15 +39,16 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
   const [sending, setSending] = useState(false)
   const [cancelling, setCancelling] = useState(false)
 
-  const byCode = new Map(photos.map((p) => [p.code, p]))
+  const loose = isLoose(post)
+  const byCode = new Map(photos.map((p) => [photoRef(post, p), p]))
   const codes = post.photo_codes || []
   const used = codes.map((c) => byCode.get(c)).filter((p) => p && p.listed !== false)
-  const goneCodes = codes.filter((c) => !used.some((p) => p.code === c))
+  const goneCodes = codes.filter((c) => !used.some((p) => photoRef(post, p) === c))
   const gone = goneCodes.length
   const unchecked = used.filter((p) => !p.cleared).length
   const locked = unchecked > 0 || gone > 0 || !used.length
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
-  const spare = photos.filter((p) => p.listed !== false && !codes.includes(p.code)).sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0))
+  const spare = loose ? [] : photos.filter((p) => p.listed !== false && !codes.includes(p.code)).sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0))
   const [label, tone] = STATUS[post.status] || STATUS.draft
   const posted = post.status === 'posted'
   const fb = post.facebook?.post_id ? post.facebook : null
@@ -66,7 +71,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
   const download = async () => {
     setBusy(true)
     try {
-      const { blob, name } = await postZip(event, { ...post, caption: text.trim() }, used)
+      const { blob, name } = await postZip(event || { slug: `facebook-post-${post.seq || 1}` }, { ...post, caption: text.trim() }, used)
       saveBlob(blob, name)
       toast(t('phDownloaded', { n: used.length }))
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
@@ -100,10 +105,11 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
     onPatch({ status: 'draft', posted_at: null, posted_by: null, ...(post.facebook ? { facebook: null } : {}) })
   }
   const setResult = (key, value) => onPatch({ results: { ...(post.results || {}), [key]: value === '' ? null : value } })
+  const check = (p) => { if (window.confirm(t('fpCheckConfirm', { title: p.title || p.code }))) onCheck(p) }
 
   return (
     <Card title={<>{post.title || t(KIND[post.kind] || 'phPostRecap')} <Chip tone={tone}>{t(label)}</Chip></>}
-      subtitle={`${t(KIND[post.kind] || 'phPostRecap')}${post.suggested_time ? ` · ${t('phPostTime')}: ${post.suggested_time}` : ''}`}
+      subtitle={`${loose ? t('fpLoose') : t(KIND[post.kind] || 'phPostRecap')}${post.suggested_time ? ` · ${t('phPostTime')}: ${post.suggested_time}` : ''}`}
       actions={(
         <div className="flex flex-wrap justify-end gap-2">
           {!posted && <button className="btn-primary" disabled={locked || !text.trim()} title={locked ? t('fbLockedHint') : ''} onClick={() => setSending(true)}>{locked ? <Lock size={16} /> : <Send size={16} />} {t('fbButton')}</button>}
@@ -162,15 +168,17 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
                       <Cut photo={p} shape={post.shape || '4:5'} />
                       {off && <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-slate-900/55"><span className="chip bg-red-600 text-white">{t('phDelisted')}</span></span>}
                       <span className="absolute left-1.5 top-1.5 chip bg-white/90 text-slate-700">{i === 0 ? t('phLeads') : i + 1}</span>
-                      {!p.cleared && !off && <span className="absolute right-1.5 top-1.5 chip bg-amber-100 text-amber-800"><Lock size={11} /></span>}
                     </button>
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-1 rounded-lg bg-red-50 text-xs text-red-700 ring-2 ring-red-400 ring-offset-1" style={{ aspectRatio: (post.shape || '4:5').replace(':', ' / ') }}>
-                      <b>{t('phRemovedPhoto')}</b><span className="font-mono">{code}</span>
+                      <b>{t('phRemovedPhoto')}</b>{!loose && <span className="font-mono">{code}</span>}
                     </div>
                   )}
+                  {p && !p.cleared && !off && (onCheck
+                    ? <button type="button" className="flex w-full items-center justify-center gap-1 rounded-md bg-amber-100 px-1.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-200" title={t('fbLockedHint')} onClick={() => check(p)}><Lock size={11} /> {t('phMarkChecked')}</button>
+                    : <span className="flex items-center justify-center gap-1 rounded-md bg-amber-100 px-1.5 py-1 text-[11px] text-amber-800"><Lock size={11} /> {t('phNotChecked')}</span>)}
                   <div className="flex items-center justify-between">
-                    <span className={`truncate text-[11px] ${p && !off ? 'text-slate-500' : 'font-semibold text-red-700'}`}>{p?.title || code}</span>
+                    <span className={`truncate text-[11px] ${p && !off ? 'text-slate-500' : 'font-semibold text-red-700'}`}>{p?.title || p?.code || (loose ? '' : code)}</span>
                     <span className="flex flex-none">
                       {off && onRelist && <button className="btn-ghost !p-1 text-slate-600" title={t('phRelist')} onClick={() => onRelist(p)}><Eye size={13} /></button>}
                       <button className="btn-ghost !p-1" disabled={i === 0} title={t('phMoveUp')} onClick={() => move(i, -1)}><ArrowUp size={13} /></button>
@@ -182,6 +190,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
               )
             })}
           </div>
+          {loose && onChoosePhotos && <button type="button" className={codes.length ? 'btn-secondary' : 'btn-primary'} onClick={onChoosePhotos}><ImagePlus size={16} /> {t('fpChoosePhotos')}</button>}
           {!!spare.length && (
             <div className="w-64">
               <Select value="" onChange={(code) => code && setCodes([...codes, code])}

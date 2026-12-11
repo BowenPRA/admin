@@ -15,6 +15,7 @@ import PrintReport from './pages/reports/PrintReport'
 import PrintBatch from './pages/reports/PrintBatch'
 import Teachers from './pages/reports/Teachers'
 import ReportSettings from './pages/reports/ReportSettings'
+import UpperSecondary from './pages/reports/UpperSecondary'
 import Attendance from './pages/Attendance'
 import PrintAttendance from './pages/PrintAttendance'
 import Ecas from './pages/Ecas'
@@ -22,6 +23,7 @@ import PrintEca from './pages/PrintEca'
 import PrintFees from './pages/PrintFees'
 import PrintClassLists from './pages/PrintClassLists'
 import PrintAdmissions from './pages/PrintAdmissions'
+import PrintEnrollment from './pages/PrintEnrollment'
 import Schedule from './pages/Schedule'
 import Assessments from './pages/Assessments'
 import Photos from './pages/photos/Photos'
@@ -32,10 +34,13 @@ import WebsiteStats from './pages/WebsiteStats'
 import Todos from './pages/Todos'
 import Lessons from './pages/Lessons'
 import PhotoEvent from './pages/photos/PhotoEvent'
+import PhotoPost from './pages/photos/PhotoPost'
 import Handbook from './pages/Handbook'
 import Newsletters from './pages/newsletter/Newsletters'
 import NewsletterEditor from './pages/newsletter/NewsletterEditor'
+import EyQuestions from './pages/newsletter/EyQuestions'
 import Signatures from './pages/Signatures'
+import TrialCalendar from './pages/TrialCalendar'
 import { DataProvider } from './lib/DataContext'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import { Spinner } from './components/ui'
@@ -68,6 +73,7 @@ export default function App() {
         <Route path="/print/eca" element={<Guard><PrintEca /></Guard>} />
         <Route path="/print/fees" element={<Guard><Office><PrintFees /></Office></Guard>} />
         <Route path="/print/admissions" element={<Guard><Office><PrintAdmissions /></Office></Guard>} />
+        <Route path="/print/enrollment/:id" element={<Guard><Office><PrintEnrollment /></Office></Guard>} />
         <Route element={<Guard><Layout /></Guard>}>
           <Route index element={<Home />} />
           <Route path="/invoices" element={<Office><Invoices /></Office>} />
@@ -75,10 +81,12 @@ export default function App() {
           <Route path="/invoices/:id" element={<Office><InvoiceEditor /></Office>} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/reports/settings" element={<ReportSettings />} />
+          <Route path="/reports/upper-secondary" element={<UpperSecondary />} />
           <Route path="/reports/:id" element={<ReportEditor />} />
           <Route path="/teachers" element={<Teachers />} />
           <Route path="/signatures" element={<Signatures />} />
           <Route path="/students" element={<Students />} />
+          <Route path="/trials" element={<TrialCalendar />} />
           <Route path="/leads" element={<Office><Leads /></Office>} />
           <Route path="/enrollments" element={<Office><Enrollments /></Office>} />
           <Route path="/emails" element={<Office><Emails /></Office>} />
@@ -89,10 +97,12 @@ export default function App() {
           <Route path="/schedule" element={<Schedule />} />
           <Route path="/assessments" element={<Assessments />} />
           <Route path="/photos" element={<Office><Photos /></Office>} />
+          <Route path="/photos/post/:id" element={<Office><PhotoPost /></Office>} />
           <Route path="/photos/:id" element={<Office><PhotoEvent /></Office>} />
           <Route path="/website" element={<Office><WebsiteStats /></Office>} />
           <Route path="/settings" element={<Office><SettingsPage /></Office>} />
           <Route path="/newsletter" element={<Newsletters />} />
+          <Route path="/newsletter/questions" element={<EyQuestions />} />
           <Route path="/newsletter/:id" element={<NewsletterEditor />} />
           <Route path="/handbook" element={<Office><Handbook /></Office>} />
           <Route path="/handbook/:chapter" element={<Office><Handbook /></Office>} />

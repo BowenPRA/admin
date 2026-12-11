@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { Printer, Save, Trash2, Plus, Copy, Settings2, Receipt, Ban, Send, Download, FilePen, ExternalLink, Paperclip } from 'lucide-react'
+import { Printer, Save, Trash2, Plus, Copy, Settings2, Receipt, Ban, Send, Download, FilePen, ExternalLink, Paperclip, ChevronLeft } from 'lucide-react'
 import { useToast } from '../lib/toast'
 import { MAX_PROOFS, prepareProofFile, uploadProof, removeProofs } from '../lib/proof'
 import ProofPicker from '../components/ProofPicker'
@@ -13,6 +13,7 @@ import { useData } from '../lib/DataContext'
 import { docTotals, recomputeRow, columnTotal, buildDocument, withStudentChoice, defaultQ4Full, smartDueDate } from '../lib/pricing'
 import { LEVELS, PROGRAMS } from '../lib/fees'
 import { fmt, todayISO, fmtDate } from '../lib/money'
+import { dayEcho, addDays } from '../lib/invoiceDates'
 import { downloadBlob } from '../lib/pdf'
 import { invoicePdfBlob } from '../lib/invoicePdf'
 import InvoicePdfPreview from '../components/InvoicePdfPreview'
@@ -354,9 +355,14 @@ export default function InvoiceEditor() {
   if (loading || !inv) return <Spinner />
   const doc = inv.doc
   const vi = inv.lang === 'vi'
+  const paidSum = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+  const pill = 'rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:border-pra-blue hover:text-pra-blue'
+  const bin = 'btn-ghost p-1 text-slate-400 hover:text-red-600'
 
   return (
     <div className="space-y-5">
+      <div>
+      <Link to="/invoices" className="mb-1 inline-flex items-center gap-0.5 text-xs font-semibold text-pra-blue hover:underline"><ChevronLeft size={14} />{t('invoices')}</Link>
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-black text-slate-800">{inv.number}</h1>
         <StatusChip status={inv.status} t={t} />
@@ -372,6 +378,7 @@ export default function InvoiceEditor() {
           <button className="btn-primary" onClick={save} disabled={busy || !dirty}><Save size={16} /> {busy ? t('saving') : dirty ? t('save') : t('saved')}</button>
         </div>
       </div>
+      </div>
       {(inv.sent_at || draft) && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
           {inv.sent_at && <span className="text-green-700">✉ {t('sentAt')}: {new Date(inv.sent_at).toLocaleString()} → {inv.sent_to}</span>}
@@ -385,33 +392,47 @@ export default function InvoiceEditor() {
         {/* ---------- Editor ---------- */}
         <div className="space-y-4">
           <Card>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t('status')}>
                 <Select value={inv.status} onChange={setStatus} disabled={busy} options={INVOICE_STATUSES.map((s) => ({ value: s, label: t(s) }))} />
               </Field>
-              <Field label={t('issueDate')}><input type="date" className="input" value={inv.issue_date || ''} onChange={(e) => patch({ issue_date: e.target.value })} /></Field>
+              <Field label={t('issueDate')}>
+                <input type="date" className="input" value={inv.issue_date || ''} onChange={(e) => patch({ issue_date: e.target.value })} />
+                {inv.issue_date && <span className="mt-1 block text-xs text-slate-500">{dayEcho(inv.issue_date, uiLang)}</span>}
+              </Field>
               <Field label={t('dueDate')} hint={t('dueOnInvoice')}>
                 <input type="date" className="input border-red-300 font-semibold text-red-700 focus:border-red-500" value={inv.due_date || ''} onChange={(e) => patch({ due_date: e.target.value })} />
-                {inv.inputs && (
-                  <button type="button" className="mt-1 text-left text-xs text-pra-blue hover:underline"
-                    onClick={() => patch({ due_date: smartDueDate(inv.inputs, fees, inv.issue_date) })}>{t('dueAutoReset')}</button>
-                )}
+                {inv.due_date && <span className="mt-1 block text-xs text-slate-500">{dayEcho(inv.due_date, uiLang)}</span>}
+                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                  {[7, 14].map((n) => <button key={n} type="button" className={pill} onClick={() => patch({ due_date: addDays(todayISO(), n) })}>{t('dueInDays', { n })}</button>)}
+                  {inv.inputs && <button type="button" className={pill} onClick={() => patch({ due_date: smartDueDate(inv.inputs, fees, inv.issue_date) })}>{t('dueAutoReset')}</button>}
+                </span>
               </Field>
               <Field label={t('invoiceLang')}>
                 <Select value={inv.lang} onChange={switchLang} options={[{ value: 'en', label: t('english') }, { value: 'vi', label: t('vietnamese') }]} />
               </Field>
-              <Field label={t('internalNotes')} className="sm:col-span-4"><TextInput value={inv.notes || ''} onChange={(v) => patch({ notes: v })} /></Field>
+              <Field label={t('internalNotes')} className="sm:col-span-2"><TextInput value={inv.notes || ''} onChange={(v) => patch({ notes: v })} /></Field>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
               {inv.status === 'draft' && <button className="btn-secondary" onClick={() => setStatus('sent')} disabled={busy}><Send size={14} /> {t('markSent')}</button>}
-              {inv.status !== 'void' && <button className="btn-danger" onClick={() => setStatus('void')} disabled={busy}><Ban size={14} /> {t('void')}</button>}
-              <button className="btn-danger" onClick={remove} disabled={busy}><Trash2 size={14} /> {t('delete')}</button>
+              <span className="ml-auto flex flex-wrap gap-2">
+                {inv.status !== 'void' && <button className="btn-danger" onClick={() => setStatus('void')} disabled={busy}><Ban size={14} /> {t('void')}</button>}
+                <button className="btn-danger" onClick={remove} disabled={busy}><Trash2 size={14} /> {t('delete')}</button>
+              </span>
             </div>
           </Card>
 
           {/* Payments */}
           <Card title={t('payments')} actions={<button className="btn-green" onClick={openPayment}><Receipt size={16} /> {t('recordPayment')}</button>}>
-            {payments.length === 0 ? <p className="text-sm text-slate-400">{t('noData')}</p> : (
+            <div className="mb-3 grid grid-cols-3 gap-2">
+              {[[t('total'), totals.total, 'text-slate-800'], [t('paidAmt'), paidSum, paidSum > 0 ? 'text-green-700' : 'text-slate-400'], [t('balance'), totals.total - paidSum, totals.total - paidSum > 0 && inv.status !== 'void' ? 'text-amber-700' : 'text-slate-800']].map(([label, amount, tone]) => (
+                <div key={label} className="rounded-lg bg-slate-50 px-3 py-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+                  <div className={`text-sm font-bold tabular-nums ${tone}`}>{fmt(amount)}</div>
+                </div>
+              ))}
+            </div>
+            {payments.length === 0 ? <p className="text-sm text-slate-400">{t('ibNoPayments')}</p> : (
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="py-1">{t('receiptNumber')}</th><th>{t('paidOn')}</th><th>{t('method')}</th><th className="text-right">{t('amount')}</th><th></th></tr></thead>
                 <tbody>
@@ -426,21 +447,20 @@ export default function InvoiceEditor() {
                       </td>
                     </tr>
                   ))}
-                  <tr className="border-t border-slate-200 font-bold"><td colSpan={3} className="py-1">{t('balance')}</td><td className="text-right tabular-nums">{fmt(totals.total - payments.reduce((s, p) => s + (Number(p.amount) || 0), 0))}</td><td></td></tr>
                 </tbody>
               </table>
             )}
           </Card>
 
           {/* Sections */}
-          <Card title={t('sections')} actions={<Checkbox checked={editHeads} onChange={setEditHeads} label={t('heading')} />}>
+          <Card title={t('ibInvoiceTables')} subtitle={t('ibTablesHint')} actions={<Checkbox checked={editHeads} onChange={setEditHeads} label={t('ibEditColumnHeads')} className="whitespace-nowrap" />}>
             <div className="space-y-5">
               {doc.sections.map((s, si) => (
                 <div key={s.id} className="rounded-xl border border-slate-200 p-3">
                   <div className="mb-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
                     <Field label={t('heading')}><TextInput value={s.heading} onChange={(v) => patchDoc((d) => { d.sections[si].heading = v })} /></Field>
                     <Field label={t('subheading')}><TextInput value={s.subheading} onChange={(v) => patchDoc((d) => { d.sections[si].subheading = v })} /></Field>
-                    <button className="btn-ghost self-end text-red-500" onClick={() => patchDoc((d) => { d.sections.splice(si, 1) })}><Trash2 size={14} /></button>
+                    <button className={`${bin} self-end !p-2`} onClick={() => patchDoc((d) => { d.sections.splice(si, 1) })} title={t('ibDeleteTable')} aria-label={t('ibDeleteTable')}><Trash2 size={14} /></button>
                   </div>
                   {s.kind === 'tuition' && inv.inputs?.students?.length > 0 && <p className="mb-1 text-[11px] text-slate-500">{t('repriceHint')}</p>}
                   <div className="overflow-x-auto">
@@ -472,7 +492,7 @@ export default function InvoiceEditor() {
                               </td>
                               )
                             })}
-                            <td className="p-1 align-top"><button className="btn-ghost p-1 text-red-500" onClick={() => patchDoc((d) => { d.sections[si].rows.splice(ri, 1) })}><Trash2 size={13} /></button></td>
+                            <td className="p-1 align-top"><button className={bin} onClick={() => patchDoc((d) => { d.sections[si].rows.splice(ri, 1) })} title={t('ibDeleteRow')} aria-label={t('ibDeleteRow')}><Trash2 size={13} /></button></td>
                           </tr>
                         ))}
                         {s.rows.length > 1 && (
@@ -505,14 +525,14 @@ export default function InvoiceEditor() {
           </Card>
 
           {/* Deductions + notes + flags */}
-          <Card title={t('extras')}>
+          <Card title={t('ibExtrasPlain')}>
             <span className="label">{t('deductions')}</span>
             <div className="space-y-2">
               {doc.deductions.map((d, i) => (
                 <div key={d.id} className="flex gap-2">
                   <TextInput value={d.label} onChange={(v) => patchDoc((x) => { x.deductions[i].label = v })} />
                   <MoneyInput value={d.amount} onChange={(v) => patchDoc((x) => { x.deductions[i].amount = v })} className="max-w-[180px]" />
-                  <button className="btn-ghost p-1 text-red-500" onClick={() => patchDoc((x) => { x.deductions.splice(i, 1) })}><Trash2 size={14} /></button>
+                  <button className={bin} onClick={() => patchDoc((x) => { x.deductions.splice(i, 1) })} title={t('delete')} aria-label={t('delete')}><Trash2 size={14} /></button>
                 </div>
               ))}
               <button className="btn-secondary" onClick={() => patchDoc((x) => { x.deductions.push({ id: uid('d'), label: vi ? 'Đã thanh toán' : 'Already paid', amount: 0 }) })}><Plus size={14} /> {t('addDeduction')}</button>
@@ -522,15 +542,18 @@ export default function InvoiceEditor() {
               {(doc.notes || []).map((n, i) => (
                 <div key={i} className="mb-2 flex gap-2">
                   <TextInput value={n} onChange={(v) => patchDoc((x) => { x.notes[i] = v })} />
-                  <button className="btn-ghost p-1 text-red-500" onClick={() => patchDoc((x) => { x.notes.splice(i, 1) })}><Trash2 size={14} /></button>
+                  <button className={bin} onClick={() => patchDoc((x) => { x.notes.splice(i, 1) })} title={t('delete')} aria-label={t('delete')}><Trash2 size={14} /></button>
                 </div>
               ))}
-              <button className="btn-secondary" onClick={() => patchDoc((x) => { x.notes = [...(x.notes || []), ''] })}><Plus size={14} /> {t('add')}</button>
+              <button className="btn-secondary" onClick={() => patchDoc((x) => { x.notes = [...(x.notes || []), ''] })}><Plus size={14} /> {t('ibAddNote')}</button>
             </div>
-            <div className="mt-4 flex flex-wrap gap-4">
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <span className="label">{t('ibOnPrinted')}</span>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
               <Checkbox checked={doc.flags?.bank} onChange={(v) => patchDoc((x) => { x.flags.bank = v })} label={t('showBank')} />
               <Checkbox checked={doc.flags?.qr} onChange={(v) => patchDoc((x) => { x.flags.qr = v })} label={t('showQR')} />
               <Checkbox checked={doc.flags?.forceMajeure} onChange={(v) => patchDoc((x) => { x.flags.forceMajeure = v })} label={t('showFM')} />
+              </div>
             </div>
           </Card>
         </div>

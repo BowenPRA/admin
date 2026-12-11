@@ -31,6 +31,10 @@ const GROUP_KEY = 'pra-attendance-group'
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches
 const isWeekend = (s) => [0, 6].includes(parse(s).getDay())
 const shiftSchoolDay = (s, dir) => { const d = parse(s); do { d.setDate(d.getDate() + dir) } while ([0, 6].includes(d.getDay())); return iso(d) }
+// A student's expected end date (short-term students, leavers), shown while it is still ahead
+// (Bowen, 11 December 2026). Written here rather than in i18n.jsx, like the summary's day counts.
+const untilLine = (end, lang) => (lang === 'vi' ? `Học đến ${dayText(end, lang)}` : `Until ${dayText(end, lang)}`)
+const untilShort = (end, lang) => (lang === 'vi' ? `đến ${dayText(end, lang)}` : `until ${dayText(end, lang)}`)
 
 export default function Attendance() {
   const { t } = useT()
@@ -308,6 +312,7 @@ function TakeAttendance({ students: register, groups }) {
                       </div>
                       <div className="truncate text-xs text-slate-500">{s.nickname ? s.full_name : ''} {s.student_code && <span className="font-mono">{s.student_code}</span>}</div>
                       {finished(s) && <div className="text-xs font-semibold text-slate-500">{t('endedRegister', { date: dayText(endDateOf(s), lang) })}</div>}
+                      {!finished(s) && isEnrolled(s) && !!endDateOf(s) && <div className="flex items-center gap-1 truncate text-xs font-semibold text-sky-700"><Calendar size={12} className="flex-none" /><span className="truncate">{untilLine(endDateOf(s), lang)}</span></div>}
                       {tday && <div className="truncate text-xs font-semibold text-teal-700">{tday.of > 1 ? t('trialDayOf', tday) : t('trialDayOne')}{trial.to > date ? ` · ${t('trialUntil', { date: trialDayLabel(trial.to, lang) })}` : ''}</div>}
                       {trip && <div className={`flex items-center gap-1 truncate text-xs font-semibold ${away ? 'text-violet-700' : 'text-slate-400'}`}><Plane size={12} className="flex-none" /><span className="truncate">{t('traveling')}: {tripLine(trip, lang)}</span></div>}
                     </div>
@@ -447,7 +452,7 @@ function Summary({ students, groups }) {
                 <li key={x.s.id} className="flex items-center gap-3 px-3 py-2.5">
                   <Avatar src={photoSrc(x.s.photo)} name={x.s.full_name} size={36} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-1.5"><span className="truncate font-semibold text-slate-800">{x.s.nickname || x.s.full_name}</span>{!group && <span className="flex-none text-[11px] text-slate-400">{x.s.level}</span>}</div>
+                    <div className="flex items-baseline gap-1.5"><span className="truncate font-semibold text-slate-800">{x.s.nickname || x.s.full_name}</span>{!group && <span className="flex-none text-[11px] text-slate-400">{x.s.level}</span>}{!!endDateOf(x.s) && <span className="flex-none text-[11px] font-semibold text-sky-700">{untilShort(endDateOf(x.s), lang)}</span>}</div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {x.marked ? [...STATUSES, AWAY].filter((st) => x[st.key]).map((st) => <span key={st.key} className={`chip !px-2 !text-[11px] ${st.soft}`}>{st.key === TRAVEL ? t('absentTravel') : t(st.key)} {x[st.key]}</span>) : <span className="text-xs text-slate-400">{t('notMarked')}</span>}
                     </div>
@@ -478,7 +483,7 @@ function Summary({ students, groups }) {
               <tbody>
                 {table.map((x) => (
                   <tr key={x.s.id} className="border-t border-slate-100">
-                    <td className="td pl-4"><div className="flex items-center gap-2"><Avatar src={photoSrc(x.s.photo)} name={x.s.full_name} size={26} /><span className="font-semibold text-slate-800">{x.s.nickname || x.s.full_name}</span><span className="hidden font-mono text-[11px] text-slate-400 sm:inline">{x.s.student_code}</span></div></td>
+                    <td className="td pl-4"><div className="flex items-center gap-2"><Avatar src={photoSrc(x.s.photo)} name={x.s.full_name} size={26} /><span className="font-semibold text-slate-800">{x.s.nickname || x.s.full_name}</span><span className="hidden font-mono text-[11px] text-slate-400 sm:inline">{x.s.student_code}</span>{!!endDateOf(x.s) && <span className="whitespace-nowrap text-[11px] font-semibold text-sky-700">{untilShort(endDateOf(x.s), lang)}</span>}</div></td>
                     <td className="td whitespace-nowrap text-slate-500">{x.s.level}</td>
                     {STATUSES.map((st) => <td key={st.key} className={`td text-right tabular-nums ${x[st.key] ? (st.key === 'absent' ? 'font-semibold text-red-700' : 'text-slate-700') : 'text-slate-300'}`}>{x[st.key]}</td>)}
                     <td className={`td text-right tabular-nums ${x.travel ? 'font-semibold text-violet-700' : 'text-slate-300'}`}>{x.travel}</td>

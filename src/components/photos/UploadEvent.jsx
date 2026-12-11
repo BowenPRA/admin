@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { UploadCloud } from 'lucide-react'
 import { useT } from '../../lib/i18n'
@@ -8,7 +8,9 @@ import { planUpload, readPackage, runUpload } from '../../lib/eventUpload'
 
 // "Upload event": choose the event's `current` folder that the laptop made, see
 // what will happen, then send it with this office account. No secret key.
-export default function UploadEvent({ onDone }) {
+// Since 8 December 2026 it sits in the Photos page's "…" menu ("Upload from the laptop
+// library…"): the page calls ref.current.pick() and button={false} hides the button.
+export default function UploadEvent({ onDone, ref, button = true }) {
   const { t, lang } = useT()
   const nav = useNavigate()
   const input = useRef(null)
@@ -21,6 +23,7 @@ export default function UploadEvent({ onDone }) {
   const [result, setResult] = useState(null)
   const running = !!progress && !result && !error
 
+  useImperativeHandle(ref, () => ({ pick: () => input.current?.click() }), [])
   // A folder picker, not a file picker. React does not pass this attribute through on its own.
   useEffect(() => { input.current?.setAttribute('webkitdirectory', ''); input.current?.setAttribute('directory', '') }, [])
   // Closing the page half way would leave some pictures sent and no records; ask first.
@@ -73,7 +76,7 @@ export default function UploadEvent({ onDone }) {
   return (
     <>
       <input ref={input} type="file" multiple className="hidden" onChange={onPick} />
-      <button className="btn-primary" disabled={reading} onClick={() => input.current?.click()}><UploadCloud size={16} /> {reading ? t('phUpReading') : t('phUpload')}</button>
+      {button && <button className="btn-primary" disabled={reading} onClick={() => input.current?.click()}><UploadCloud size={16} /> {reading ? t('phUpReading') : t('phUpload')}</button>}
       <Modal open={!!pack} onClose={close} title={ev ? t('phUpTitle', { name: ev.name }) : t('phUpload')} subtitle={[day, ev?.school_year].filter(Boolean).join(' · ')} footer={footer}>
         <div className="space-y-4 text-sm text-slate-700">
           {plan && !result && (

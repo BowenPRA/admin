@@ -293,21 +293,40 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 - It lets The Current save Gmail drafts in admin@ (invoices, supply checks, the newsletter). It is a Google Cloud project made under admin@palmriveracademy.edu.vn, with the Gmail API switched on and one Web application client. The app uses it only to save drafts; it never sends.
 - The client lists the addresses allowed to use it: https://current.pra.edu.vn and the laptop's offline address. When The Current moved to current.pra.edu.vn on 22 September 2026, drafts stopped the next day until the new address was added. Any new address needs adding the same way.
 - The first draft in each browser session opens Google's sign-in for admin@.
+- The same client also reads Google Drive, never writing to it: the names of students' documents (permission drive.metadata.readonly, [Students and enrollment](#/handbook/students)) and, since 1 December 2026, the photos behind a folder link or photo links for **Add photos** → **From Google Drive** (permission drive.readonly, [Photos and Facebook](#/handbook/photos)). Each person grants each permission once, in Google's own window. If the consent screen is set to External and in testing, only its listed test users can grant them.
+
+### The photo routine
+
+- **Ask Claude to choose and write** in the Photos tab is done by a Claude Code cloud routine, set up like the inbox triage. It needs no laptop and never uses the Claude API: it runs on the Claude plan.
+- The same routine makes the looks A, B and C for photos added with **Add photos** (8 December 2026). Adding photos writes `notes.looks.asked_on` on the album; `list` reports such an album as `"looks_only": true`, the routine runs `looks` on it and nothing else, and `looks` writes `notes.looks.done_on`. Pushed to BowenPRA/photos on 8 December 2026 (9529507). `python the_current_photos.py looks <album id>` from the laptop does the same by hand.
+- **The repository:** BowenPRA/photos, private, kept on the laptop at `C:/Users/sbowe/pra-photos`. It holds:
+  - the routine's steps (`routine/event-album.md`)
+  - the house rules and taste log (`house/`)
+  - the script that reads and writes the Photos tab (`the_current_photos.py`)
+  - the looks (`tools/looks.py`)
+
+  Its README has the setup and the hand-over steps.
+- **The login:** photos@pra.edu.vn, role `photos`, made by `node scripts/create-photos-account.mjs` with the secret key.
+  - It may read and write the photo tables and the private photo bucket, and read the newsletters.
+  - It cannot sign a photo off, choose one for the website, change a posted post or delete anything. The database enforces this through `supabase/updates-2026-12-01-photos-routine.sql`. <!-- allow -->
+- **In the cloud:** the login is four variables of the "PRA photos" environment (PRA_CURRENT_URL, PRA_CURRENT_KEY, PRA_PHOTOS_EMAIL, PRA_PHOTOS_PASSWORD). A new password from the script must be pasted there too.
+- **On the laptop:** the login is `.the-current-photos.json` in the repository folder; git ignores it.
+- **Status:** built and tested against a copy of the database on 1 December 2026. On 2 December 2026 the SQL was run, the login made and the "PRA photos" environment set up (on the same Claude account as the triage); the routine does not exist yet.
 
 ### The newsletter routine
 
-- **Ask Claude to check** in the newsletter editor, and Claude chosen under **English is done**, are done by a Claude Code cloud routine, set up like the photo routine. It writes the Vietnamese and suggests changes to the English; it never changes the English, publishes or schedules. It runs on the Claude plan, never the Claude API.
+- **Ask Claude to check** in the newsletter editor, and Claude chosen under **English is done**, are done by a Claude Code cloud routine, set up like the photo routine. It writes the Vietnamese and suggests changes to the English, and with **Fix the formatting** ticked it changes the formatting of the text boxes; it never changes the words of the English, publishes or schedules. It runs on the Claude plan, never the Claude API.
 - **The repository:** BowenPRA/newsletter, private, kept on the laptop at `C:/Users/sbowe/pra-newsletter`. It holds:
   - the routine's steps and the format of its work (`routine/check-issue.md`)
   - the house rules for the English and the Vietnamese, and what it has learned from staff (`house/`)
-  - the script that reads the newsletter and writes Claude's work back (`tools/newsletter.mjs`), with exact copies of The Current's newsletter helpers in `tools/lib/`
+  - the script that reads the newsletter and writes Claude's work back (`tools/newsletter.mjs`), with exact copies of The Current's newsletter helpers in `tools/lib/`; since 10 December 2026 these include `shape.js`, so the script tells Claude how the page and the PDF will show each section (checklist, calendar leaves, class cards or story) and Claude can suggest formatting (`house/english.md`, "Formatting")
   - tests of the database rules and the script on a local Postgres (`tests/`)
 
   Its README has the setup steps and the routine's settings.
 - **How it starts:** the button marks the issue as asked, then calls the Edge Function `newsletter-claude`, which opens (and at once closes) an issue in BowenPRA/newsletter. The routine's GitHub trigger starts a run within a minute or two. The routine also runs on Thursday and Friday at 12:00 and picks up anything still waiting. Without the function, the button still works; Claude starts at the next of those runs.
 - **The login:** newsletter@pra.edu.vn, role `newsletter`, made by `node scripts/create-newsletter-account.mjs` with the secret key.
-  - It may read the newsletters and the Early Years answers, and through database functions take an issue staff asked about, write its Vietnamese and its suggestions, and say it has finished. In an Early Years draft it may also fill English boxes that are empty and add sections (no photos).
-  - It cannot change the English, the photos or the order, publish, schedule or delete anything, and it cannot touch an issue that is published or scheduled. The database enforces this through `supabase/updates-2026-12-03-newsletter-claude.sql`, which also sends the email to whoever asked. <!-- allow -->
+  - It may read the newsletters and the Early Years answers, and through database functions take an issue staff asked about, write its Vietnamese and its suggestions, and say it has finished. In an Early Years draft it may also fill English boxes that are empty and add sections (no photos). With **Fix the formatting** ticked it may rewrite a part's English text when the words stay exactly the same: `adm_newsletter_words()` compares them (the routine's `wordsKey` does the same first, and a test checks the two agree), and what was there is kept in the part for **Undo**.
+  - It cannot change the words of the English, the photos or the order, publish, schedule or delete anything, and it cannot touch an issue that is published or scheduled. The database enforces this through `supabase/updates-2026-12-03-newsletter-claude.sql`, which also sends the email to whoever asked. <!-- allow -->
 - **In the cloud:** the login is four variables of the "PRA newsletter" environment (PRA_CURRENT_URL, PRA_CURRENT_KEY, PRA_NEWSLETTER_EMAIL, PRA_NEWSLETTER_PASSWORD). A new password from the script must be pasted there too.
 - **On the laptop:** the login is `.the-current-newsletter.json` in the repository folder; git ignores it.
 - **The start button's key:** a fine-grained GitHub token (BowenPRA, Issues read and write on BowenPRA/newsletter only), saved as the `NL_GH_TOKEN` secret of the function. Setup: `supabase/functions/newsletter-claude/README.md`.

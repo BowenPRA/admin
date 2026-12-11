@@ -295,17 +295,24 @@ export const TEMPLATES = {
   // Seth's questions (Bowen, 18 November 2026: "it doesn't need to look so much like the main
   // student templates"): `layout: 'global'` gives it a page of its own (globalBody in
   // reportPdfLayout.js) with its own title and closing line, "English in Class" ratings (Seth's
-  // questions 2 and 3, `skillGroups`, or `skillGroupsEarly` for Nursery and Kindergarten), one
+  // questions 2 and 3, `skillGroups`; Nursery and Kindergarten: their own report's learner skills), one
   // Subjects section where each area that takes a comment has a comment (questions 1 to 3) and
   // next steps (question 4, in the section's next_focus column), and an "Also Joined" strip with
   // the level of every other area. No review scores, no course descriptions, no tiers.
   // `nextSteps` is the next steps limit, taken from the comment's (Bowen: "split the same
   // total"), so a subject has as many characters as on the regular report.
   // `optional` lists the parts a teacher may leave empty: an empty homeroom comment or ratings
-  // with no level count as done and are left off the page.
+  // with no level count as done and are left off the page. Since 19 November 2026 the homeroom
+  // comment is not optional (Bowen: "return the homeroom in the top right and it looks better").
+  // Since 19 November 2026 (`byTeacher`; Bowen: "group by teacher and have one written comment from
+  // each teacher (except for Mr. Chiến who does movement)", and "presentation and play should be a
+  // level like movement") the Subjects section has a row for each teacher instead of each subject:
+  // their classes, each with its level, then one comment and next steps for all of them
+  // (teacherGroups in utils.js). `levelOnly` classes take a level only and print in Also Joined.
   global: {
     key: 'global', name: 'Global Program', program: 'Global Program', program_vi: 'Chương trình Global',
-    forProgram: 'global', layout: 'global', yearGroups: [], scoreYearGroups: [], areas: [], optional: ['homeroom', 'skills'],
+    forProgram: 'global', layout: 'global', yearGroups: [], scoreYearGroups: [], areas: [], optional: ['skills'],
+    byTeacher: true, levelOnly: ['movement', 'presentation_play'],
     docTitle: 'Global Program Report', docTitle_vi: 'Báo cáo Chương trình Global',
     closing: 'Thank you for choosing Palm River Academy during your time in Hội An. We hope to see {nickname} again.',
     closing_vi: 'Cảm ơn ba mẹ đã chọn Palm River Academy cho {nickname} trong thời gian gia đình ở Hội An. Mong sớm được gặp lại {nickname}.',
@@ -314,9 +321,10 @@ export const TEMPLATES = {
     titles: {
       homeroom: "About {nickname}'s stay", homeroom_vi: 'Về thời gian {nickname} học tại PRA',
       skills: 'English in Class', skills_vi: 'Tiếng Anh trên lớp',
-      subjects: 'Subjects', subjects_vi: 'Các môn học',
-      subjectsNote: "Teachers' comments on understanding, English and taking part, then next steps",
-      subjectsNote_vi: 'Nhận xét của thầy cô về mức hiểu bài, tiếng Anh và sự tham gia, kèm bước tiếp theo',
+      skillsEarly: 'How I Learn', skillsEarly_vi: 'Kỹ năng học tập',
+      subjects: "Teachers' Comments", subjects_vi: 'Nhận xét của thầy cô',
+      subjectsNote: "One comment from each teacher on understanding, English and taking part, then next steps",
+      subjectsNote_vi: 'Nhận xét của từng thầy cô về mức hiểu bài, tiếng Anh và sự tham gia, kèm bước tiếp theo',
       nextSteps: 'Next steps', nextSteps_vi: 'Bước tiếp theo',
       alsoJoined: 'Also Joined', alsoJoined_vi: 'Các lớp khác',
       alsoJoinedNote: "{nickname}'s level in each class", alsoJoinedNote_vi: 'Mức độ của {nickname} ở từng lớp',
@@ -336,19 +344,10 @@ export const TEMPLATES = {
         { key: 'gl_participation', name: 'Takes part in class activities', name_vi: 'Tham gia hoạt động trên lớp', icon: 'users' },
       ] },
     ],
-    // The same two areas for children of 2 to 5 (Nursery and Kindergarten).
-    skillGroupsEarly: [
-      { key: 'gl_ey_english', name: 'Understanding and Using English', name_vi: 'Hiểu và dùng tiếng Anh', items: [
-        { key: 'gl_ey_listens', name: 'Listens and understands simple English', name_vi: 'Nghe hiểu tiếng Anh đơn giản', icon: 'ear' },
-        { key: 'gl_ey_words', name: 'Uses English words and phrases', name_vi: 'Dùng từ và cụm từ tiếng Anh', icon: 'languages' },
-        { key: 'gl_ey_songs', name: 'Joins in songs, stories and rhymes', name_vi: 'Tham gia bài hát, truyện và đồng dao', icon: 'music' },
-      ] },
-      { key: 'gl_ey_communication', name: 'Communication and Joining In', name_vi: 'Giao tiếp và tham gia', items: [
-        { key: 'gl_ey_instructions', name: 'Follows simple instructions', name_vi: 'Làm theo hướng dẫn đơn giản', icon: 'list' },
-        { key: 'gl_ey_asks', name: 'Asks for help and says what they need', name_vi: 'Biết nhờ giúp đỡ và nói nhu cầu', icon: 'hand' },
-        { key: 'gl_ey_joins', name: 'Plays and joins in with others', name_vi: 'Chơi và tham gia cùng bạn', icon: 'users' },
-      ] },
-    ],
+    // Nursery and Kindergarten rate the learner skills of their own Early Years report instead
+    // (Bowen, 19 November 2026: "match the corresponding questions from our main reports for those
+    // years"), under the heading titles.skillsEarly. Setting `skillGroupsEarly` (Report settings)
+    // gives them a list of their own instead.
     // Seth's four questions, in his words: the first three for the comment, the fourth (`part:
     // 'next'`) for next steps. Shown to teachers in the editor, not printed.
     prompts: [
@@ -367,7 +366,7 @@ export const PERIODS = [
   { index: 4, label: 'Quarter 4', start: '2027-03-29', end: '2027-06-04' },
 ]
 
-const SETTINGS_VERSION = 19
+const SETTINGS_VERSION = 21
 
 // The default names before version 14, which that upgrade replaces with today's.
 const NAMES_BEFORE_14 = {
@@ -443,6 +442,11 @@ export const DEFAULT_REPORT_SETTINGS = {
  * Before version 18 the Global Program template is added, unless a template already
  * serves the Global Program. Before version 19 a Global Program template saved before the
  * redesign (no `layout`) takes the new one, keeping its name and program line.
+ * Before version 20 a Global Program template still holding the first Early Years ratings
+ * (gl_ey_...) drops them, so Nursery and Kindergarten rate their own report's learner skills.
+ * Before version 21 a Global Program template with its own page groups its classes by teacher
+ * (`byTeacher`, Movement and Presentation & Play a level only), its homeroom comment is no longer
+ * optional, and its Subjects headings, if still the first ones, take the new wording.
  * Saving in Report settings then stores the upgraded version.
  */
 export function normalizeReportSettings(stored) {
@@ -634,6 +638,23 @@ export function normalizeReportSettings(stored) {
     for (const [k, t] of Object.entries(templates)) {
       if (t.forProgram !== 'global' || t.layout) continue
       templates[k] = { ...JSON.parse(JSON.stringify(TEMPLATES.global)), key: k, name: t.name, program: t.program, program_vi: t.program_vi }
+    }
+  }
+  if ((Number(v.version) || 1) < 20) {
+    for (const [k, t] of Object.entries(templates)) {
+      if (t.forProgram !== 'global' || !Array.isArray(t.skillGroupsEarly)) continue
+      if (!t.skillGroupsEarly.every((g) => String(g.key).startsWith('gl_ey_'))) continue
+      const { skillGroupsEarly, ...rest } = t // eslint-disable-line no-unused-vars
+      templates[k] = { ...rest, titles: { skillsEarly: 'How I Learn', skillsEarly_vi: 'Kỹ năng học tập', ...(t.titles || {}) } }
+    }
+  }
+  if ((Number(v.version) || 1) < 21) {
+    const was = { subjects: 'Subjects', subjects_vi: 'Các môn học', subjectsNote: "Teachers' comments on understanding, English and taking part, then next steps", subjectsNote_vi: 'Nhận xét của thầy cô về mức hiểu bài, tiếng Anh và sự tham gia, kèm bước tiếp theo' }
+    for (const [k, t] of Object.entries(templates)) {
+      if (t.forProgram !== 'global' || t.layout !== 'global' || t.byTeacher != null) continue
+      const titles = { ...(t.titles || {}) }
+      for (const [f, old] of Object.entries(was)) if (titles[f] == null || titles[f] === old) titles[f] = TEMPLATES.global.titles[f]
+      templates[k] = { ...t, byTeacher: true, levelOnly: [...TEMPLATES.global.levelOnly], titles, optional: (t.optional || []).filter((x) => x !== 'homeroom') }
     }
   }
   for (const sub of subjects) if (!tierKeys.includes(sub.kind)) sub.kind = 'vocational'

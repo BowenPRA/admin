@@ -14,6 +14,11 @@
 // again here against the database, as the signed-in office account: the post
 // must exist, not be on Facebook already, and every photo in it must be listed
 // and checked against the no-photo list. The caption posted is the one saved.
+//
+// A post of an event names its photos by code (unique inside the event). A post made with
+// "New Facebook post…" on the Photos page has no event and names its photos by id, as they
+// can come from any album (supabase/updates-2026-12-08-loose-posts.sql, 8 December 2026).
+// Either way the browser sends each photo's name as the post has it, as "code".
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -78,7 +83,7 @@ async function page() {
 // ---------------- The database, as the signed-in account ----------------
 
 type Db = ReturnType<typeof createClient>
-type Post = { id: string, event_id: string, caption: string | null, photo_codes: string[] | null, status: string, facebook: Record<string, unknown> | null }
+type Post = { id: string, event_id: string | null, caption: string | null, photo_codes: string[] | null, status: string, facebook: Record<string, unknown> | null }
 
 async function loadPost(sb: Db, id: string): Promise<Post> {
   if (!id) throw new Problem('Which post? (post_id is missing)')
@@ -99,19 +104,21 @@ function assertOpen(post: Post) {
   if (sendingNow(post)) throw new Problem('This post is being sent to Facebook already. Wait a few minutes and reload.', 409)
 }
 
-/** The post's photos, each in the album and checked against the no-photo list. */
+/** The post's photos, each in its album and checked against the no-photo list, by the name the post gives them. */
 async function checkedPhotos(sb: Db, post: Post) {
-  const codes = post.photo_codes || []
-  if (!codes.length) throw new Problem('The post has no photos.')
-  const { data, error } = await sb.from('adm_event_photos').select('code, caption, listed, cleared').eq('event_id', post.event_id).in('code', codes)
+  const refs = post.photo_codes || []
+  if (!refs.length) throw new Problem('The post has no photos.')
+  const q = sb.from('adm_event_photos').select('id, code, title, caption, listed, cleared')
+  const { data, error } = post.event_id ? await q.eq('event_id', post.event_id).in('code', refs) : await q.in('id', refs)
   if (error) throw new Problem(error.message, 500)
-  const byCode = new Map((data || []).map((p) => [p.code, p]))
-  for (const c of codes) {
-    const p = byCode.get(c)
-    if (!p || p.listed === false) throw new Problem(`Photo ${c} is no longer in the album. Take it out of the post first.`, 409)
-    if (!p.cleared) throw new Problem(`Photo ${c} has not been checked against the no-photo list.`, 409)
+  const byRef = new Map((data || []).map((p) => [post.event_id ? p.code : p.id, p]))
+  for (const r of refs) {
+    const p = byRef.get(r)
+    const name = post.event_id ? r : (p?.title || p?.code || 'one of the photos')
+    if (!p || p.listed === false) throw new Problem(`Photo ${name} is no longer in the album. Take it out of the post first.`, 409)
+    if (!p.cleared) throw new Problem(`Photo ${name} has not been checked against the no-photo list.`, 409)
   }
-  return byCode
+  return byRef
 }
 
 // ---------------- Actions ----------------

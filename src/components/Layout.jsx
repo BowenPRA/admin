@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, Presentation } from 'lucide-react'
+import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, Presentation, Footprints } from 'lucide-react'
 import { useT } from '../lib/i18n'
 import { auth, dbMode } from '../lib/db'
 import { useData } from '../lib/DataContext'
@@ -22,6 +22,8 @@ const NAV = [
     { to: '/', icon: Home, label: 'homeNav', end: true },
     { to: '/students', icon: Users, label: 'students' },
     { to: '/attendance', icon: CalendarCheck, label: 'attendance' },
+    // Trial days and new students' first days, for everyone on staff (pages/TrialCalendar.jsx).
+    { to: '/trials', icon: Footprints, label: 'tcNav' },
     // ECAs: the office, and teachers who run an ECA this term.
     { to: '/eca', icon: Shapes, label: 'ecaNav', who: 'eca' },
     { to: '/todo', icon: ListTodo, label: 'todoNav', who: 'office' },

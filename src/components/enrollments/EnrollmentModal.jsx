@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, ExternalLink, Lock, Paperclip, Trash2, Undo2, UserPlus } from 'lucide-react'
+import { Check, ExternalLink, Lock, Paperclip, Printer, Trash2, Undo2, UserPlus } from 'lucide-react'
 import { db } from '../../lib/db'
 import { fmtDay, fmtMoment, personName } from '../../lib/leads'
 import {
@@ -157,6 +157,7 @@ export default function EnrollmentModal({ value: e, student, isSuper, onClose, o
     <Modal open wide onClose={onClose} title={e.student_name} subtitle={subtitle}
       footer={<>
         {isSuper && <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={() => run(() => onDelete(e))}><Trash2 size={16} /> {t('delete')}</button>}
+        <Link to={`/print/enrollment/${e.id}`} className="btn-secondary"><Printer size={16} /> {t('print')}</Link>
         {place === 'none'
           ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => run(() => onMakeStudent(e))}><UserPlus size={16} /> {t('enMakeStudent')}</button>
           : <Link to={`/students?student=${e.student_id}`} className="btn-secondary">{t('enOpenStudent')}</Link>}

@@ -20,12 +20,15 @@ export const STAGES = [
   { id: 'tour_done', en: 'Tour/call done', vi: 'Đã tham quan/gọi', tone: 'bg-indigo-100 text-indigo-800', dot: 'bg-indigo-500',
     hint: ['The visit or call has happened. Next is usually a trial day or enrollment.', 'Đã tham quan hoặc gọi. Bước tiếp theo thường là học thử hoặc nhập học.'] },
   { id: 'trial', en: 'Trial', vi: 'Học thử', tone: 'bg-teal-100 text-teal-800', dot: 'bg-teal-500',
-    hint: ['Trial day(s) booked or under way.', 'Đã hẹn hoặc đang học thử.'] },
+    hint: ['Trial day(s) booked or under way. The enrollment form may already be in.', 'Đã hẹn hoặc đang học thử. Có thể đã nhận đơn nhập học.'] },
   { id: 'enrolled', en: 'Enrolled', vi: 'Đã nhập học', tone: 'bg-green-100 text-green-800', dot: 'bg-green-600',
-    hint: ['Enrollment form received and/or fees paid.', 'Đã nhận đơn nhập học và/hoặc đã đóng học phí.'] },
+    hint: ['The child is Enrolled on Students: the family has agreed to join.', 'Học viên đã ở trạng thái Đang học trong mục Học viên: gia đình đã đồng ý nhập học.'] },
   { id: 'lost', en: 'Lost / no reply', vi: 'Không tiếp tục', tone: 'bg-slate-200 text-slate-600', dot: 'bg-slate-400',
     hint: ['Chose elsewhere, or no reply after following up. Usually archived.', 'Đã chọn nơi khác hoặc không phản hồi sau khi liên hệ lại. Thường được lưu trữ.'] },
 ]
+// The stages a lead moves on from to Trial when one of its children gets trial days
+// (pages/Students.jsx). A lead at Trial, Enrolled or Lost is left as it is.
+export const TRIAL_FROM_STAGES = ['new', 'contacted', 'tour_booked', 'tour_done']
 
 export const LEAD_PROGRAMS = [
   { id: 'global', en: 'Global Program', vi: 'Chương trình Global',

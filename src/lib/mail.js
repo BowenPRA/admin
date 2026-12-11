@@ -19,6 +19,8 @@ export const MAIL_KINDS = {
   test: { en: 'Newsletter test', vi: 'Bản tin gửi thử' },
   lesson_teacher: { en: 'Lesson update to the teacher', vi: 'Cập nhật bài giảng cho giáo viên' },
   lesson_office: { en: 'Lesson request to the builder', vi: 'Yêu cầu bài giảng gửi người soạn' },
+  trial_family: { en: 'Trial day email to the family', vi: 'Email học thử gửi gia đình' },
+  trial_test: { en: 'Trial day email test', vi: 'Email học thử gửi thử' },
 }
 export const MAIL_STATUS = {
   waiting: { en: 'Waiting for approval', vi: 'Chờ duyệt', tone: 'amber' },
@@ -40,6 +42,7 @@ export const gmailLink = (id) => `https://mail.google.com/mail/?authuser=${encod
 const setupHint = 'The emails are not set up in the database yet. Run supabase/updates-2026-10-22-mail.sql in Supabase, then reload.'
 export function mailError(e) {
   const msg = e?.message || String(e)
+  if (/adm_trial_mail|trial_family|trial_test/i.test(msg) && /does not exist|not find|schema cache|violates check constraint/i.test(msg)) return new Error(`The trial email is not set up in the database yet. Run supabase/updates-2026-11-18-trial-email.sql in Supabase, then reload. (${msg})`)
   if (/adm_mail|adm_newsletter_schedule|adm_newsletter_approve|adm_mailer/i.test(msg) && /does not exist|not find|schema cache/i.test(msg)) return new Error(`${setupHint} (${msg})`)
   return new Error(msg)
 }
@@ -69,7 +72,22 @@ export const DEFAULT_TEMPLATES = {
     },
   },
   office: { on: true, to: 'yvonne@pra.edu.vn, admin@palmriveracademy.edu.vn', approvers: 'seth@pra.edu.vn, bowen@pra.edu.vn' },
+  // The trial-day email (lib/trialMail.js, supabase/updates-2026-11-18-trial-email.sql). English only for now.
+  trial_family: {
+    flag_days: 7,
+    guidebook: { on: true, url: 'https://pra.edu.vn/assets/docs/family-guidebook-2026.pdf', name: 'Palm River Academy Family Guidebook 2026.pdf' },
+    subject: { en: 'Trial day at Palm River Academy: {first_day}', vi: '' },
+    body: {
+      en: 'Dear {parent},\n\nWe look forward to welcoming {children} to Palm River Academy.\n\n{schedule}\n\nDoors open at 8:00 and classes start at 8:30, so please arrive between 8:00 and 8:30. Nursery, Kindergarten and Primary finish at 15:15, Lower and Upper Secondary at 15:20.\n\nWhat to bring: a backpack, a water bottle and, if you have them, pens and pencils. There are no books to buy and no uniform: children come in their own clothes, with closed-toe shoes for PE. Early Years children also need spare clothes, and nappies and wipes if they use them.\n\nLunch and two snacks are included on the trial day.\n\nThe trial day fee is 1,600,000 VND per child per day. Please pay it in cash at the beginning of the day. If you then enroll, what you paid for up to three trial days is taken off the tuition.\n\n{form}\n\nComing by Grab? Enter "The Center Hoi An" as the destination, because Palm River Academy does not come up in the app. Our location: https://maps.app.goo.gl/p4RjaNjZ6VimPsAQA\n\nOur Family Guidebook is attached: drop-off and pick-up, sick days, phones, and everything else families need to know. It is also on our website: https://pra.edu.vn/families/handbook/\n\nIf you have a question, reply to this email or call us on 0968 49 42 45.\n\nThe Admissions Team\nPalm River Academy English Center',
+      vi: '',
+    },
+  },
 }
+
+// What {schedule} looks like in the preview: the trial lines, then a timetable (lib/trialMail.js).
+const TRIAL_SCHEDULE_SAMPLE = 'Tom (Year 5): Wednesday 25 November\nMax (Upper Secondary): Wednesday 25 November, 8:30 to 12:00\n\n'
+  + "Tom's timetable, Wednesday 25 November (homeroom teacher Ms. Kiu):\n8:00–8:30 Arrival / Soft Start\n8:30–8:45 Homeroom\n8:45–9:35 English\n9:35–10:25 Science\n10:25–10:45 Snack / Break\n10:45–11:35 Math\n11:35–12:25 Lunch\n12:25–13:15 Boredom\n13:15–14:05 Craft\n14:05–14:25 Snack / Break\n14:25–15:15 Dance\n\n"
+  + "Max's timetable, Wednesday 25 November (homeroom teacher Mr. David):\n8:30–8:45 Homeroom\n8:45–10:25 Block 1\n10:25–10:45 Snack / Break\n10:45–12:00 Block 2"
 
 /** The {spots} each email fills in, and what the preview fills them with. */
 export const SPOTS = {
@@ -84,6 +102,13 @@ export const SPOTS = {
     { key: 'name', en: 'the name they wrote ("parents" when it is missing)', vi: 'tên ba mẹ đã ghi ("ba mẹ" nếu không có)', sample: { en: 'Anna Lee', vi: 'Anna Lee' } },
     { key: 'request', en: 'one or two sentences about what they asked for (a tour or a call and its day, the Global Program; nothing for a question)', vi: 'một hai câu về điều ba mẹ yêu cầu (tham quan hoặc gọi video và ngày hẹn, Global Program; không có gì nếu chỉ là câu hỏi)', sample: { en: 'You asked for a campus tour on Tuesday 27 October, in the morning. We will confirm the day and time with you.', vi: 'Ba mẹ đã đặt lịch tham quan vào thứ Ba, 27/10/2026, buổi sáng. PRA sẽ xác nhận lại ngày giờ với ba mẹ.' } },
     { key: 'when', en: 'the day and time they asked for', vi: 'ngày giờ ba mẹ chọn', sample: { en: 'Tuesday 27 October, in the morning', vi: 'thứ Ba, 27/10/2026, buổi sáng' } },
+  ],
+  trial_family: [
+    { key: 'parent', en: 'the parent\'s name from the family\'s contacts ("parents" when there is none)', vi: 'tên phụ huynh trong liên hệ của gia đình ("parents" nếu không có)', sample: { en: 'Sarah Miller', vi: 'Sarah Miller' } },
+    { key: 'children', en: 'the children on trial, by the name they go by', vi: 'tên các con học thử (tên thường gọi)', sample: { en: 'Tom, Lily and Max', vi: 'Tom, Lily và Max' } },
+    { key: 'first_day', en: 'the first trial day', vi: 'ngày học thử đầu tiên', sample: { en: 'Wednesday 25 November', vi: 'Wednesday 25 November' } },
+    { key: 'schedule', en: 'one line for each child: class, trial days, and the time or note if there is one; then the class timetable for those days, from the Schedule page (only the hours in the note when it gives a time)', vi: 'mỗi con một dòng: lớp, ngày học thử, và giờ hoặc ghi chú nếu có; sau đó là thời khóa biểu của lớp trong những ngày đó, lấy từ trang Thời khóa biểu (chỉ những giờ trong ghi chú nếu ghi chú có giờ)', sample: { en: TRIAL_SCHEDULE_SAMPLE, vi: TRIAL_SCHEDULE_SAMPLE } },
+    { key: 'form', en: 'a request for the enrollment form, with the link, for the children whose form has not come in (nothing when every form is in)', vi: 'lời nhắc điền đơn đăng ký kèm đường link, cho các con chưa có đơn (không có gì nếu đã đủ đơn)', sample: { en: 'Before the trial day, please fill in our online enrollment form for Lily and Max, one form per child, so the teachers can prepare: https://pra.edu.vn/admissions/enroll/', vi: 'Before the trial day, please fill in our online enrollment form for Lily and Max, one form per child, so the teachers can prepare: https://pra.edu.vn/admissions/enroll/' } },
   ],
 }
 export const sampleVars = (key, lang) => Object.fromEntries((SPOTS[key] || []).map((s) => [s.key, s.sample[lang]]))
@@ -115,7 +140,8 @@ export function renderFamily(tpl, lang, vars, varsVi) {
 const LS = 'pra-admin-mail-v1'
 const lsRead = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}') } catch { return {} } }
 const lsWrite = (d) => localStorage.setItem(LS, JSON.stringify(d))
-const local = () => { const d = lsRead(); d.queue ||= []; d.templates ||= structuredClone(DEFAULT_TEMPLATES); return d }
+// Wording added after this browser's copy was made (the trial email) comes from the defaults.
+const local = () => { const d = lsRead(); d.queue ||= []; d.templates = { ...structuredClone(DEFAULT_TEMPLATES), ...(d.templates || {}) }; return d }
 const nowIso = () => new Date().toISOString()
 
 // ---------------- reading ----------------
@@ -272,6 +298,30 @@ export async function sendNewsletterTest({ issueId, jobId = null, mail = null, t
     return slim(row)
   }
   const { data, error } = await supabase.rpc('adm_newsletter_send_test', { p_issue: issueId, p_job: jobId, p_mail: mail, p_to: to || null, p_note: note || null })
+  throwIf(error)
+  return slim(data)
+}
+
+// ---------------- the trial-day email ----------------
+/**
+ * Puts a trial email in the outbox (supabase/updates-2026-11-18-trial-email.sql), or with
+ * `test` sends it to yourself. `studentIds` = the children it is about (one family); `mail` =
+ * { to, subject, text, html, attachments: [{ url, name }] }. The database notes the email on
+ * each child's checklist; offline, lib/trialMail.js does that itself.
+ */
+export async function queueTrialMail({ studentIds, mail, test = false, me }) {
+  if (!hasSupabase) {
+    const d = local()
+    const row = {
+      id: genId(), kind: test ? 'trial_test' : 'trial_family', ref_id: studentIds[0], to_addr: test ? me?.email || 'local' : mail.to, bcc_addr: '',
+      subject: `${test ? '[Test] ' : ''}${mail.subject}`, html: mail.html, body: mail.text, attachments: mail.attachments || [], lang: 'en',
+      status: 'ready', send_at: nowIso(), requested_by: me?.email, created_at: nowIso(), tries: 0, extra: { students: studentIds },
+    }
+    d.queue.push(row)
+    lsWrite(d)
+    return slim(row)
+  }
+  const { data, error } = await supabase.rpc('adm_trial_mail_send', { p_students: studentIds, p_mail: mail, p_test: !!test })
   throwIf(error)
   return slim(data)
 }

@@ -13,7 +13,9 @@ export function invoiceRecipients(inv, families = [], students = []) {
   const fam = families.find((f) => f.id === inv.family_id)
   const kids = students.filter((s) => (inv.student_ids || []).includes(s.id))
   const fromFam = fam ? contactsOf(fam, kids).map((c) => (c.email || '').trim().toLowerCase()).filter((e) => e.includes('@')) : []
-  return [...new Set([...fromFam, ...kids.flatMap(emailsOf)])].join(', ')
+  // Someone on the invoice with no student record (the builder's "Someone not in The Current"): the email typed for them.
+  const guests = (inv.inputs?.students || []).filter((e) => e.student?.guest).map((e) => (e.student.guest_email || '').trim().toLowerCase()).filter((e) => e.includes('@'))
+  return [...new Set([...fromFam, ...kids.flatMap(emailsOf), ...guests])].join(', ')
 }
 
 /**

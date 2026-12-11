@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Plus, Printer, Trash2, ExternalLink, Settings, ArrowRight, Languages, Check, Mail, X } from 'lucide-react'
+import { Plus, Printer, Trash2, ExternalLink, Settings, ArrowRight, Languages, Check, CalendarDays, Mail, X } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
 import { useAuth } from '../../lib/AuthContext'
 import { db } from '../../lib/db'
 import { LEVELS } from '../../lib/fees'
 import { loadPreviousSections } from '../../lib/report/loaders'
-import { buildReport, buildSections, buildSection, completion, sectionDone, homeroomDone, descriptionTasks, writingFor, missingAreas, studentSections, templateForYearGroup, optionalPart, fmtDate, subjectByKey, currentPeriod, scheduledHomeroom, isPublished, REPORT_STATUSES } from '../../lib/report/utils'
+import { buildReport, buildSections, buildSection, completion, sectionDone, homeroomDone, descriptionTasks, writingFor, missingAreas, studentSections, templateForYearGroup, templateForStudent, optionalPart, fmtDate, subjectByKey, currentPeriod, scheduledHomeroom, isPublished, REPORT_STATUSES } from '../../lib/report/utils'
 import { photoSrc } from '../../lib/report/photo'
-import { isEnrolled } from '../../lib/studentRecords'
-import { Card, Field, Select, Checkbox, Modal, Empty, Spinner, ReportStatusChip } from '../../components/ui'
+import { isEnrolled, isPast, endDateOf } from '../../lib/studentRecords'
+import { reportShare, REPORT_SHARE_PCT } from '../../lib/studentDates'
+import { withProgram } from '../../lib/program'
+import { todayIso } from '../../lib/attendanceSummary'
+import { Card, Field, Select, Checkbox, Modal, Empty, Spinner, ReportStatusChip, TextInput } from '../../components/ui'
 import { WritingTags, WritingLegend } from '../../components/report/WritingTags'
 import TranslationModal from '../../components/report/TranslationModal'
+import FamilyEmailsModal from '../../components/report/FamilyEmailsModal'
+import ReportsTabs from '../../components/report/ReportsTabs'
 
 // Nursery, Kindergarten, Year 1 … Upper Secondary, then anything unknown.
 const groupIndex = (g) => { const i = LEVELS.indexOf(g); return i < 0 ? 99 : i }
 const byYearGroup = (a, b) => groupIndex(a) - groupIndex(b) || String(a).localeCompare(String(b))
 const TEMPLATE_KEY = 'pra-report-template'
+// The report date every report in `list` has, or '' when they differ or have none.
+const sharedDate = (list) => { const ds = new Set((list || []).map((r) => r.report_date || '')); return ds.size === 1 ? [...ds][0] : '' }
 
 function studentAge(dob) {
   if (!dob) return null
@@ -25,6 +32,33 @@ function studentAge(dob) {
   let age = now.getFullYear() - d.getFullYear()
   if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) age--
   return age
+}
+
+// Send in: the language of the email to the family, and so which PDF it carries.
+// Three options in one pill, as Meals on the Students list; amber until someone chooses.
+const SEND_LANGS = [['en', 'English'], ['vi', 'Tiếng Việt'], ['bi', 'Both']]
+const NO_VI = 'This report has no Vietnamese page. Set it to English and Vietnamese in its Overview first.'
+function SendMark({ value, onChange, disabled, hasVi }) {
+  const label = SEND_LANGS.find(([v]) => v === value)?.[1]
+  const clash = !!value && value !== 'en' && !hasVi
+  if (!onChange) {
+    return label ? <span className={`chip ${clash ? 'bg-amber-100 text-amber-800' : 'bg-sky-50 text-sky-800'}`} title={clash ? NO_VI : undefined}>{label}</span>
+      : <span className="text-xs text-slate-300" title="Not chosen yet">—</span>
+  }
+  return (
+    <span className={`inline-flex overflow-hidden rounded-full border ${value && !clash ? 'border-slate-200' : 'border-amber-300'}`} title={clash ? NO_VI : value ? undefined : 'Not chosen yet'}>
+      {SEND_LANGS.map(([v, l]) => {
+        const on = value === v
+        const noVi = v !== 'en' && !hasVi
+        return (
+          <button key={v} type="button" disabled={disabled || (noVi && !on)} aria-pressed={on} onClick={() => !on && onChange(v)} title={noVi ? NO_VI : undefined}
+            className={`border-l border-slate-200 px-2 py-0.5 text-xs font-semibold transition-colors first:border-l-0 disabled:opacity-60 ${on ? 'bg-pra-blue text-white' : 'bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-700'} ${noVi && !on ? 'cursor-not-allowed' : ''}`}>
+            {l}
+          </button>
+        )
+      })}
+    </span>
+  )
 }
 
 // A tick box for choosing reports; `some` shows the dash of a partly ticked list.
@@ -54,16 +88,18 @@ export default function Reports() {
 
 async function fetchPeriod(settings, period) {
   const rs = await db.reports.list({ school_year: settings.schoolYear, period_label: period })
-  const [ss, ns] = await Promise.all([
+  const [ss, ns, sends] = await Promise.all([
     rs.length ? db.sections.list({ report_id: rs.map((r) => r.id) }) : [],
     db.courseNotes.list({ school_year: settings.schoolYear, period_label: period }),
+    // null until supabase/updates-2026-10-23-report-send.sql has been run
+    rs.length ? db.reportSend.list(rs.map((r) => r.id)).catch(() => null) : [],
   ])
-  return { rs, ss, ns }
+  return { rs, ss, ns, sends }
 }
 
 function ReportsList({ settings }) {
   const { students, teachers } = useData()
-  const { me, isHead, canSubject, canHomeroom, myYearGroups } = useAuth()
+  const { me, isHead, isSuper, canSubject, canHomeroom, myYearGroups } = useAuth()
   const [period, setPeriod] = useState(() => currentPeriod(settings)?.label || '')
   const [params] = useSearchParams()
   const [group, setGroup] = useState(() => params.get('group') || '') // the home page links straight to a class
@@ -77,10 +113,16 @@ function ReportsList({ settings }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [failed, setFailed] = useState(false) // the reports could not be fetched
   const [translating, setTranslating] = useState(false)
+  const [dating, setDating] = useState(false) // the super admin's Report date window
+  const [sendOf, setSendOf] = useState({}) // report id -> 'en' | 'vi' | 'bi'; null when Send in is not set up
+  const [sending, setSending] = useState('') // the report whose Send in is being saved
+  const [emailing, setEmailing] = useState(false) // the super admin's Family emails window
   const [picked, setPicked] = useState(() => new Set()) // the head's ticked reports, for one status change
   const [bulk, setBulk] = useState('') // progress while that change saves
   // Translation files write every teacher's parts, so only head teachers and super admins get them.
   const canTranslate = ['super_admin', 'head'].includes(me?.access)
+  // Everyone sees Send in; the Super Admin, the head teacher and the office (Admin) set it.
+  const canSend = ['super_admin', 'head', 'admin'].includes(me?.access)
 
   const load = useCallback(() => setReloadKey((k) => k + 1), [])
   const studentOf = (r) => students.find((s) => s.id === r.student_id)
@@ -93,7 +135,9 @@ function ReportsList({ settings }) {
   }, [sections, reports, students, settings])
   useEffect(() => {
     let alive = true
-    fetchPeriod(settings, period).then(({ rs, ss, ns }) => { if (alive) { setReports(rs); setSections(ss); setNotes(ns); setFailed(false) } })
+    fetchPeriod(settings, period).then(({ rs, ss, ns, sends }) => {
+      if (alive) { setReports(rs); setSections(ss); setNotes(ns); setSendOf(sends && Object.fromEntries(sends.map((x) => [x.report_id, x.lang]))); setFailed(false) }
+    })
       .catch((e) => { if (alive) setFailed(true); alert(e.message) })
     return () => { alive = false }
   }, [settings, period, reloadKey])
@@ -132,7 +176,7 @@ function ReportsList({ settings }) {
     const out = []
     for (const r of reports || []) {
       if (isPublished(r)) continue
-      const mine = shown.filter((s) => s.report_id === r.id && ownSubject(s.subject_key, r.year_group) && !sectionDone(settings, s, r))
+      const mine = shown.filter((s) => s.report_id === r.id && ownSubject(s.subject_key, r.year_group) && !sectionDone(settings, s, r, { sections: shown.filter((x) => x.report_id === r.id), teachers }))
       const overview = ownHomeroom(r) && !homeroomDone(settings, r)
       if (mine.length || overview) out.push({ report: r, parts: [...mine.map((s) => subjectByKey(settings, s.subject_key).name), overview ? 'homeroom comment' : null].filter(Boolean) })
     }
@@ -150,6 +194,18 @@ function ReportsList({ settings }) {
       for (const s of sections.filter((x) => x.report_id === r.id)) await db.sections.remove(s.id).catch(() => {})
     } catch (e) { alert(e.message) }
     load()
+  }
+  // Shown at once, put back if the database refuses it.
+  const setSend = async (r, lang) => {
+    const before = sendOf[r.id]
+    setSendOf((m) => ({ ...m, [r.id]: lang }))
+    setSending(r.id)
+    try { await db.reportSend.set(r.id, lang) } catch (e) {
+      setSendOf((m) => ({ ...m, [r.id]: before }))
+      const msg = e.message || ''
+      alert(/row-level security/i.test(msg) ? 'Your account cannot change Send in. The Super Admin, the head teacher and the office accounts can.'
+        : /adm_report_send|schema cache|does not exist/i.test(msg) ? 'Send in is not set up yet: run supabase/updates-2026-10-23-report-send.sql in Supabase first.' : msg)
+    } finally { setSending('') }
   }
   const pick = (ids, on) => setPicked((cur) => { const next = new Set(cur); for (const id of ids) { if (on) next.add(id); else next.delete(id) } return next })
   // Head: one status on every ticked report on screen. What the database refuses stays as it was.
@@ -188,7 +244,7 @@ function ReportsList({ settings }) {
   const pickedHere = isHead ? visible.filter((r) => picked.has(r.id)) : [] // a hidden year group's ticks do not count
   const count = (status) => visible.filter((r) => r.status === status).length
   const finished = visible.filter(isPublished).length
-  const pctOf = (r) => completion(r, shown.filter((s) => s.report_id === r.id), settings).pct
+  const pctOf = (r) => completion(r, shown.filter((s) => s.report_id === r.id), settings, teachers).pct
   const avgPct = visible.length ? Math.round(visible.reduce((n, r) => n + pctOf(r), 0) / visible.length) : 0
   const stillToWrite = todo.length + todoDescriptions.length
   const shortDate = (d) => fmtDate(d, { day: 'numeric', month: 'short' })
@@ -213,9 +269,11 @@ function ReportsList({ settings }) {
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <ReportsTabs />
           {isHead && <Link to="/reports/settings" className="btn-secondary"><Settings size={16} /> Settings</Link>}
           {canTranslate && <button className="btn-secondary" onClick={() => setTranslating(true)} title="Download the reports for translation in the Claude desktop app, then upload the Vietnamese"><Languages size={16} /> Translate</button>}
+          {isSuper && reports?.length > 0 && <button className="btn-secondary" onClick={() => setEmailing(true)} title={`One Gmail draft per family in admin@’s Drafts, with the ${period} reports chosen under Send in`}><Mail size={16} /> Family emails</button>}
           {isHead && <button className="btn-green" onClick={() => setCreating(true)}><Plus size={16} /> Create reports</button>}
         </div>
       </div>
@@ -241,7 +299,14 @@ function ReportsList({ settings }) {
             Select all ({visible.length})
           </label>
         )}
-        {periodInfo?.start && <span className="ml-auto text-xs text-slate-500">{period}: {shortDate(periodInfo.start)} – {shortDate(periodInfo.end)}</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          {periodInfo?.start && <span className="text-xs text-slate-500">{period}: {shortDate(periodInfo.start)} – {shortDate(periodInfo.end)}</span>}
+          {isSuper && reports?.length > 0 && (
+            <button type="button" className="btn-secondary text-xs" onClick={() => setDating(true)} title={`Set one report date on every ${period} report`}>
+              <CalendarDays size={14} /> Report date: {sharedDate(reports) ? fmtDate(sharedDate(reports)) : reports.some((r) => r.report_date) ? 'mixed' : 'not set'}
+            </button>
+          )}
+        </div>
       </div>
 
       {!reports ? (failed ? (
@@ -311,10 +376,11 @@ function ReportsList({ settings }) {
           const printUrl = (lang) => `/print/reports?year=${encodeURIComponent(settings.schoolYear)}&period=${encodeURIComponent(period)}&group=${encodeURIComponent(yg)}${lang ? `&lang=${lang}` : ''}`
           const ticked = list.filter((r) => picked.has(r.id)).length
           const summary = [n('sent') && `${n('sent')} sent`, n('published') && `${n('published')} published`, n('ready') && `${n('ready')} ready to review`, n('draft') && `${n('draft')} in draft`].filter(Boolean).join(' · ')
+          const unsent = sendOf ? list.filter((r) => !sendOf[r.id]).length : 0
           return (
             <Card key={yg} className="!p-0 overflow-hidden [&>div:first-child]:mb-0 [&>div:first-child]:px-5 [&>div:first-child]:pt-4 [&>div:first-child]:pb-3"
               title={<span className="flex items-baseline gap-2">{yg}<span className="text-sm font-normal text-slate-500">{list.length} report{list.length === 1 ? '' : 's'}</span></span>}
-              subtitle={<span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1"><span className="inline-flex items-center gap-2"><span className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-pra-green" style={{ width: `${groupPct}%` }} /></span><span className="tabular-nums">{groupPct}% written</span></span>{summary && <span>{summary}</span>}</span>}
+              subtitle={<span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1"><span className="inline-flex items-center gap-2"><span className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-pra-green" style={{ width: `${groupPct}%` }} /></span><span className="tabular-nums">{groupPct}% written</span></span>{summary && <span>{summary}</span>}{unsent > 0 && <span className="text-amber-700">Send in: {unsent} not chosen</span>}</span>}
               actions={(
                 <div className="flex flex-wrap justify-end gap-2">
                   {gaps.length > 0 && <button className="btn-secondary text-xs" disabled={busy === yg} onClick={() => addMissing(yg, gaps)} title="These reports were created before the area was added to this year group"><Plus size={14} /> Add {[...new Set(gaps.map((g) => subjectByKey(settings, g.key).name))].join(', ')} to {new Set(gaps.map((g) => g.r.id)).size} report{new Set(gaps.map((g) => g.r.id)).size === 1 ? '' : 's'}</button>}
@@ -331,6 +397,7 @@ function ReportsList({ settings }) {
                       {!isHead && <th className="py-2 pr-3"><span className="flex flex-wrap items-center gap-x-3">Your part <WritingLegend className="font-normal normal-case tracking-normal" /></span></th>}
                       <th className="py-2 pr-3">Completion</th>
                       <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3" title="The language of the email to the family, and which PDF it carries">Send in</th>
                       <th className="hidden py-2 pr-3 md:table-cell">Updated</th>
                       <th className="py-2 pr-4" />
                     </tr>
@@ -352,14 +419,14 @@ function ReportsList({ settings }) {
                               {photo ? <img src={photo} alt="" className="h-8 w-8 flex-none rounded-full object-cover" /> : <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-500">{(student?.nickname || r.student_name || '?')[0]}</span>}
                               <span className="min-w-0">
                                 <span className="block truncate font-semibold text-slate-800">{student?.full_name || r.student_name}{settings.templates?.[r.template]?.forProgram && <span className="chip ml-1.5 bg-teal-50 align-middle text-[10px] font-semibold text-teal-700">{settings.templates[r.template].name}</span>}</span>
-                                {meta && <span className={`block truncate text-xs ${moved ? 'text-amber-700' : 'text-slate-400'}`}>{meta}</span>}
+                                {meta &&<span className={`block truncate text-xs ${moved ? 'text-amber-700' : 'text-slate-400'}`}>{meta}</span>}
                               </span>
                             </Link>
                           </td>
                           {!isHead && (
                             <td className="py-2 pr-3">
                               <div className="flex flex-wrap gap-1">
-                                {mine.map((s) => { const done = sectionDone(settings, s, r); return <span key={s.id} className={pill(done)}>{done && <Check size={12} />}{subjectByKey(settings, s.subject_key).name} <WritingTags writing={writingFor(settings, s.subject_key, r.year_group, r)} compact size={11} /></span> })}
+                                {mine.map((s) => { const done = sectionDone(settings, s, r, { sections: shown.filter((x) => x.report_id === r.id), teachers }); return <span key={s.id} className={pill(done)}>{done && <Check size={12} />}{subjectByKey(settings, s.subject_key).name} <WritingTags writing={writingFor(settings, s.subject_key, r.year_group, r)} compact size={11} /></span> })}
                                 {canHomeroom(r) && <span className={pill(homeroomDone(settings, r))}>{homeroomDone(settings, r) && <Check size={12} />}{optionalPart(settings, r, 'homeroom') ? 'Homeroom (optional)' : 'Homeroom'}</span>}
                                 {!mine.length && !canHomeroom(r) && <span className="text-xs text-slate-400">read-only</span>}
                               </div>
@@ -372,6 +439,10 @@ function ReportsList({ settings }) {
                             </div>
                           </td>
                           <td className="py-2 pr-3"><ReportStatusChip status={r.status} /></td>
+                          <td className="whitespace-nowrap py-2 pr-3">
+                            {sendOf ? <SendMark value={sendOf[r.id]} hasVi={r.lang === 'bi'} onChange={canSend ? (lang) => setSend(r, lang) : null} disabled={sending === r.id} />
+                              : <span className="text-xs text-slate-300" title="Run supabase/updates-2026-10-23-report-send.sql to set this up">{canSend ? 'not set up' : '—'}</span>}
+                          </td>
                           <td className="hidden py-2 pr-3 text-xs text-slate-500 md:table-cell">{fmtDate(r.updated_at)}</td>
                           <td className="whitespace-nowrap py-2 pr-4 text-right">
                             <Link to={`/reports/${r.id}`} className="btn-secondary !py-1 text-xs">Open</Link>
@@ -411,7 +482,11 @@ function ReportsList({ settings }) {
       )}
 
       {translating && <TranslationModal settings={settings} students={students} defaultPeriod={period} defaultGroup={group} onClose={() => setTranslating(false)} onDone={load} />}
-      {translating && <TranslationModal settings={settings} students={students} defaultPeriod={period} defaultGroup={group} onClose={() => setTranslating(false)} onDone={load} />}
+      <FamilyEmailsModal open={emailing} onClose={() => { setEmailing(false); load() }} period={period} schoolYear={settings.schoolYear} reports={reports || []} />
+
+      <Modal open={dating} onClose={() => setDating(false)} title={`${period} report date`} subtitle={`Every ${period} report, all year groups (${reports?.length || 0}).`}>
+        {dating && <ReportDateForm reports={reports || []} onClose={() => setDating(false)} onDone={() => { setDating(false); load() }} />}
+      </Modal>
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Create progress reports">
         {creating && <CreateForm onClose={() => setCreating(false)} settings={settings} students={students} defaultPeriod={period} defaultGroup={group} onDone={() => { setCreating(false); load() }} />}
@@ -420,9 +495,42 @@ function ReportsList({ settings }) {
   )
 }
 
+// Super admin: one date for every report of the quarter. It prints under the year group in the
+// badge at the top right of the page, in English and Vietnamese. Published reports change too.
+function ReportDateForm({ reports, onClose, onDone }) {
+  const now = [...reports.reduce((m, r) => m.set(r.report_date || '', (m.get(r.report_date || '') || 0) + 1), new Map())]
+    .sort(([a], [b]) => (a || '~').localeCompare(b || '~'))
+  // Start from the date most reports already have, so the main button never clears by default.
+  const [date, setDate] = useState(() => [...now].filter(([d]) => d).sort((a, b) => b[1] - a[1])[0]?.[0] || '')
+  const [busy, setBusy] = useState(false)
+  const changing = reports.filter((r) => (r.report_date || '') !== date)
+  const published = changing.filter((r) => r.status === 'published').length
+  const save = async () => {
+    setBusy(true)
+    try { await Promise.all(changing.map((r) => db.reports.patch(r.id, { report_date: date || null }))) }
+    catch (e) { alert(e.message) }
+    finally { setBusy(false); onDone() }
+  }
+  return (
+    <div className="space-y-4">
+      <Field label="Report date" hint="Leave it empty to print no date. A homeroom teacher can still change one report's date in its Overview.">
+        <TextInput type="date" value={date} onChange={setDate} />
+      </Field>
+      <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
+        <div>Now: {now.map(([d, n]) => `${n} ${d ? `on ${fmtDate(d)}` : 'with no date'}`).join(' · ')}</div>
+        <div className="mt-1">{changing.length ? `${changing.length} report${changing.length === 1 ? '' : 's'} will change${published ? `, ${published} of them published` : ''}.` : 'Every report already has this date.'}</div>
+      </div>
+      <div className="flex justify-end gap-2">
+        <button className="btn-secondary" onClick={onClose}>Cancel</button>
+        <button className="btn-primary" disabled={busy || !changing.length} onClick={save}>{busy ? 'Saving…' : `${date || !changing.length ? 'Set' : 'Clear'}${changing.length ? ` on ${changing.length}` : ''}`}</button>
+      </div>
+    </div>
+  )
+}
+
 // Mounted fresh each time the modal opens, so its state starts from the defaults.
 function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, onDone }) {
-  const { teachers, schedule } = useData()
+  const { teachers, schedule, calendar } = useData()
   const templates = Object.values(settings.templates || {})
   // Start from the template of the year group being looked at, else the one used last time.
   const firstTpl = () => {
@@ -447,22 +555,64 @@ function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, 
   const template = settings.templates?.[tpl] || templates[0]
   const period = (settings.periods || []).find((p) => p.label === periodLabel)
   const already = new Set((known || []).map((r) => r.student_id))
-  const active = students.filter(isEnrolled)
-  const candidates = single ? active.filter((s) => s.id === single) : active.filter((s) => groups.includes(s.level))
-  const fresh = candidates.filter((s) => !already.has(s.id))
-  const homeroomGroups = single ? candidates.map((s) => s.level) : (template?.yearGroups || []).filter((g) => groups.includes(g))
+  // Each student's Program as their dates give it (lib/program.js, 11 December 2026): a stay on the
+  // roll for under 60% of every quarter it touches is the Global Program, whatever the record says.
+  const dated = useMemo(() => students.map((s) => withProgram(s, calendar)), [students, calendar])
+  const active = dated.filter(isEnrolled)
+  // Enrolled students, and those set to Past whose expected end date is in this period or later.
+  const pool = dated.filter((s) => isEnrolled(s) || (isPast(s) && !!period?.start && endDateOf(s) >= period.start))
+  // A program's template (Global Program, since 18 November 2026) is chosen by the student's
+  // Program, not by year group: it takes that program's students whose stay ends in the period
+  // (up to the next period's start, so a stay ending in the holidays counts too; one with no end
+  // date yet, every period from its start), and the year-group templates leave them out. One
+  // report covers the whole stay.
+  const programTpl = (s) => Object.values(settings.templates || {}).find((t) => t.forProgram && t.forProgram === s.program) || null
+  const forProgram = template?.forProgram || ''
+  const nextStart = period ? (settings.periods || []).filter((p) => p.start > period.start).map((p) => p.start).sort()[0] || '' : ''
+  const inPeriod = (s) => !period || (endDateOf(s)
+    ? endDateOf(s) >= period.start && (!nextStart || endDateOf(s) < nextStart)
+    : !s.start_date || String(s.start_date).slice(0, 10) <= period.end)
+  const candidates = single ? pool.filter((s) => s.id === single)
+    : forProgram ? pool.filter((s) => s.program === forProgram && inPeriod(s))
+      : pool.filter((s) => groups.includes(s.level) && !programTpl(s))
+  const programOut = single || forProgram ? [] : pool.filter((s) => groups.includes(s.level) && programTpl(s))
+  const notMade = candidates.filter((s) => !already.has(s.id))
+  // Under 60% of the period's class days on the roll (REPORT_SHARE_PCT): left out of whole year groups (studentDates.reportShare).
+  // One student only still creates the report, as an agreed exception. A Global Program stay is short
+  // by design, so its report is made whatever the number of days.
+  const share = new Map(notMade.map((s) => [s.id, reportShare(s, period, calendar)]))
+  const short = notMade.filter((s) => !programTpl(s) && !(single && forProgram) && !share.get(s.id).enough)
+  const fresh = single ? notMade : notMade.filter((s) => programTpl(s) || share.get(s.id).enough)
+  // A Global Program report is made however short the stay, so the note about the share of the quarter does not apply.
+  const pastIn = forProgram ? [] : fresh.filter(isPast)
+  const today = todayIso()
+  const pct = `${REPORT_SHARE_PCT}%` // the share of the class days a report needs (60% since 11 December 2026)
+  const day = (d) => fmtDate(d, { day: 'numeric', month: 'short' })
+  const why = (s) => {
+    const x = share.get(s.id)
+    const dates = [x.joined && `${x.joined > today ? 'joins' : 'joined'} ${day(x.joined)}`, x.left && `${x.left < today ? 'left' : 'leaves'} ${day(x.left)}`].filter(Boolean)
+    return `${s.full_name} (${[...dates, `${x.days} day${x.days === 1 ? '' : 's'}`].join(', ')})`
+  }
+  const classDays = short[0] || pastIn[0] ? share.get((short[0] || pastIn[0]).id).of : 0
+  const homeroomGroups = single || forProgram ? [...new Set(candidates.map((s) => s.level))] : (template?.yearGroups || []).filter((g) => groups.includes(g))
+  // One student with a program's template chosen (Global Program) gets that template whatever their Program says
+  // (Bowen, 19 November 2026, for two short-term students); else their Program's or their year group's.
+  const singleProgram = single && candidates[0] ? (forProgram ? template : programTpl(candidates[0])) : null
+  const date = sharedDate(known) // the date the period's existing reports all have, if any
 
   const create = async () => {
     if (!period || !template) return
-    // One student's report uses the template of their own year group, never the one in the dropdown.
-    const lost = single ? fresh.find((s) => !templateForYearGroup(settings, s.level)) : null
+    // One student's report uses the template of their Program (Global Program) or of their own year
+    // group, never the one in the dropdown. A Global Program report takes its areas from the year group's.
+    const lost = single || forProgram ? fresh.find((s) => !templateForYearGroup(settings, s.level)) : null
     if (lost) { alert(`No report template includes ${lost.level || 'a student without a year group'}, so a report for ${lost.full_name} cannot be created. Add the year group to a template in Settings first.`); return }
     setBusy(true)
     try {
       const reports = [], sections = []
       for (const s of fresh) {
-        const t = single ? templateForYearGroup(settings, s.level) : template
+        const t = single ? (forProgram ? template : templateForStudent(settings, s)) : template
         const r = buildReport(s, period, t, settings, scheduledHomeroom(schedule, s.level))
+        if (date) r.report_date = date // a late report gets the quarter's date
         const prev = await loadPreviousSections(s.id, settings.schoolYear, period.index)
         reports.push(r); sections.push(...buildSections(r.id, t, settings, { yearGroup: s.level, prevSections: prev, teachers, student: s }))
       }
@@ -479,14 +629,22 @@ function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, 
         <Field label="Period"><Select value={periodLabel} onChange={setPeriodLabel} options={(settings.periods || []).map((p) => ({ value: p.label, label: `${p.label} (${fmtDate(p.start, { day: 'numeric', month: 'short' })} – ${fmtDate(p.end, { day: 'numeric', month: 'short' })})` }))} /></Field>
         <Field label="Template"><Select value={tpl} onChange={(v) => { setTpl(v); setGroups(settings.templates?.[v]?.yearGroups || []) }} options={templates.map((t) => ({ value: t.key, label: t.name }))} /></Field>
       </div>
-      <Field label="One student only (optional)" hint="Leave blank to create a report for every active student in the year groups below.">
-        <Select value={single} onChange={setSingle} options={[{ value: '', label: '— whole year groups —' }, ...active.map((s) => ({ value: s.id, label: `${s.full_name} (${s.level})` }))]} />
+      <Field label="One student only (optional)" hint={forProgram ? `Leave blank to create a report for every ${template.name} student whose stay ends in the period. Choose a student here to make theirs at any time.` : `Leave blank to create a report for every student in the year groups below who is on the roll for at least ${pct} of the period's class days.`}>
+        <Select value={single} onChange={setSingle} options={[{ value: '', label: forProgram ? `— every ${template.name} student —` : '— whole year groups —' }, ...pool.map((s) => ({ value: s.id, label: `${s.full_name} (${s.level}${programTpl(s) ? `, ${programTpl(s).name}` : ''}${isPast(s) ? ', Past' : ''})` }))]} />
       </Field>
-      {!single && (
+      {!single && forProgram && (
+        <div>
+          <span className="label">{template.name} stays ending in {periodLabel}</span>
+          <p className="text-sm text-slate-700">{candidates.length ? candidates.map((s) => `${s.full_name} (${s.level}${endDateOf(s) ? `, until ${fmtDate(endDateOf(s), { day: 'numeric', month: 'short' })}` : ', no end date'})`).join(' · ') : <span className="text-slate-500">None. A student gets this report when their Program is {template.name} and their expected end date falls in the period. The dates decide: a stay with a start date and an expected end date that is on the roll for under {pct} of every quarter it touches goes in the {template.name}.</span>}</p>
+          <span className="mt-1 block text-xs text-slate-500">For anyone else, choose them under One student only: with this template chosen, they get a {template.name} report.</span>
+          <span className="mt-1 block text-xs text-slate-400">Each report has the learning areas of the student's year group: a comment where the area takes one, a level for the rest, no review scores. The page prints the stay's dates from the student's start and expected end dates.</span>
+        </div>
+      )}
+      {!single && !forProgram && (
         <div>
           <span className="label">Year groups</span>
           <div className="flex flex-wrap gap-3">
-            {(template?.yearGroups || []).map((g) => <Checkbox key={g} checked={groups.includes(g)} onChange={(on) => setGroups(on ? [...groups, g] : groups.filter((x) => x !== g))} label={`${g} (${active.filter((s) => s.level === g).length})`} />)}
+            {(template?.yearGroups || []).map((g) => <Checkbox key={g} checked={groups.includes(g)} onChange={(on) => setGroups(on ? [...groups, g] : groups.filter((x) => x !== g))} label={`${g} (${active.filter((s) => s.level === g && !programTpl(s)).length})`} />)}
           </div>
         </div>
       )}
@@ -500,8 +658,14 @@ function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, 
         </div>
       )}
       <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-        {!known ? 'Checking which reports already exist…' : <>{fresh.length} report{fresh.length === 1 ? '' : 's'} will be created</>}{candidates.length - fresh.length > 0 ? `; ${candidates.length - fresh.length} student(s) already have a ${periodLabel} report and are skipped` : ''}.
+        {!known ? 'Checking which reports already exist…' : <>{fresh.length} report{fresh.length === 1 ? '' : 's'} will be created</>}{candidates.length - notMade.length > 0 ? `; ${candidates.length - notMade.length} student(s) already have a ${periodLabel} report and are skipped` : ''}.
+        {singleProgram && <div className="mt-1 text-xs">{candidates[0].full_name} {programTpl(candidates[0]) === singleProgram ? `is in the ${singleProgram.name}, so the report uses` : 'gets'} the {singleProgram.name} template.</div>}
+        {programOut.length > 0 && <div className="mt-1 text-xs">Left out, as they get the {programTpl(programOut[0]).name} report (choose that template): {programOut.map((s) => s.full_name).join(', ')}.</div>}
+        {!single && short.length > 0 && <div className="mt-1 text-xs text-amber-800">Left out, on the roll for under {pct} of the {classDays} class days: {short.map(why).join('; ')}. To make one anyway, choose them under One student only.</div>}
+        {single && short.length > 0 && <div className="mt-1 text-xs text-amber-800">{why(short[0])} is on the roll for under {pct} of the {classDays} class days, so creating whole year groups leaves them out. Create it only as an agreed exception.</div>}
+        {pastIn.length > 0 && <div className="mt-1 text-xs">Included although set to Past, as they were on the roll for at least {pct} of the {classDays} class days: {pastIn.map(why).join('; ')}.</div>}
         {period && Number(period.index) > 1 && <div className="mt-1 text-xs">Previous levels are copied from each student's most recent earlier report this year.</div>}
+        {date && <div className="mt-1 text-xs">They get the report date {fmtDate(date)}, as on the other {periodLabel} reports.</div>}
       </div>
       <div className="flex justify-end gap-2"><button className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !known || !fresh.length} onClick={create}>{busy ? 'Creating…' : `Create ${fresh.length || ''}`}</button></div>
     </div>
