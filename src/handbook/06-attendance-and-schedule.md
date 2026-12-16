@@ -164,18 +164,19 @@ Teachers print their own year groups only.
 
 ### What it shows
 
-- **Classes**: pick a class to see its week, with its homeroom teacher and room.
-- **Teachers**: each teacher's week.
+- **Classes**: pick a class to see its week, with its homeroom teacher and room. A lesson held somewhere else shows that room under it (Cooking: Kitchen).
+- **Teachers**: each teacher's week, with the room under the class name.
+- **Rooms**: pick a room to see a week with its dates: which class is in it, the lesson and the teacher, bookings, and whether it is free now. Anyone with a staff login can book a room for a date. See **Rooms** and **Booking a room** below.
 - **Duty**: the playground and gate duty roster.
 - A "now" marker follows the clock on today's column.
 
-Everyone can read it; office accounts can change it.
+Everyone can read it; office accounts can change it; every staff login can book a room for a date.
 
 ### What it feeds
 
 - Progress reports take the homeroom teacher's name from the class a year group belongs to on the Schedule.
 - The attendance printout prints the same homeroom teacher on each register.
-- Home takes **Today's lessons** from it, for anyone who is on it.
+- Home takes **Today's lessons** from it, for anyone who is on it, with the room after the class. A lesson moved by today's room booking shows its new room first, in bold, with a pin; the person's own bookings today are in the list too, with a calendar mark.
 - The Teachers page compares it with the Teachers rows: **Add n homerooms from the schedule** offers to give a homeroom teacher the right to write those homeroom parts, and "Who teaches what" flags the gaps.
 
 > **Careful:** if the homeroom teacher of a class changes, change it on the Schedule as well as on the Teachers page, or the next progress reports print the old name.
@@ -188,6 +189,63 @@ Everyone can read it; office accounts can change it.
 
 - **Built-in schedule** puts back the timetable that ships with the app, after a confirm, and replaces every edit made on this page.
 
+### Rooms
+
+The Rooms view is built from the class timetables, so it cannot disagree with them. A lesson is in:
+
+1. the room typed on that lesson, if there is one;
+2. otherwise the room its lesson name is always held in (Cooking: Kitchen; Movement & Exercise and Movement: Courtyard; Science Workshop and Maker Space: Art room (1.5));
+3. otherwise its class's own room.
+
+Homeroom is in the class's room. Breaks, lunch and arrival take no room unless one is typed on the row. A lesson several classes share (same name, same teachers, same time) shows once with every class, such as **Year 7 + Teens** for Maker Space.
+
+At the top of the Rooms view:
+
+- The rooms, one line per building level (Level 1, Level 2, Level 3, then Other for the kitchen and the courtyard). A room that is a class's own room shows the class after its name.
+- **Two things in one room at the same time** lists every clash, and the cells are red. Click a line to open that room.
+- **No room set yet** names the classes with no room of their own. Their lessons appear in no room until one is set.
+
+To change rooms, press **Edit**, then:
+
+- A class's own room: **Classes** → the class → **Class details** → **Room**.
+- One lesson somewhere else: **Classes** → the pencil on that row → the **Room** box beside the day. Leave it blank for the usual room, which shows in grey.
+- **Rooms** → **Add room**, or a room → **Room details**: its name (renaming changes it everywhere), what it is used for, its **Level**, and **Lessons always held here** (lesson names exactly as on the timetable, separated by commas). **Remove room** takes it off the list with its bookings.
+- **Rooms** → a room → **Other bookings in this room**: room use every week that is not a class lesson, such as a club, a visiting teacher or a science lab: time, days, who, and an optional note ("Y7 Science lab"). The note is what the room's week shows, with who booked it underneath.
+
+Press **Save** when done.
+
+### Booking a room
+
+For a one-off change on one date: a room for a meeting, a test or a club, or a class moved to another room for a lesson (rain, a leak, a room needed for something else). Every staff login can book, teachers as well as the office, without **Edit**.
+
+1. **Schedule** → **Rooms**. The arrows above the room pick the week; **This week** comes back. The days show their dates.
+2. Press **Book a room**. It starts with the room on screen and the day picked.
+3. Fill in the **Date** and the time (**From**, **To**), or pick one from **Or pick a lesson time**.
+4. To move a class, tick it under **Class moving into this room**. That day, its lessons in that time show in the booked room, and its usual room shows the lesson crossed out with **Moved to** the new room.
+5. The room list shows every room as **Free** (green) or with what is in it then (amber). Pick one.
+6. **Who** starts with your name; **What for** is optional ("Parent meeting"). Press **Book**.
+
+A room that is in use then can still be booked: a box names what is in it and asks first, and both then show red as a clash on that day and in the list at the top. A class's own lessons do not count against it when that class is the one moving.
+
+Under the room's week, **Bookings this week** lists that room's bookings. The person who made a booking, and the office, see a pencil there (or click the booking in the week): change it, or **Cancel booking**. Others see it but cannot change it.
+
+The regular weekly bookings (the Thursday Year 7 science lab, Landon on Friday) are not here: they stay under **Edit**, as above.
+
+Behind it: the bookings are in the `adm_room_bookings` table (`supabase/updates-2026-12-16-room-bookings.sql`, run on 16 December 2026). Without that table, **Book a room** does not show, and office accounts see a note naming the file. The code is in `src/lib/roomBookings.js` and `src/lib/schedule.js` (`roomWeek`, `roomsAt`, `teacherDayOn`). A booking keeps the room name it was made with: if a room is renamed under **Room details**, its earlier bookings stay under the old name. <!-- allow -->
+
+Where the rooms came from: Ms. Hien's answer of 14 December 2026 (email "Room for each class / Phòng học của từng lớp") lists every room by level.
+
+| Level | Rooms |
+|---|---|
+| 1 | Room 1.1 (Ms. Hien's room), Room 1.2, Room 1.3 (Nursery), Room 1.4 (Kindergarten), Art room (1.5) |
+| 2 | Room 2.1 (Year 5), Room 2.2 (Year 2-3), Room 2.3 (Teens), Teacher room, Room 2.4 (Year 7), Library, Room 2.5 (Year 1) |
+| 3 | Room 3.1 |
+| Other | Kitchen (Cooking), Courtyard (PE), from Bowen on 10 December 2026 |
+
+She wrote "Year 3" for Room 2.2; that is the Year 2-3 class. The art room's weekly bookings come from the "Schedule 2026-2027" sheet's "Room's schedule" tab (Mr. Seth Monday, Wednesday and Friday 13:15, Mr. Bowen Thursday, Landon Friday 9:30-11:00); Bowen corrected his Thursday booking to 8:30-9:35, for a Year 7 science lab.
+
+> **Careful:** Years 2-3 and Year 5 have most afternoon lessons together (same lesson, same teacher, same time). Each class's lessons show in its own room, so those lessons appear in both Room 2.1 and Room 2.2. Once the office knows which room the joint lessons use, type that room on those rows of the other class (Edit → Classes → the pencil on the row → Room).
+
 ### Where the timetable lives
 
 There are two copies:
@@ -195,7 +253,7 @@ There are two copies:
 - The **built-in** timetable is in the code, in `src/data/schedule.js` in `C:/Users/sbowe/admin`. It was made from the "Schedule 2026-2027" spreadsheet. Claude edits it, and a deploy makes it live.
 - The **saved** copy is in the database. It exists only once someone has pressed **Save** on the Schedule page, and from then on it is the one everyone sees.
 
-On 16 November 2026 the live database had no saved copy (checked in the 15 November backup: `adm_settings` has no `schedule` row), so a deploy of the built-in timetable is all it takes. If someone has pressed **Save** since, a change to the built-in timetable shows only after **Built-in schedule** and **Save** are pressed.
+On 16 November 2026 the live database had no saved copy. By 10 December 2026 it had one (the 10 December backup has a `schedule` row in `adm_settings`), edited on the page: Ms. Vi in most of Ms. Thắm V's Years 2-5 afternoon lessons, Ms. Duyen added to Friday Cooking, and duty changes. So a change to the built-in timetable now shows only after **Built-in schedule** and **Save** are pressed, and that would also undo those edits: make the change on the page instead. The rooms are the exception: a saved copy from before rooms existed takes the built-in room list, lesson rooms and bookings until someone presses **Save**, and its classes with no room take the built-in class's room (the live copy had rooms only for Nursery and Kindergarten, so Ms. Hien's rooms for the other five classes come in this way). On 10 December 2026 Year 7's Science (now 8:45) and Math (now 10:45) were swapped, on the page and in the built-in timetable (Bowen).
 
 The built-in timetable was last brought in line with the spreadsheet on 16 November 2026, from Hien's and Seth's answers of 12-13 November: Year 7 Think Smart and Science Workshop, the Teens' 11:35 and last lessons, the Years 2-5 afternoons (the sheet's "Year 1-6" tab is the one to follow), and Ms. Vi on the late-arrivals gate at 8:30 and the pick-up gate at 15:15.
 

@@ -26,6 +26,8 @@ const TABLES = {
   attendance: 'adm_attendance',
   // Trips: the days a student is away traveling (anyone who takes attendance)
   travel: 'adm_travel',
+  // Room bookings on a date (any staff login; the booker or the office changes them)
+  roomBookings: 'adm_room_bookings',
   // Event photos (office only)
   photoEvents: 'adm_photo_events',
   eventPhotos: 'adm_event_photos',
@@ -368,6 +370,13 @@ export const db = {
     list: () => A.list(TABLES.travel),
     save: (row) => A.upsert(TABLES.travel, row),
     remove: (id) => A.removeStrict(TABLES.travel, id),
+  },
+  // Room bookings (supabase/updates-2026-12-16-room-bookings.sql): one-off use of a room on a date.
+  roomBookings: {
+    /** Bookings from one date to another ('YYYY-MM-DD'), both included. */
+    between: (from, to) => A.listRange(TABLES.roomBookings, 'on_date', from, to),
+    save: (row) => A.upsert(TABLES.roomBookings, row),
+    remove: (id) => A.removeStrict(TABLES.roomBookings, id),
   },
   // ECAs (supabase/updates-2026-10-21-ecas.sql). The register is kept apart from daily attendance.
   eca: {

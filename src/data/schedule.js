@@ -6,8 +6,15 @@
 //
 // A row is either one thing for the whole week ({ time, all, kind }) or five
 // cells, Monday to Friday ({ time, days: [cell × 5] }). A cell is
-// { s: subject, t: [teachers], kind? }; `kind` marks the rows that are not
-// lessons: 'routine' (arrival, pick-up), 'homeroom', 'break' or 'lunch'.
+// { s: subject, t: [teachers], kind?, r? }; `kind` marks the rows that are not
+// lessons: 'routine' (arrival, pick-up), 'homeroom', 'break' or 'lunch'; `r`
+// is a room for that one lesson when it is not the usual one.
+//
+// Rooms: from Ms. Hien's answer of 14 December 2026 (email "Room for each
+// class / Phòng học của từng lớp"): every room by level and each class's
+// room. She wrote "Year 3" for Room 2.2, which is the Year 2-3 class. The
+// kitchen and the courtyard (PE) are from Bowen (10 December 2026). The
+// art room's bookings are from the sheet's "Room's schedule" tab.
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
 export const DAYS_VI = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu']
@@ -84,7 +91,7 @@ export const DEFAULT_SCHEDULE = {
       ],
     },
     {
-      key: 'year1', name: 'Year 1', yearGroups: ['Year 1'], room: '', homeroom: SOLO,
+      key: 'year1', name: 'Year 1', yearGroups: ['Year 1'], room: 'Room 2.5', homeroom: SOLO,
       rows: [
         ...primaryMorning(SOLO, c('English', SOLO), c('Math', SOLO), c('Science', SOLO)),
         all('11:35–12:25', 'Lunch', 'lunch'),
@@ -95,22 +102,22 @@ export const DEFAULT_SCHEDULE = {
       ],
     },
     {
-      key: 'year2_3', name: 'Year 2–3', yearGroups: ['Year 2', 'Year 3'], room: '', homeroom: CALEB,
+      key: 'year2_3', name: 'Year 2–3', yearGroups: ['Year 2', 'Year 3'], room: 'Room 2.2', homeroom: CALEB,
       rows: [...primaryMorning(CALEB, c('English', CALEB), c('Math', CALEB), c('Science', CALEB)), ...afternoonY2to5()],
     },
     {
-      key: 'year5', name: 'Year 5', yearGroups: ['Year 4', 'Year 5', 'Year 6'], room: '', homeroom: KIU,
+      key: 'year5', name: 'Year 5', yearGroups: ['Year 4', 'Year 5', 'Year 6'], room: 'Room 2.1', homeroom: KIU,
       rows: [...primaryMorning(KIU, c('English', KIU), c('Science', KIU), c('Math', DAVID)), ...afternoonY2to5()],
     },
     {
-      key: 'year7', name: 'Year 7', yearGroups: ['Year 7'], room: '', homeroom: BOWEN,
+      key: 'year7', name: 'Year 7', yearGroups: ['Year 7'], room: 'Room 2.4', homeroom: BOWEN,
       rows: [
         all('8:00–8:30', 'Arrival / Soft Start', 'routine'),
         all('8:30–8:45', 'Homeroom', 'homeroom', [BOWEN]),
-        { time: '8:45–9:35', days: week(c('Math', BOWEN)) },
+        { time: '8:45–9:35', days: week(c('Science', BOWEN)) },
         { time: '9:35–10:25', days: week(c('English', DAVID)) },
         all('10:25–10:45', 'Snack / Break', 'break'),
-        { time: '10:45–11:35', days: week(c('Science', BOWEN)) },
+        { time: '10:45–11:35', days: week(c('Math', BOWEN)) },
         { time: '11:35–12:25', days: [c('Social Studies', KIU), c('Think Smart', KIU), c('Social Studies', KIU), c('Think Smart', DAVID), c('Review: Social Studies / Think Smart', KIU)] },
         all('12:25–13:15', 'Lunch', 'lunch'),
         { time: '13:15–14:05', days: [c('Science Workshop', SETH), c('Movement', CALEB), c('Science Workshop', SETH), c('Movement', CALEB), c('Science Workshop', SETH)] },
@@ -119,7 +126,7 @@ export const DEFAULT_SCHEDULE = {
       ],
     },
     {
-      key: 'teens', name: 'Teens', yearGroups: ['Year 8', 'Year 9', 'Upper Secondary'], room: '', homeroom: DAVID,
+      key: 'teens', name: 'Teens', yearGroups: ['Year 8', 'Year 9', 'Upper Secondary'], room: 'Room 2.3', homeroom: DAVID,
       note: 'Blocks 1 and 2 follow each student’s own program.',
       rows: [
         all('8:00–8:30', 'Arrival / Soft Start', 'routine'),
@@ -149,5 +156,41 @@ export const DEFAULT_SCHEDULE = {
     { time: '12:25–13:15', area: 'Cafeteria, yard and treehouse', classes: 'Year 7 – Teens', who: [[KIU], [SETH], [KIU], [BOWEN], [BOWEN]] },
     { time: '14:05–14:25', area: 'Cafeteria, yard and treehouse', classes: 'Year 1 – Teens', who: [[CALEB], [DUYEN], [THAM_V], [KIU], [DAVID]] },
     { time: '15:15–15:30', area: 'Gate (pick-up)', classes: 'All', who: week({ t: [VI] }).map((x) => x.t) },
+  ],
+  // The rooms, level by level in Ms. Hien's order (level 0: not in a
+  // building level). A room named anywhere else in the schedule is shown too,
+  // after these.
+  rooms: [
+    { name: 'Room 1.1', level: 1, note: 'Ms. Hien’s room' },
+    { name: 'Room 1.2', level: 1, note: '' },
+    { name: 'Room 1.3', level: 1, note: 'Nursery' },
+    { name: 'Room 1.4', level: 1, note: 'Kindergarten' },
+    { name: 'Art room (1.5)', level: 1, note: 'Art, Science Workshop and Maker Space' },
+    { name: 'Room 2.1', level: 2, note: 'Year 5' },
+    { name: 'Room 2.2', level: 2, note: 'Year 2–3' },
+    { name: 'Room 2.3', level: 2, note: 'Teens' },
+    { name: 'Teacher room', level: 2, note: '' },
+    { name: 'Room 2.4', level: 2, note: 'Year 7' },
+    { name: 'Library', level: 2, note: '' },
+    { name: 'Room 2.5', level: 2, note: 'Year 1' },
+    { name: 'Room 3.1', level: 3, note: '' },
+    { name: 'Kitchen', level: 0, note: 'Cooking' },
+    { name: 'Courtyard', level: 0, note: 'PE' },
+  ],
+  // Lessons with these names are held in that room, whichever class has them.
+  roomRules: [
+    { subject: 'Science Workshop', room: 'Art room (1.5)' },
+    { subject: 'Maker Space', room: 'Art room (1.5)' },
+    { subject: 'Cooking', room: 'Kitchen' },
+    { subject: 'Movement & Exercise', room: 'Courtyard' },
+    { subject: 'Movement', room: 'Courtyard' },
+  ],
+  // Room use that is not a class lesson, every week (days: 0 = Monday …
+  // 4 = Friday; `what` is an optional note). From the sheet's "Room's
+  // schedule" tab; Bowen's Thursday booking is 8:30–9:35, for a Year 7 science
+  // lab (10 Dec 2026).
+  bookings: [
+    { room: 'Art room (1.5)', time: '8:30–9:35', days: [3], what: 'Y7 Science lab', who: [BOWEN] },
+    { room: 'Art room (1.5)', time: '9:30–11:00', days: [4], what: '', who: ['Landon'] },
   ],
 }

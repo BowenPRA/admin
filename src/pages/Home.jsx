@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail } from 'lucide-react'
+import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail, MapPin, CalendarPlus } from 'lucide-react'
 import { db } from '../lib/db'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
@@ -21,7 +21,8 @@ import { summarizeTodos } from '../lib/todos'
 import { listNewsletterJobs, mailerStatus, withAge, isApprover, MAILER_LATE_MINUTES } from '../lib/mail'
 import { tripOn, statusOn, travelingOn, tripLine, TRAVEL } from '../lib/travel'
 import { useOffDays, sessionsToday, sameEmail, activityName, timeText, currentTerm } from '../lib/eca'
-import { teacherDay, todayIndex, isNow, subjectTone } from '../lib/schedule'
+import { teacherDay, teacherDayOn, todayIndex, isNow, subjectTone, splitWho, sameTeacher } from '../lib/schedule'
+import { isoDate } from '../lib/roomBookings'
 import { currentPeriod, reportWork, studentSections, HOMEROOM_PART, WRITING } from '../lib/report/utils'
 import { Card, StatusChip, Empty, Spinner, Avatar } from '../components/ui'
 import { WritingTags, WRITING_PARTS } from '../components/report/WritingTags'
@@ -199,7 +200,18 @@ function TodayCard({ items, onSchedule }) {
           {items.map((x, i) => (
             <li key={i} className={`flex items-center gap-3 rounded-lg border px-3 py-1.5 text-sm ${x.kind === 'homeroom' ? 'border-slate-200 bg-slate-50 text-slate-600' : subjectTone(x.s)} ${isNow(x.time) ? 'ring-2 ring-pra-green' : ''}`}>
               <span className="w-[5.5rem] flex-none text-xs font-semibold tabular-nums opacity-70">{x.time}</span>
-              <span className="min-w-0"><span className="block truncate font-semibold">{x.s}</span>{x.classes.length > 0 && <span className="block truncate text-[11px] opacity-75">{x.classes.join(', ')}</span>}</span>
+              <span className="min-w-0">
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="truncate font-semibold">{x.s || (x.booking ? t('roomBooked') : '')}</span>
+                  {(x.moved || x.booking) && <span className="flex-none rounded bg-amber-200 p-0.5 text-amber-900" title={x.moved ? t('roomMovedShort') : t('roomBooked')} aria-label={x.moved ? t('roomMovedShort') : t('roomBooked')}>{x.moved ? <MapPin size={11} /> : <CalendarPlus size={11} />}</span>}
+                </span>
+                {/* A changed room comes first, in bold, so it is not the part cut off. */}
+                {(x.classes.length > 0 || x.booking) && (
+                  <span className="block truncate text-[11px] opacity-75">
+                    {x.moved ? (<><b className="font-bold">{x.room}</b>{x.classes.length > 0 && ` · ${x.classes.join(', ')}`}</>) : [x.classes.join(', '), x.room].filter(Boolean).join(' · ')}
+                  </span>
+                )}
+              </span>
             </li>
           ))}
         </ul>
@@ -437,12 +449,25 @@ function QuickLink({ to, icon: Icon, tone, title, hint }) {
   )
 }
 
-/** Today's lessons for `me` from the schedule, and whether they appear on it at all this week. */
+/**
+ * Today's lessons for `me` from the schedule, and whether they appear on it at all this week.
+ * Today's room bookings move a lesson's room, and the person's own bookings are added.
+ */
 function useTodayLessons() {
   const { schedule } = useData()
   const { me } = useAuth()
   const day = todayIndex()
-  const items = schedule && me?.name && day >= 0 ? teacherDay(schedule, me.name, day) : []
+  const date = isoDate()
+  const [bookings, setBookings] = useState([])
+  useEffect(() => {
+    if (!me || day < 0) return undefined
+    let live = true
+    // Nothing to show while the booking table is not set up, or for an account that cannot read it.
+    db.roomBookings.between(date, date).then((list) => { if (live) setBookings(list || []) }, () => { if (live) setBookings([]) })
+    return () => { live = false }
+  }, [me, day, date])
+  const mine = (b) => (!!me?.email && (b.created_by || '').toLowerCase() === me.email.toLowerCase()) || splitWho(b.who).some((n) => sameTeacher(n, me?.name))
+  const items = schedule && me?.name && day >= 0 ? teacherDayOn(schedule, me.name, day, { date, bookings, mine }) : []
   const onSchedule = !!(schedule && me?.name && day >= 0 && [0, 1, 2, 3, 4].some((d) => teacherDay(schedule, me.name, d).length))
   return { items, onSchedule }
 }

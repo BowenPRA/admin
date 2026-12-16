@@ -16,7 +16,7 @@ export const CHAPTERS = [
   { id: 'the-current', file: '03-the-current', title: 'The Current, tab by tab', blurb: 'Signing in, roles, and what every page is for.', updated: '2026-10-24' },
   { id: 'fees', file: '04-fees-and-invoices', title: 'Fees, invoices and receipts', blurb: 'The fee rules, how an invoice is made and sent, payments, receipts, proof and exports.', updated: '2026-11-11' },
   { id: 'students', file: '05-students-and-enrollment', title: 'Students, families and enrollment', blurb: 'From an enquiry to a complete student record: leads, forms, statuses, trial students, IDs, documents, the checklist.', updated: '2026-10-26' },
-  { id: 'attendance', file: '06-attendance-and-schedule', title: 'Attendance and the schedule', blurb: 'Taking the register, partial-day, trial and traveling students, ECAs, summaries and printouts.', updated: '2026-11-03' },
+  { id: 'attendance', file: '06-attendance-and-schedule', title: 'Attendance and the schedule', blurb: 'Taking the register, partial-day, trial and traveling students, ECAs, summaries and printouts; the timetable, rooms and booking a room.', updated: '2026-12-16' },
   { id: 'reports', file: '07-progress-reports', title: 'Progress reports', blurb: 'The five levels, the templates, who writes what, the writing rules, translation and printing, leavers and late joiners, and Upper Secondary.', updated: '2026-11-03' },
   { id: 'photos', file: '08-photos-and-facebook', title: 'Photos and Facebook', blurb: 'The photo library, albums, the Photos tab and posts.', updated: '2026-12-01' },
   { id: 'assessments', file: '09-assessments', title: 'Assessments library', blurb: 'The assessment papers on the shared drive and the Assessments tab.', updated: '2026-10-16' },

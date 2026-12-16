@@ -1,14 +1,28 @@
 // Reading the weekly timetable (src/data/schedule.js, or the edited copy in
-// settings): times, who teaches what, and one teacher's own week.
+// settings): times, who teaches what, one teacher's own week, and which room
+// is in use when.
 
 import { DEFAULT_SCHEDULE, DAYS } from '../data/schedule.js'
 
 const clone = (x) => JSON.parse(JSON.stringify(x))
 
-/** Stored schedule, or the built-in one while nothing has been edited. */
+/**
+ * Stored schedule, or the built-in one while nothing has been edited. A saved
+ * copy from before rooms existed takes the built-in rooms, room rules and
+ * bookings until someone saves them, and its classes with no room take the
+ * built-in class's room (matched by key).
+ */
 export function normalizeSchedule(stored) {
   if (!stored || !Array.isArray(stored.classes) || !stored.classes.length) return clone(DEFAULT_SCHEDULE)
-  return { ...clone(DEFAULT_SCHEDULE), ...stored, duties: Array.isArray(stored.duties) ? stored.duties : clone(DEFAULT_SCHEDULE.duties) }
+  const keep = (k) => (Array.isArray(stored[k]) ? stored[k] : clone(DEFAULT_SCHEDULE[k] || []))
+  const out = { ...clone(DEFAULT_SCHEDULE), ...stored, duties: keep('duties'), rooms: keep('rooms'), roomRules: keep('roomRules'), bookings: keep('bookings') }
+  if (!Array.isArray(stored.rooms)) {
+    out.classes = stored.classes.map((c) => {
+      const built = DEFAULT_SCHEDULE.classes.find((x) => x.key === c.key)
+      return !String(c.room || '').trim() && built?.room ? { ...c, room: built.room } : c
+    })
+  }
+  return out
 }
 
 /** "8:45–9:35" -> { start: 525, end: 575 } in minutes; afternoon times typed as "2:20" count as 14:20. */
@@ -29,10 +43,10 @@ export const todayIndex = (d = new Date()) => (d.getDay() >= 1 && d.getDay() <= 
 export const minutesNow = (d = new Date()) => d.getHours() * 60 + d.getMinutes()
 export const isNow = (range, now = minutesNow()) => { const t = parseTime(range); return !!t && now >= t.start && now < t.end }
 
-/** A row's cell for one day: { s, t, kind }. Whole-week rows give the same cell every day. */
+/** A row's cell for one day: { s, t, kind, r }. Whole-week rows give the same cell every day. */
 export function cellOf(row, day) {
   if (row.days) return row.days[day] || { s: '', t: [] }
-  return { s: row.all || '', t: row.t || [], kind: row.kind || 'routine' }
+  return { s: row.all || '', t: row.t || [], kind: row.kind || 'routine', ...(row.r && { r: row.r }) }
 }
 
 export const isLesson = (cell) => !!(cell?.s || '').trim() && !cell.kind
@@ -76,7 +90,7 @@ export function teacherWeek(schedule, name) {
         const list = rowFor(row.time).days[d]
         const same = list.find((x) => x.s === cell.s && !x.duty)
         if (same) same.classes.push(cls.name)
-        else list.push({ s: cell.s, classes: [cls.name], kind: cell.kind })
+        else list.push({ s: cell.s, classes: [cls.name], kind: cell.kind, room: roomOf(schedule, cls, cell) })
       })
     }
   }
@@ -92,6 +106,231 @@ export function teacherWeek(schedule, name) {
 export function teacherDay(schedule, name, day) {
   if (day < 0) return []
   return teacherWeek(schedule, name).flatMap((row) => row.days[day].map((x) => ({ time: row.time, ...x })))
+}
+
+// ---- Rooms ----
+// A lesson is in the room typed on it (cell.r); otherwise in the room its
+// subject is always held in (schedule.roomRules, e.g. Cooking -> Kitchen);
+// otherwise in its class's room. Homeroom is in the class's room. Breaks,
+// lunch and routines take no room unless one is typed on them.
+
+const roomKey = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+const joinNames = (list) => (list || []).join(', ')
+export const sameRoom = (a, b) => !!roomKey(a) && roomKey(a) === roomKey(b)
+
+/** The room a subject is always held in, or ''. Names match whole, ignoring case. */
+export function ruleRoom(schedule, subject) {
+  const rule = (schedule.roomRules || []).find((x) => roomKey(x.subject) && roomKey(x.subject) === roomKey(subject))
+  return String(rule?.room || '').trim()
+}
+
+/** The room one cell of a class's timetable is in, or '' when it takes none or none is set. */
+export function roomOf(schedule, cls, cell) {
+  if (String(cell?.r || '').trim()) return cell.r.trim()
+  if (!String(cell?.s || '').trim()) return ''
+  if (cell.kind === 'homeroom') return String(cls.room || '').trim()
+  if (cell.kind) return ''
+  return ruleRoom(schedule, cell.s) || String(cls.room || '').trim()
+}
+
+/**
+ * Every room: the room list first, then any other room named in the schedule.
+ * [{ name, note, level, listed }]; level is the building level (1, 2, 3), 0
+ * when it has none or none is set.
+ */
+export function roomsIn(schedule) {
+  const out = []
+  const add = (name, note = '', listed = false, level = 0) => {
+    const n = String(name || '').trim()
+    if (n && !out.some((x) => sameRoom(x.name, n))) out.push({ name: n, note, level: Number(level) || 0, listed })
+  }
+  for (const r of schedule.rooms || []) add(r.name, r.note || '', true, r.level)
+  for (const cls of schedule.classes || []) {
+    add(cls.room)
+    for (const row of cls.rows || []) DAYS.forEach((_, d) => add(cellOf(row, d).r))
+  }
+  for (const x of schedule.roomRules || []) add(x.room)
+  for (const b of schedule.bookings || []) add(b.room)
+  return out
+}
+
+// ---- Bookings on a date ----
+// A dated booking is a row of adm_room_bookings (supabase/updates-2026-12-16-
+// room-bookings.sql): { id, room, on_date, start_time, end_time, what, who,
+// classes: [class keys] }. `dated` = { dates: five 'YYYY-MM-DD', Monday to
+// Friday, bookings: [rows] } puts one week's bookings on a room's week.
+
+/** '08:45:00' or '8:45' -> '8:45'. */
+export const hm = (x) => { const m = String(x || '').match(/^\s*(\d{1,2})[:.](\d{2})/); return m ? `${Number(m[1])}:${m[2]}` : '' }
+/** A dated booking's time as the timetable writes it: '13:15–14:05'. */
+export const bookingTime = (b) => `${hm(b.start_time)}–${hm(b.end_time)}`
+const overlap = (a, b) => !!(a && b && a.start < b.end && b.start < a.end)
+
+/** The dated booking that moves a class's lesson at `time` on weekday `d` to another room, or null. */
+function moveOf(dated, cls, d, time) {
+  if (!dated?.dates?.[d]) return null
+  const span = parseTime(time)
+  return (dated.bookings || []).find((b) => b.on_date === dated.dates[d] && (b.classes || []).includes(cls.key) && overlap(parseTime(bookingTime(b)), span)) || null
+}
+
+/**
+ * One room's week: rows of { time, days: [[{ s, t, classes, kind, booking, dated, moved, clash }]] }
+ * sorted by start time. A lesson several classes share (same name, same
+ * teachers, same time) appears once with every class listed. Two different
+ * things whose times overlap on the same day are both marked as a clash.
+ *
+ * With `dated`, that week's bookings are in it too: a booking `{ booking,
+ * dated, id, row }`, and a lesson a booking moves out of this room stays as
+ * `{ moved: 'Room 3.1' }`, which is not a clash. A lesson moved into this
+ * room shows only as its booking, with the class and the lesson's name.
+ */
+export function roomWeek(schedule, room, dated = null) {
+  const rows = new Map()
+  const rowFor = (time) => {
+    if (!rows.has(time)) rows.set(time, { time, days: DAYS.map(() => []) })
+    return rows.get(time)
+  }
+  const movedLessons = new Map() // booking id -> lesson names it moves
+  for (const cls of schedule.classes || []) {
+    for (const row of cls.rows || []) {
+      DAYS.forEach((_, d) => {
+        const cell = cellOf(row, d)
+        const usual = roomOf(schedule, cls, cell)
+        const move = usual ? moveOf(dated, cls, d, row.time) : null
+        if (move && !sameRoom(move.room, usual)) {
+          if (!movedLessons.has(move.id)) movedLessons.set(move.id, [])
+          if (!movedLessons.get(move.id).includes(cell.s)) movedLessons.get(move.id).push(cell.s)
+          if (!sameRoom(usual, room)) return
+          const list = rowFor(row.time).days[d]
+          const same = list.find((x) => x.moved && sameRoom(x.moved, move.room) && roomKey(x.s) === roomKey(cell.s))
+          if (same) same.classes.push(cls.name)
+          else list.push({ s: cell.s, t: [...(cell.t || [])], classes: [cls.name], kind: cell.kind, moved: move.room.trim() })
+          return
+        }
+        if (!sameRoom(usual, room)) return
+        const list = rowFor(row.time).days[d]
+        const same = list.find((x) => !x.booking && !x.moved && roomKey(x.s) === roomKey(cell.s) && joinNames(x.t) === joinNames(cell.t))
+        if (same) same.classes.push(cls.name)
+        else list.push({ s: cell.s, t: [...(cell.t || [])], classes: [cls.name], kind: cell.kind })
+      })
+    }
+  }
+  for (const b of schedule.bookings || []) {
+    if (!sameRoom(b.room, room) || !parseTime(b.time)) continue
+    for (const d of b.days || []) {
+      if (d >= 0 && d < DAYS.length) rowFor(b.time).days[d].push({ s: String(b.what || '').trim(), t: [...(b.who || [])], classes: [], booking: true })
+    }
+  }
+  if (dated) {
+    const classNames = new Map((schedule.classes || []).map((c) => [c.key, c.name]))
+    for (const b of dated.bookings || []) {
+      const d = (dated.dates || []).indexOf(b.on_date)
+      if (d < 0 || !sameRoom(b.room, room) || !parseTime(bookingTime(b))) continue
+      rowFor(bookingTime(b)).days[d].push({
+        s: String(b.what || '').trim(), t: splitWho(b.who), classes: (b.classes || []).map((k) => classNames.get(k) || k),
+        lessons: movedLessons.get(b.id) || [], booking: true, dated: true, id: b.id, row: b,
+      })
+    }
+  }
+  const sorted = [...rows.values()].sort((a, b) => startOf(a.time) - startOf(b.time) || parseTime(a.time).end - parseTime(b.time).end)
+  // A booking that brings a class into a room does not clash with that class's own lessons there.
+  const ownClass = (bk, lesson) => bk.dated && !lesson.booking && lesson.classes.length > 0 && lesson.classes.every((n) => bk.classes.includes(n))
+  const alike = (a, b) => (!a.booking && !b.booking && roomKey(a.s) === roomKey(b.s) && joinNames(a.t) === joinNames(b.t)) || ownClass(a, b) || ownClass(b, a)
+  DAYS.forEach((_, d) => {
+    const all = sorted.flatMap((row) => row.days[d].filter((x) => !x.moved).map((x) => ({ x, span: parseTime(row.time) })))
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+      if (overlap(a.span, b.span) && !alike(a.x, b.x)) { a.x.clash = true; b.x.clash = true }
+    }))
+  })
+  return sorted
+}
+
+/** Names typed in a booking's "who" box. */
+export const splitWho = (text) => String(text || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean)
+
+/**
+ * What else is in each room on one date between two times ('13:15', '14:05'):
+ * [{ name, note, level, listed, busy: [entries as in roomWeek] }]. `bookings`
+ * are that week's dated bookings; the one being edited is left out by id.
+ */
+export function roomsAt(schedule, { date, start, end, bookings = [], dates, ignoreId }) {
+  const d = (dates || []).indexOf(date)
+  const span = parseTime(`${hm(start)}–${hm(end)}`)
+  const dated = { dates: dates || [], bookings: bookings.filter((b) => b.id !== ignoreId) }
+  return roomsIn(schedule).map((r) => {
+    if (!span || d < 0) {
+      // A weekend day has no timetable: only other bookings on that date.
+      const busy = span ? dated.bookings.filter((b) => b.on_date === date && sameRoom(b.room, r.name) && overlap(parseTime(bookingTime(b)), span))
+        .map((b) => ({ s: String(b.what || '').trim(), t: splitWho(b.who), classes: [], booking: true, dated: true, id: b.id, row: b })) : []
+      return { ...r, busy }
+    }
+    const busy = roomWeek(schedule, r.name, dated).filter((row) => overlap(parseTime(row.time), span)).flatMap((row) => row.days[d]).filter((x) => !x.moved)
+    return { ...r, busy }
+  })
+}
+
+/**
+ * One teacher's day on a date: teacherDay, with a lesson that a booking moves
+ * shown in its new room ({ room, moved: true }), and their own bookings that
+ * day added ({ booking: true }). `mine(b)` says whether a booking is theirs.
+ */
+export function teacherDayOn(schedule, name, day, { date, bookings = [], mine = () => false } = {}) {
+  if (day < 0) return []
+  const keyOf = new Map((schedule.classes || []).map((c) => [c.name, c.key]))
+  const today = bookings.filter((b) => b.on_date === date && parseTime(bookingTime(b)))
+  const used = new Set() // bookings already shown as a moved lesson
+  const items = teacherDay(schedule, name, day).map((x) => {
+    if (x.duty || !x.classes.length) return x
+    const keys = x.classes.map((n) => keyOf.get(n))
+    const b = today.find((y) => (y.classes || []).some((k) => keys.includes(k)) && overlap(parseTime(bookingTime(y)), parseTime(x.time)))
+    if (!b || sameRoom(b.room, x.room)) return x
+    used.add(b.id)
+    // Only some of the classes move: "Room 2.2; Year 5: Room 3.1".
+    const going = x.classes.filter((n) => (b.classes || []).includes(keyOf.get(n)))
+    const room = going.length === x.classes.length ? b.room.trim() : `${x.room ? `${x.room}; ` : ''}${going.join(', ')}: ${b.room.trim()}`
+    return { ...x, room, moved: true }
+  })
+  for (const b of today) {
+    if (!mine(b) || used.has(b.id)) continue
+    items.push({ time: bookingTime(b), s: String(b.what || '').trim(), classes: [], room: b.room.trim(), booking: true })
+  }
+  return items.sort((a, b) => startOf(a.time) - startOf(b.time))
+}
+
+/** Two things in one room at once: [{ room, day, time, items }], one per room, day and time row. With `dated`, that week's bookings count. */
+export function roomClashes(schedule, dated = null) {
+  const out = []
+  for (const r of roomsIn(schedule)) {
+    for (const row of roomWeek(schedule, r.name, dated)) {
+      row.days.forEach((list, day) => {
+        const items = list.filter((x) => x.clash)
+        if (items.length) out.push({ room: r.name, day, time: row.time, items })
+      })
+    }
+  }
+  return out
+}
+
+/** Classes with no room of their own. */
+export const classesWithoutRoom = (schedule) => (schedule.classes || []).filter((c) => !String(c.room || '').trim())
+
+/** A copy of the schedule with one room renamed everywhere it is named. */
+export function renameRoom(schedule, from, to) {
+  const next = clone(schedule)
+  const name = String(to || '').trim()
+  if (!name || name === from) return next
+  const swap = (x) => (sameRoom(x, from) ? name : x)
+  next.rooms = (next.rooms || []).map((r) => ({ ...r, name: swap(r.name) }))
+  next.roomRules = (next.roomRules || []).map((r) => ({ ...r, room: swap(r.room) }))
+  next.bookings = (next.bookings || []).map((b) => ({ ...b, room: swap(b.room) }))
+  for (const cls of next.classes || []) {
+    if (cls.room) cls.room = swap(cls.room)
+    for (const row of cls.rows || []) {
+      if (row.r) row.r = swap(row.r)
+      for (const cell of row.days || []) if (cell.r) cell.r = swap(cell.r)
+    }
+  }
+  return next
 }
 
 // A soft colour per subject, the same everywhere it appears.
