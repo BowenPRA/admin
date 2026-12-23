@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, Hourglass, Sparkles, X } from 'lucide-react'
 import { Modal } from '../ui'
-import { claudeOf, SWEEP, openSuggestions, suggestionStale, acceptEdits, keepEdits, viUnread, readEdits, formatUnread, formatUndoable, formatUndoEdits, formatReadEdits } from '../../lib/newsletter/claude'
+import { claudeOf, claudeStale, SWEEP, openSuggestions, suggestionStale, nowAt, viCorrected, acceptEdits, keepEdits, viUnread, readEdits, formatUnread, formatUndoable, formatUndoEdits, formatReadEdits } from '../../lib/newsletter/claude'
 import { cleanHtml, diffWords, plain } from '../../lib/newsletter/text'
 import { fmtWhen } from './ScheduleBits'
 
@@ -81,6 +81,16 @@ export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, on
         <Hourglass size={17} className="flex-none text-indigo-600" />
         <div className="min-w-0 flex-1"><b>{L('Waiting for Claude', 'Đang chờ Claude')}</b> <span className="text-indigo-800/80">· {asked}</span><div className="text-xs text-indigo-800/80">{when}</div></div>
         <button type="button" className="btn-secondary !py-1 text-xs" onClick={onCancel}>{L('Cancel', 'Huỷ')}</button>
+      </section>
+    )
+  }
+  if (claudeStale(issue)) {
+    return (
+      <section className="flex flex-wrap items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <AlertTriangle size={17} className="mt-0.5 flex-none" />
+        <div className="min-w-0 flex-1"><b>{L('Claude has not finished this issue', 'Claude chưa kiểm tra xong số này')}</b> <span className="opacity-80">· {L('since', 'từ')} {fmtWhen(c.started_on, L)}</span>
+          <div className="text-xs">{L('It seems to have stopped. What it wrote so far is kept.', 'Có vẻ Claude đã dừng giữa chừng. Phần đã viết vẫn được giữ.')}</div></div>
+        <button type="button" className="btn-secondary !py-1 text-xs" onClick={onAskAgain}><Sparkles size={13} />{L('Ask again', 'Nhờ lại')}</button>
       </section>
     )
   }
@@ -188,9 +198,12 @@ export function SuggestionBox({ part, canEdit, edit, me, L }) {
     <div className="mx-4 mt-3 space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
       <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-indigo-700"><Sparkles size={13} />{L(`Claude suggests${list.length > 1 ? ` · ${list.length}` : ''}`, `Claude gợi ý${list.length > 1 ? ` · ${list.length}` : ''}`)}</div>
       {list.map((s) => {
-        const was = plain(s.was ?? ''), now = plain(s.value ?? '')
+        // Text changed since Claude read it is compared as it is now, so what "Use this" would take out shows.
+        const stale = suggestionStale(part, s)
+        const from = (stale ? nowAt(part, s.path) : s.was) ?? ''
+        const was = plain(from), now = plain(s.value ?? '')
         const html = s.path[0] !== 'items' && s.path[s.path.length - 1] === 'body'
-        const formatting = html && cleanHtml(s.was ?? '') !== cleanHtml(s.value ?? '') && (was === now || shapeOf(s.was ?? '') !== shapeOf(s.value ?? ''))
+        const formatting = html && cleanHtml(from) !== cleanHtml(s.value ?? '') && (was === now || shapeOf(from) !== shapeOf(s.value ?? ''))
         return (
           <div key={s.id} className="rounded-lg border border-indigo-100 bg-white p-2.5 text-[13px] leading-relaxed text-slate-700">
             <div className="label !mb-1">{fieldLabel(s.path, L)}</div>
@@ -202,14 +215,15 @@ export function SuggestionBox({ part, canEdit, edit, me, L }) {
                   ? L('Only the formatting changes (bold, bullets or paragraphs); the words stay the same.', 'Chỉ thay đổi định dạng (in đậm, gạch đầu dòng hoặc đoạn văn); chữ giữ nguyên.')
                   : L('The formatting changes too. With the change it looks like this:', 'Định dạng cũng thay đổi. Sau khi sửa sẽ trông như sau:')}</p>
                 <div className={`mt-1 grid gap-2 ${was === now ? 'sm:grid-cols-2' : ''}`}>
-                  {was === now && <Looks label={L('Now', 'Hiện tại')} html={s.was} mine />}
+                  {was === now && <Looks label={L('Now', 'Hiện tại')} html={from} mine />}
                   <Looks label={L('With the change', 'Sau khi sửa')} html={s.value} />
                 </div>
               </div>
             )}
             {was === now && !formatting && <p className="text-slate-500">{L('Only the formatting changes (bold, bullets or paragraphs).', 'Chỉ thay đổi định dạng (in đậm, gạch đầu dòng hoặc đoạn văn).')}</p>}
             {(s.why?.en || s.why?.vi) && <p className="mt-1 text-xs text-slate-500">{L(s.why?.en || s.why?.vi, s.why?.vi || s.why?.en)}</p>}
-            {suggestionStale(part, s) && <p className="mt-1 text-xs font-semibold text-amber-700">{L('The English has changed since Claude read it: check that this still fits.', 'Tiếng Anh đã sửa sau khi Claude đọc: hãy xem gợi ý này còn phù hợp không.')}</p>}
+            {stale && <p className="mt-1 text-xs font-semibold text-amber-700">{L('The English has changed since Claude read it: check that this still fits. The words crossed out go if you use it.', 'Tiếng Anh đã sửa sau khi Claude đọc: hãy xem gợi ý này còn phù hợp không. Những chữ bị gạch sẽ mất nếu dùng gợi ý.')}</p>}
+            {viCorrected(part, s) && <p className="mt-1 text-xs text-slate-500">{L('Someone has corrected the Vietnamese since, so it stays as it is: check it after using this.', 'Đã có người sửa phần tiếng Việt, nên phần đó được giữ nguyên: hãy xem lại sau khi dùng gợi ý này.')}</p>}
             {canEdit && (
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" className="btn-primary !py-1 text-xs" onClick={() => edit(part.id, acceptEdits(part, s, me), { now: true })}><Check size={13} />{L('Use this', 'Dùng gợi ý')}</button>
@@ -253,8 +267,8 @@ export function FormatByClaude({ part, canEdit, edit, me, L }) {
 export function ClaudeChip({ issue, parts, L }) {
   const c = claudeOf(issue)
   if (c.status === 'requested') return <span className="chip bg-indigo-100 text-indigo-800"><Hourglass size={12} className="mr-1" />{L('Waiting for Claude', 'Đang chờ Claude')}</span>
-  if (c.status === 'working') return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{L('Claude is checking', 'Claude đang kiểm tra')}</span>
-  if (c.status === 'failed') return <span className="chip bg-red-100 text-red-700"><AlertTriangle size={12} className="mr-1" />{L('Claude could not finish', 'Claude chưa xong')}</span>
+  if (c.status === 'working' && !claudeStale(issue)) return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{L('Claude is checking', 'Claude đang kiểm tra')}</span>
+  if (c.status === 'failed' || claudeStale(issue)) return <span className="chip bg-red-100 text-red-700"><AlertTriangle size={12} className="mr-1" />{L('Claude could not finish', 'Claude chưa xong')}</span>
   if (c.status !== 'done' || issue.status === 'published') return null
   const n = (parts || []).reduce((k, p) => k + openSuggestions(p).length, 0)
   const u = (parts || []).filter(viUnread).length

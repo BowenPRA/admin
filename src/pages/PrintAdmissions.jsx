@@ -29,8 +29,9 @@ export default function PrintAdmissions() {
   const [error, setError] = useState('')
   useEffect(() => {
     let alive = true
-    // Before the enrollments SQL has run there are no forms; the rest still prints.
-    Promise.all([db.leads.list(), db.enrollments.list().catch(() => [])])
+    // Before the enrollments SQL has run there are no forms; the rest still prints. Any other
+    // failure is shown: a page that says "0 enrollment forms" would be wrong.
+    Promise.all([db.leads.list(), db.enrollments.list().catch((e) => { if (/does not exist|schema cache/i.test(e?.message || '')) return []; throw e })])
       .then(([leads, enrollments]) => alive && setData({ leads, enrollments }))
       .catch((e) => { if (alive) { setError(e.message || String(e)); setData({ leads: [], enrollments: [] }) } })
     return () => { alive = false }

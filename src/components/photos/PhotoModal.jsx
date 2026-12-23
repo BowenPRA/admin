@@ -35,13 +35,20 @@ export default function PhotoModal({ photo, onClose, onPatch, onChecked, onRemov
     if (next == null || (Array.isArray(next) && !next.length)) delete all[key]; else all[key] = next
     onPatch({ tags: all })
   }
+  // Esc and a click beside the window close it without the browser "leaving" the box being typed in,
+  // so what is in it is saved here.
+  const close = () => {
+    saveText('title', title); saveText('caption', caption)
+    TAG_GROUPS.forEach(([k]) => { if (tags[k] !== tagValues(photo, k).join(', ')) saveTag(k) })
+    onClose()
+  }
   const src = fileUrl(fileKey(photo))
   const off = photo.listed === false
   const flags = photo.privacy_flags || []
   const words = caption.trim() ? caption.trim().split(/\s+/).length : 0
 
   return (
-    <Modal open wide onClose={onClose} title={`${photo.seq || ''}. ${photo.title || photo.code}`} subtitle={`${photo.code} · ${photo.original_name || ''}`}
+    <Modal open wide onClose={close} title={`${photo.seq || ''}. ${photo.title || photo.code}`} subtitle={`${photo.code} · ${photo.original_name || ''}`}
       footer={(
         <>
           <button className="btn-ghost mr-auto" disabled={!onPrev} onClick={onPrev}><ChevronLeft size={16} /></button>

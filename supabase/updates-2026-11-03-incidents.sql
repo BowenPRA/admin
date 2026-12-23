@@ -162,7 +162,10 @@ on conflict (id) do update
 
 drop policy if exists adm_incidents_files_read on storage.objects;
 create policy adm_incidents_files_read on storage.objects for select to authenticated
-  using (bucket_id = 'adm-incidents' and adm_can_incident_folder((storage.foldername(name))[1]));
+  using (bucket_id = 'adm-incidents' and adm_can_incident_folder((storage.foldername(name))[1])
+         -- Until the incident is saved its folder is nobody's: only the uploader and the office see it.
+         and (adm_is_staff() or adm_is_head() or owner = auth.uid()
+              or exists (select 1 from adm_incidents i where i.id::text = (storage.foldername(name))[1])));
 
 drop policy if exists adm_incidents_files_add on storage.objects;
 create policy adm_incidents_files_add on storage.objects for insert to authenticated
@@ -170,7 +173,10 @@ create policy adm_incidents_files_add on storage.objects for insert to authentic
 
 drop policy if exists adm_incidents_files_remove on storage.objects;
 create policy adm_incidents_files_remove on storage.objects for delete to authenticated
-  using (bucket_id = 'adm-incidents' and adm_can_incident_folder((storage.foldername(name))[1]));
+  using (bucket_id = 'adm-incidents' and adm_can_incident_folder((storage.foldername(name))[1])
+         -- Until the incident is saved its folder is nobody's: only the uploader and the office see it.
+         and (adm_is_staff() or adm_is_head() or owner = auth.uid()
+              or exists (select 1 from adm_incidents i where i.id::text = (storage.foldername(name))[1])));
 
 notify pgrst, 'reload schema';
 

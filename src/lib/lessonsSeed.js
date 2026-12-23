@@ -37,7 +37,7 @@ const PROFILES = [
   { class_key: 'science:Year 5', profile: { english_level: 'A2 to B1', vietnamese_support: false, devices_at_home: 'all', example_name: 'Ms. Kiu', book_ids: ['wb-y5-science', 'lb-y5-science', 'tf-kiu-y5-science'] } },
 ]
 
-const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-') }
 const at = (n, h = 9) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(h, 0, 0, 0); return d.toISOString() }
 const DAVID = 'david@pra.edu.vn'
 const KIU = 'kiu@pra.edu.vn'

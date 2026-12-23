@@ -6,7 +6,8 @@ import { db } from '../../lib/db'
 import { useToast } from '../../lib/toast'
 import { Chip, Empty, Segmented } from '../ui'
 import { fileKey, fileUrl, photoError } from '../../lib/eventPhotos'
-import { isLoose, postState } from '../../lib/posts'
+import { takeOffFacebook } from '../../lib/facebook'
+import { isLoose, postState, restored } from '../../lib/posts'
 
 const when = (iso, lang) => (iso ? new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
 const dayOf = (iso, lang) => (iso ? new Date(iso).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
@@ -32,10 +33,12 @@ export default function PostsList({ rows, onChanged }) {
   const href = (post) => (isLoose(post) ? `/photos/post/${post.id}` : `/photos/${post.event_id}?view=facebook&post=${post.id}`)
 
   const restore = async (post) => {
-    try { await db.eventPosts.patch(post.id, { status: 'draft', posted_at: null, posted_by: null }); onChanged() } catch (e) { toast.error(photoError(e).message) }
+    try { await db.eventPosts.patch(post.id, restored(post)); onChanged() } catch (e) { toast.error(photoError(e).message) }
   }
   const forGood = async (post) => {
     if (!window.confirm(t('phPostForGoodConfirm', { title: post.title || t('fpUntitled') }))) return
+    // One still waiting on Facebook is taken off there first, or Facebook would publish it with no record here.
+    try { if (!(await takeOffFacebook(post, () => window.confirm(t('fbDeleteScheduledConfirm'))))) return } catch (e) { toast.error(t('fbDeleteStopped', { error: e.message })); return }
     try { await db.eventPosts.remove(post.id); onChanged() } catch (e) { toast.error(photoError(e).message) }
   }
 

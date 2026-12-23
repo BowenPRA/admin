@@ -7,8 +7,8 @@ import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { DAYS, DAYS_VI, DEFAULT_SCHEDULE } from '../data/schedule'
 import {
-  bookingTime, cellOf, classesWithoutRoom, classForYearGroup, isNow, KIND_TONE, minutesNow, parseTime, renameRoom, roomClashes, roomOf, roomsAt, roomsIn, roomWeek,
-  sameRoom, sameTeacher, startOf, subjectTone, teachersIn, teacherWeek, todayIndex,
+  bookingTime, cellOf, classesWithoutRoom, classForYearGroup, cleanTime, inRoomAt, isNow, KIND_TONE, kindOfName, mergeSchedule, minutesNow, parseTime, renameRoom, roomClashes, roomOf,
+  roomsAt, roomsIn, roomWeek, sameContent, sameRoom, sameTeacher, startOf, subjectTone, teachersIn, teacherWeek, todayIndex, withHomeroom,
 } from '../lib/schedule'
 import {
   addDays, blankBooking, bookingError, bookingProblem, bookingsMissing, canChangeBooking, dayDate, isoDate, mondayOf, shortDate, startingMonday, timeInput, weekDates,
@@ -29,7 +29,8 @@ const names = (list) => (list || []).join(', ')
 const splitNames = (text) => String(text || '').split(/[,;&+]/).map((x) => x.trim()).filter(Boolean)
 // Lesson names can hold "&" ("Movement & Exercise"), so they split on commas only.
 const splitSubjects = (text) => String(text || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean)
-const cleanTime = (text) => String(text || '').trim().replace(/\s*[-—]\s*/, '–')
+/** 'Mon', or 'T2' for 'Thứ Hai'. */
+const dayShort = (name, d) => (name.startsWith('Thứ') ? `T${d + 2}` : name.slice(0, 3))
 // Neighbouring days join into one wide cell when they hold the same thing.
 const sameCell = (a, b) => (a.key !== undefined || b.key !== undefined
   ? a.key === b.key
@@ -52,6 +53,7 @@ export default function Schedule() {
   const clock = useMinute()
   const [view, setView] = useState('class')
   const [draft, setDraft] = useState(null)
+  const [base, setBase] = useState(null) // the schedule the edit started from
   const [busy, setBusy] = useState(false)
   const [classKey, setClassKey] = useState(() => stored(CLASS_KEY))
   const [roomPick, setRoomPick] = useState(() => stored(ROOM_KEY))
@@ -80,13 +82,20 @@ export default function Schedule() {
   const awayRoom = (c, cell) => { const r = roomOf(schedule, c, cell); return r && !sameRoom(r, c.room) ? r : '' }
 
   const patchClass = (fn) => setDraft((d) => ({ ...d, classes: d.classes.map((c) => (c.key === cls.key ? fn(clone(c)) : c)) }))
+  // The schedule is saved whole, so what someone else saved while this was being edited is put together with it first.
   const save = async () => {
     setBusy(true)
-    try { await db.setSchedule({ ...draft, version: DEFAULT_SCHEDULE.version }); await refresh(); setDraft(null); toast(t('scheduleSaved')) }
-    catch (e) { toast.error(e.message) } finally { setBusy(false) }
+    try {
+      const { schedule: next, both } = mergeSchedule(base, draft, await db.getSchedule())
+      const parts = both.map((k) => ({ duties: t('duty'), rooms: t('byRoom'), roomRules: t('roomSubjects'), bookings: t('roomBookings') }[k] || k)).join(', ')
+      if (both.length && !confirm(lang === 'vi'
+        ? `Trong lúc bạn đang sửa, người khác cũng đã sửa và lưu: ${parts}. Lưu bản của bạn thay cho bản của họ ở những phần này?`
+        : `While you were editing, someone else changed and saved: ${parts}. Save yours in place of theirs for these?`)) return
+      await db.setSchedule({ ...next, version: DEFAULT_SCHEDULE.version }); await refresh(); setDraft(null); toast(t('scheduleSaved'))
+    } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   const reset = () => { if (confirm(t('scheduleResetConfirm'))) setDraft(clone(DEFAULT_SCHEDULE)) }
-  const cancel = () => { if (JSON.stringify(draft) === JSON.stringify(saved) || confirm(t('discardChanges'))) setDraft(null) }
+  const cancel = () => { if (sameContent(draft, base) || confirm(t('discardChanges'))) setDraft(null) }
   const addClass = () => {
     const name = prompt(t('newClassName'))
     if (!name?.trim()) return
@@ -107,7 +116,7 @@ export default function Schedule() {
       <PageHeader title={t('schedule')} subtitle={`${schedule.schoolYear || ''} · ${t('scheduleSubtitle')}`}>
         <div className="no-print flex flex-wrap items-center gap-2">
           {!editing && <button className="btn-secondary" onClick={() => window.print()}><Printer size={16} /> {t('print')}</button>}
-          {isOffice && !editing && <button className="btn-secondary" onClick={() => { setDraft(clone(saved)); setView((v) => (v === 'teacher' ? 'class' : v)) }}><Pencil size={16} /> {t('edit')}</button>}
+          {isOffice && !editing && <button className="btn-secondary" onClick={() => { setBase(saved); setDraft(clone(saved)); setView((v) => (v === 'teacher' ? 'class' : v)) }}><Pencil size={16} /> {t('edit')}</button>}
           {editing && (<>
             <button className="btn-ghost" onClick={reset} title={t('scheduleResetHint')}><RotateCcw size={16} /> <span className="hidden sm:inline">{t('builtInSchedule')}</span></button>
             <button className="btn-secondary" onClick={cancel}>{t('cancel')}</button>
@@ -174,7 +183,7 @@ export default function Schedule() {
           onRemove={rowEdit.index >= 0 ? () => { patchClass((c) => { c.rows.splice(rowEdit.index, 1); return c }); setRowEdit(null) } : null} />
       )}
       {classEdit && cls && <ClassModal t={t} cls={cls} staff={staff} rooms={roomNames} onClose={() => setClassEdit(false)} onRemove={classes.length > 1 ? removeClass : null}
-        onSave={(p) => { patchClass((c) => ({ ...c, ...p })); setClassEdit(false) }} />}
+        onSave={(p) => { patchClass((c) => withHomeroom({ ...c, ...p }, c.homeroom)); setClassEdit(false) }} />}
     </div>
   )
 }
@@ -186,7 +195,7 @@ function DayTabs({ day, setDay, dayNames, today, dates }) {
       {dayNames.map((n, d) => (
         <button key={n} type="button" aria-pressed={d === day} onClick={() => setDay(d)}
           className={`relative flex-1 py-2.5 text-sm font-bold ${d === day ? 'text-pra-blue' : 'text-slate-500'}`}>
-          {n.replace(/^Thứ /, 'T').slice(0, 3)}
+          {dayShort(n, d)}
           {dates && <span className="block text-[10px] font-semibold opacity-70">{dates[d]}</span>}
           {d === today && <span className="absolute left-1/2 top-1 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-green-500" />}
           {d === day && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-pra-blue" />}
@@ -363,8 +372,9 @@ function RoomsView({ schedule, editing, change, picked, pick, staff, dayNames, c
   const rows = roomName ? roomWeek(schedule, roomName, dated) : []
   const clashes = roomClashes(schedule, dated)
   const missing = classesWithoutRoom(schedule).map((c) => c.name)
-  const nowItems = weekClock.day >= 0 ? rows.filter((r) => isNow(r.time, weekClock.now)).flatMap((r) => r.days[weekClock.day]).filter((x) => !x.moved) : []
-  const roomBooked = booked.list.filter((b) => sameRoom(b.room, roomName)).sort((a, b) => a.on_date.localeCompare(b.on_date) || timeInput(a.start_time).localeCompare(timeInput(b.start_time)))
+  const nowItems = inRoomAt(rows, weekClock.day, weekClock.now)
+  // By date too: until another week's bookings have loaded, the list is still the last week's.
+  const roomBooked = booked.list.filter((b) => sameRoom(b.room, roomName) && b.on_date >= monday && b.on_date <= addDays(monday, 6)).sort((a, b) => a.on_date.localeCompare(b.on_date) || timeInput(a.start_time).localeCompare(timeInput(b.start_time)))
   // Rooms next to each other on the list with the same level share a line.
   const levels = rooms.reduce((out, r) => {
     const last = out[out.length - 1]
@@ -517,7 +527,7 @@ function RoomBookings({ schedule, room, change, staff, dayNames, t }) {
               {dayNames.map((n, d) => (
                 <button key={d} type="button" aria-pressed={(b.days || []).includes(d)} onClick={() => toggle(b, i, d)}
                   className={`rounded-md border px-2 py-1 text-xs font-semibold ${(b.days || []).includes(d) ? 'border-pra-blue bg-pra-blue text-white' : 'border-slate-300 bg-white text-slate-500'}`}>
-                  {n.replace(/^Thứ /, 'T').slice(0, 3)}
+                  {dayShort(n, d)}
                 </button>
               ))}
             </div>
@@ -570,16 +580,16 @@ function BookingModal({ initial, schedule, staff, canRemove, onClose, onDone, t,
   const { me } = useAuth()
   const toast = useToast()
   const [v, setV] = useState(() => ({ ...initial, start_time: timeInput(initial.start_time), end_time: timeInput(initial.end_time), what: initial.what || '', who: initial.who || '', classes: [...(initial.classes || [])] }))
-  const [others, setOthers] = useState([])
+  const [others, setOthers] = useState({ monday: '', list: [] }) // the week's bookings, once they have loaded
   const [busy, setBusy] = useState(false)
   const set = (k) => (x) => setV((cur) => ({ ...cur, [k]: x }))
   const monday = v.on_date ? mondayOf(v.on_date) : ''
   useEffect(() => {
     if (!monday) return undefined
     let live = true
-    db.roomBookings.between(monday, addDays(monday, 6)).then((list) => { if (live) setOthers(list || []) }, () => { if (live) setOthers([]) })
+    db.roomBookings.between(monday, addDays(monday, 6)).then((list) => { if (live) setOthers({ monday, list: list || [] }) }, (e) => { if (live) toast.error(bookingError(e)) })
     return () => { live = false }
-  }, [monday])
+  }, [monday, toast])
 
   const classes = schedule.classes || []
   const chosen = classes.filter((c) => v.classes.includes(c.key))
@@ -596,10 +606,10 @@ function BookingModal({ initial, schedule, staff, canRemove, onClose, onDone, t,
     }
     return [...out.entries()].sort((a, b) => a[1].start - b[1].start || a[1].end - b[1].end)
   }, [schedule, v.classes])
-  const ready = !!(v.on_date && v.start_time && v.end_time && v.end_time > v.start_time)
-  const rooms = ready
-    ? roomsAt(schedule, { date: v.on_date, start: v.start_time, end: v.end_time, bookings: others, dates: weekDates(monday), ignoreId: v.id })
-    : roomsIn(schedule).map((r) => ({ ...r, busy: null }))
+  const timed = !!(v.on_date && v.start_time && v.end_time && v.end_time > v.start_time)
+  const ready = timed && others.monday === monday // no room is called free before the bookings are known
+  const roomsWith = (bookings) => roomsAt(schedule, { date: v.on_date, start: v.start_time, end: v.end_time, bookings, dates: weekDates(monday), ignoreId: v.id })
+  const rooms = ready ? roomsWith(others.list) : roomsIn(schedule).map((r) => ({ ...r, busy: null }))
   // A class being moved is not in the way of itself.
   const inTheWay = (r) => (r?.busy || []).filter((x) => x.booking || !(x.classes.length && x.classes.every((n) => chosenNames.includes(n))))
   const pickPeriod = (time) => { const span = periods.find(([x]) => x === time)?.[1]; if (span) setV((cur) => ({ ...cur, start_time: clockTime(span.start), end_time: clockTime(span.end) })) }
@@ -609,10 +619,13 @@ function BookingModal({ initial, schedule, staff, canRemove, onClose, onDone, t,
     e.preventDefault()
     const problem = bookingProblem(v)
     if (problem) { toast.error(t(problem)); return }
-    const clash = inTheWay(rooms.find((r) => sameRoom(r.name, v.room)))
-    if (clash.length && !confirm(t('bookBusyConfirm', { room: v.room, what: clash.map(roomLabel).join(' / ') }))) return
     setBusy(true)
     try {
+      // Checked against the bookings as they are now: someone else may have taken the room while this was open.
+      const list = (await db.roomBookings.between(monday, addDays(monday, 6))) || []
+      setOthers({ monday, list })
+      const clash = inTheWay(roomsWith(list).find((r) => sameRoom(r.name, v.room)))
+      if (clash.length && !confirm(t('bookBusyConfirm', { room: v.room, what: clash.map(roomLabel).join(' / ') }))) return
       const row = { room: v.room.trim(), on_date: v.on_date, start_time: v.start_time, end_time: v.end_time, what: v.what.trim(), who: v.who.trim(), classes: v.classes, created_by: v.created_by || me?.email || null }
       const saved = await db.roomBookings.save(v.id ? { ...row, id: v.id } : row)
       toast(t('bookingSaved'))
@@ -660,7 +673,7 @@ function BookingModal({ initial, schedule, staff, canRemove, onClose, onDone, t,
 
         <div>
           <span className="label">{t('room')}{ready ? ` · ${t('bookingRoomCheck')}` : ''}</span>
-          {!ready && <p className="mb-1.5 text-xs text-slate-400">{t('bookingRoomCheckFirst')}</p>}
+          {!timed && <p className="mb-1.5 text-xs text-slate-400">{t('bookingRoomCheckFirst')}</p>}
           <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {rooms.map((r) => {
               const inUse = ready ? inTheWay(r) : []
@@ -708,9 +721,10 @@ function DutyTable({ schedule, dayNames, clock, me, editing, onChange, t }) {
             {duties.map((duty, i) => (
               <tr key={i} className={`border-t border-slate-100 ${clock.day >= 0 && isNow(duty.time, clock.now) ? 'bg-green-50/60' : ''}`}>
                 {editing ? (<>
-                  <td className="td pl-4"><input className="input !py-1 text-xs" value={duty.time} onChange={(e) => set(i, { time: e.target.value })} aria-label={t('time')} /></td>
+                  <td className="td pl-4"><input className="input !py-1 text-xs" value={duty.time} onChange={(e) => set(i, { time: e.target.value })} onBlur={(e) => set(i, { time: cleanTime(e.target.value) })} aria-label={t('time')} /></td>
                   <td className="td"><input className="input !py-1 text-xs" value={duty.area} onChange={(e) => set(i, { area: e.target.value })} aria-label={t('area')} /><input className="input mt-1 !py-1 text-xs" value={duty.classes || ''} placeholder={t('classes')} onChange={(e) => set(i, { classes: e.target.value })} aria-label={t('classes')} /></td>
-                  {DAYS.map((_, d) => <td key={d} className="td"><input className="input !py-1 text-xs" value={names(duty.who?.[d])} onChange={(e) => set(i, { who: DAYS.map((__, k) => (k === d ? splitNames(e.target.value) : duty.who?.[k] || [])) })} aria-label={dayNames[d]} /></td>)}
+                  {/* Read when the box is left: splitting the names on every key took away the space or comma just typed. */}
+                  {DAYS.map((_, d) => <td key={d} className="td"><input key={`${i}-${names(duty.who?.[d])}`} className="input !py-1 text-xs" defaultValue={names(duty.who?.[d])} onBlur={(e) => { const who = splitNames(e.target.value); if (names(who) !== names(duty.who?.[d])) set(i, { who: DAYS.map((__, k) => (k === d ? who : duty.who?.[k] || [])) }) }} aria-label={dayNames[d]} /></td>)}
                   <td className="td no-print whitespace-nowrap pr-2">
                     <button className="btn-ghost px-1.5" onClick={() => move(i, -1)} aria-label="Up"><ArrowUp size={14} /></button>
                     <button className="btn-ghost px-1.5" onClick={() => move(i, 1)} aria-label="Down"><ArrowDown size={14} /></button>
@@ -744,7 +758,7 @@ function RowModal({ row, onSave, onRemove, onClose, dayNames, staff, rooms, home
   const [allRoom, setAllRoom] = useState(row && !row.days ? row.r || '' : '')
   const [days, setDays] = useState(() => DAYS.map((_, d) => {
     const cell = row ? cellOf(row, d) : { s: '', t: [] }
-    return { s: row?.days ? cell.s || '' : '', t: row?.days ? names(cell.t) : '', kind: row?.days ? cell.kind || '' : '', r: row?.days ? cell.r || '' : '' }
+    return { s: row?.days ? cell.s || '' : '', t: row?.days ? names(cell.t) : '', r: row?.days ? cell.r || '' : '' }
   }))
   const setDayCell = (d, p) => setDays((cur) => cur.map((x, k) => (k === d ? { ...x, ...p } : x)))
   const copyMonday = () => setDays((cur) => cur.map(() => ({ ...cur[0] })))
@@ -754,7 +768,7 @@ function RowModal({ row, onSave, onRemove, onClose, dayNames, staff, rooms, home
     const clean = cleanTime(time)
     onSave(kind
       ? { time: clean, all: label.trim(), kind, t: splitNames(allTeachers), ...room(allRoom) }
-      : { time: clean, days: days.map((x) => ({ s: x.s.trim(), t: splitNames(x.t), ...(x.kind && { kind: x.kind }), ...room(x.r) })) })
+      : { time: clean, days: days.map((x) => { const was = kindOfName(row, x.s); return { s: x.s.trim(), t: splitNames(x.t), ...(was && { kind: was }), ...room(x.r) } }) })
   }
   return (
     <Modal open onClose={onClose} title={row ? `${t('edit')}: ${row.time}` : t('addTimeSlot')} wide
@@ -784,7 +798,7 @@ function RowModal({ row, onSave, onRemove, onClose, dayNames, staff, rooms, home
                 <span className="text-sm font-semibold text-slate-600">{dayNames[d]}</span>
                 <input className="input" value={x.s} onChange={(e) => setDayCell(d, { s: e.target.value })} placeholder={t('lessonSubject')} aria-label={`${dayNames[d]}: ${t('lessonSubject')}`} />
                 <input className="input" value={x.t} onChange={(e) => setDayCell(d, { t: e.target.value })} placeholder={t('teachers')} list="schedule-staff" aria-label={`${dayNames[d]}: ${t('teachers')}`} />
-                <input className="input" value={x.r} onChange={(e) => setDayCell(d, { r: e.target.value })} placeholder={homeRoom({ s: x.s, kind: x.kind }) || t('room')} list="schedule-rooms" aria-label={`${dayNames[d]}: ${t('room')}`} />
+                <input className="input" value={x.r} onChange={(e) => setDayCell(d, { r: e.target.value })} placeholder={homeRoom({ s: x.s, kind: kindOfName(row, x.s) }) || t('room')} list="schedule-rooms" aria-label={`${dayNames[d]}: ${t('room')}`} />
               </div>
             ))}
             <p className="text-xs text-slate-400">{t('teachersHint')} {t('roomBlankHint')}</p>

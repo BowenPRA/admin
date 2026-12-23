@@ -35,10 +35,13 @@ export function wordingIssues(text, { lang = 'en', legalName = '', nickname = ''
   const out = RULES[lang === 'vi' ? 'vi' : 'en'].filter((r) => r.re.test(t)).map((r) => (viMessages || !r.en ? r.msg : r.en))
   const nick = foldName(nickname)
   const legal = foldName(legalName)
-  // Only when the nickname is used on its own: "Chau" is flagged, "Bảo Châu" is not.
+  // Only when the nickname is used on its own: "Chau" is flagged, "Bảo Châu" is not. And only with a
+  // capital letter: "an", "may" and the Vietnamese "bị" are ordinary words, not An, May or Bi.
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const outsideLegal = legal ? foldName(t).replace(new RegExp(word(esc(legal)).source, 'giu'), ' ') : foldName(t)
-  if (nick && legal && nick !== legal && !word(esc(legal)).test(nick) && word(esc(nick)).test(outsideLegal)) {
+  const cased = t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  const outsideLegal = legal ? cased.replace(new RegExp(word(esc(legal)).source, 'giu'), ' ') : cased
+  const saysNick = nick && [...outsideLegal.matchAll(new RegExp(word(esc(nick)).source, 'giu'))].some((m) => /^\p{Lu}/u.test(m[0]))
+  if (saysNick && legal && nick !== legal && !word(esc(legal)).test(nick)) {
     out.push(viMessages ? `Dùng tên chính thức "${legalName}", không dùng tên thường gọi "${nickname}".` : `Use the legal first name "${legalName}", not the nickname "${nickname}".`)
   }
   // "Bao Chau" typed without the accents of "Bảo Châu". Only with its capital

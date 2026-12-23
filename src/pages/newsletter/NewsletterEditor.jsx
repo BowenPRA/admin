@@ -10,7 +10,7 @@ import { EDITIONS, PART_TYPES, PART_LABELS_VI as VI_LABELS, PART_HELP_VI, ADDABL
 import { issueChecks, statusOf, suggestSubject, viState, sortParts } from '../../lib/newsletter/payload'
 import { longDay, issueLabel } from '../../lib/newsletter/dates'
 import { photoLink, dropPhotoFile } from '../../lib/newsletter/photos'
-import { previewPayloads, issuePhotos } from '../../lib/newsletter/publish'
+import { previewPayloads, allPhotos } from '../../lib/newsletter/publish'
 import { removeIssue } from '../../lib/newsletter/data'
 import { blankPart, classCorner, positionBetween } from '../../lib/newsletter/newIssue'
 import { Modal, Spinner, Menu } from '../../components/ui'
@@ -159,12 +159,14 @@ function IssueEditor({ id }) {
   }
   /** Saves everything typed first; if something cannot be saved, says so and stops. */
   const flushThen = async (fn) => { try { await iss.flush() } catch (e) { toast.error(e.message); return } fn() }
+  // The schedule is read again first: another computer may have made, changed or sent it meanwhile.
+  const openPublish = () => { loadJob(); flushThen(() => setPublishing(true)) }
 
   const add = async (type, index, extra = {}) => {
     const position = positionBetween(movable[index - 1]?.position ?? null, movable[index]?.position ?? null)
     const data = type === 'class' ? classCorner(extra.cls, teachers).data : blankPart(type)
+    setAddAt(null) // before the save, so a second click cannot add the part twice
     const row = await iss.addPart({ type, position, data, public: !PART_TYPES[type]?.familiesOnly })
-    setAddAt(null)
     if (row) jump(row.id)
   }
   /**
@@ -231,7 +233,7 @@ function IssueEditor({ id }) {
     }
     if (!confirm(L('Delete this issue and everything in it? This cannot be undone.', 'Xoá số này và toàn bộ nội dung? Không thể hoàn tác.'))) return
     // The photos go only once the issue has: a refused delete leaves them in place.
-    const photos = issuePhotos(issue, parts)
+    const photos = allPhotos(issue, parts)
     try { await removeIssue(issue.id); photos.forEach(dropPhotoFile); navigate('/newsletter') } catch (e) { toast.error(e.message) }
   }
   const hideTips = () => { setTips(false); try { localStorage.setItem('pra-newsletter-tips', 'off') } catch { /* ignore */ } }
@@ -295,8 +297,8 @@ function IssueEditor({ id }) {
                   {issue.edition === 'ey' && <button className="btn-secondary" onClick={() => setAnswersOpen(true)}><MessageSquareText size={16} />{L("Teachers' answers", 'Câu trả lời của giáo viên')}</button>}
                   {issue.status !== 'published' && !isLiveJob(job) && !claudeBusy(issue) && <button className="btn-secondary" onClick={() => setAskOpen(true)}><Sparkles size={16} />{L('Ask Claude to check', 'Nhờ Claude kiểm tra')}</button>}
                   {status === 'draft' && <button className="btn-secondary" onClick={() => setDoneOpen(true)}><CheckCheck size={16} />{L('English is done', 'Đã xong tiếng Anh')}</button>}
-                  <button className="btn-secondary" onClick={() => flushThen(() => setTesting(true))}><MailCheck size={16} />{L('Send a test…', 'Gửi thử…')}</button>
-                  <button className="btn-primary" onClick={() => flushThen(() => setPublishing(true))}><Send size={16} />{publishLabel}</button>
+                  <button className="btn-secondary" onClick={() => { loadJob(); flushThen(() => setTesting(true)) }}><MailCheck size={16} />{L('Send a test…', 'Gửi thử…')}</button>
+                  <button className="btn-primary" onClick={openPublish}><Send size={16} />{publishLabel}</button>
                   <Menu label="" icon={MoreHorizontal} items={[
                     issue.status !== 'published' && { label: L('Delete this issue', 'Xoá số này'), icon: Trash2, onClick: delIssue },
                   ]} />
@@ -362,7 +364,7 @@ function IssueEditor({ id }) {
               <span className="text-xs text-slate-600">{L(`${upToDate} of ${counted} parts up to date`, `${upToDate}/${counted} phần đã cập nhật`)}</span>
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600"><input type="checkbox" checked={onlyVi} onChange={(e) => setOnlyVi(e.target.checked)} />{L('Show only parts that need Vietnamese', 'Chỉ hiện các phần cần dịch')}</label>
             </div>
-            {office && <NextStep issue={issue} parts={parts} corners={corners} L={L} onEnglishDone={() => setDoneOpen(true)} onPublish={() => flushThen(() => setPublishing(true))} onlyVi={onlyVi} onOnlyVi={() => setOnlyVi(true)} />}
+            {office && <NextStep issue={issue} parts={parts} corners={corners} L={L} onEnglishDone={() => setDoneOpen(true)} onPublish={openPublish} job={job} onlyVi={onlyVi} onOnlyVi={() => setOnlyVi(true)} />}
           </section>
 
           {office && <ClaudePanel issue={issue} parts={parts} L={L} started={started} onAskAgain={() => setAskOpen(true)} onCancel={cancelAsk} onJump={jump} onUseSubject={(s) => iss.setSetting('subject', s)} />}

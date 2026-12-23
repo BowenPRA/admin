@@ -15,6 +15,7 @@ import { removeIncidentFiles } from '../lib/incidentFiles'
 import { Card, Empty, PageHeader, SearchInput, Spinner } from '../components/ui'
 import IncidentModal from '../components/incidents/IncidentModal'
 import { SeverityChip, StatusChip, TypeChip } from '../components/incidents/IncidentBits'
+import useOnReturn from '../components/leads/useOnReturn'
 
 // One incident in the list: who, then one quiet line with its number, where and the
 // start of what happened. The day, the type and the status sit in their own columns
@@ -71,6 +72,8 @@ export default function Incidents() {
     db.incidents.list().then((rows) => on && setState({ rows, error: '' })).catch((e) => on && setState({ rows: [], error: incidentsError(e) }))
     return () => { on = false }
   }, [])
+  // Nobody asked for this one: if it fails, what is on screen stays.
+  useOnReturn(() => db.incidents.list().then((list) => setState({ rows: list, error: '' })).catch(() => {}))
   const rows = state?.rows
   const put = (row) => setState((st) => ({ ...st, rows: st.rows.some((x) => x.id === row.id) ? st.rows.map((x) => (x.id === row.id ? row : x)) : [...st.rows, row] }))
   const myEmail = me?.email || ''

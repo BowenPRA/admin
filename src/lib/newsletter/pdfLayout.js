@@ -156,6 +156,45 @@ function htmlBlocks(html, { link = TONES.blue.ink, marker = TONES.blue.main, siz
 /** About how many characters a body has, for deciding what can stay on one page. */
 const lengthOf = (html) => clean(String(html || '').replace(/<[^>]+>/g, ' ')).length
 
+/**
+ * About how tall a pdfmake node comes out at this width, in points; a little over rather
+ * than under. pdfmake keeps only the first page of a block marked unbreakable, so a block
+ * taller than a page would lose its words without an error: `fits` is asked first.
+ */
+export function heightOf(node, width) {
+  if (node == null || typeof node === 'string') return 0
+  if (Array.isArray(node)) return node.reduce((n, x) => n + heightOf(x, width), 0)
+  const m = node.margin || [0, 0, 0, 0]
+  const w = Math.max(20, (typeof node.width === 'number' ? node.width : width) - m[0] - m[2])
+  let h = 0
+  if (node.text !== undefined) {
+    const runs = [node.text].flat().map((r) => (typeof r === 'string' ? { text: r } : r || {}))
+    const size = Math.max(node.fontSize || 0, ...runs.map((r) => r.fontSize || 0)) || 10.2
+    const lines = runs.map((r) => r.text ?? '').join('').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * size * 0.56) / w)), 0)
+    h = lines * size * 1.28 * (node.lineHeight || 1.16)
+  } else if (node.stack) h = heightOf(node.stack, w)
+  else if (node.ul) h = heightOf(node.ul, w - 12)
+  else if (node.columns) {
+    const cols = node.columns.filter(Boolean)
+    const free = cols.filter((c) => typeof c.width !== 'number')
+    const left = w - cols.reduce((n, c) => n + (typeof c.width === 'number' ? c.width : 0), 0) - (node.columnGap || 0) * (cols.length - 1)
+    h = Math.max(0, ...cols.map((c) => heightOf(c, typeof c.width === 'number' ? c.width : left / free.length)))
+  } else if (node.table) {
+    const pad = (k) => node.layout?.[k]?.() || 0
+    const ws = node.table.widths || []
+    const free = w - ws.reduce((n, x) => n + (typeof x === 'number' ? x : 0), 0) - 12 * (ws.length - 1)
+    h = node.table.body.reduce((n, row) => n + Math.max(0, ...row.map((c, i) => heightOf(c, typeof ws[i] === 'number' ? ws[i] : free))) + pad('paddingTop') + pad('paddingBottom'), 0)
+  } else if (node.image) h = node.cover?.height || node.height || 0
+  else if (node.svg) h = node.height || 0
+  else if (node.canvas && !node.relativePosition) h = Math.max(0, ...node.canvas.map((c) => (c.y || 0) + (c.h || 0)))
+  return h + m[1] + m[3]
+}
+/** The most a block may measure to be kept whole: a page's text, less some room for the measure being off. */
+const PAGE_ROOM = 841.89 - MT - MB - 40
+const fits = (nodes, width = W) => heightOf(nodes, width) <= PAGE_ROOM
+/** `{ unbreakable: true }` for a block that fits on one page, nothing for a taller one (it then runs on). */
+const whole = (nodes, width) => (fits(nodes, width) ? { unbreakable: true } : {})
+
 // ---------------------------------------------------------------- pictures
 
 /** Width and height of a JPEG or PNG data URL, read from its first bytes. */
@@ -343,8 +382,8 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
   /** Small spaced capitals, for labels. */
   const label = (text, color, extra = {}) => ({ text: upper(text), font: F.strong, bold: true, fontSize: 7.4, characterSpacing: 1.1, color, ...extra })
 
-  /** A tinted box with rounded corners. `width` is its full width (for the corners). */
-  const box = (content, { fill, width = W, padX = 14, padY = 12, r = 8, bg = '#FFFFFF', margin = [0, 0, 0, 0], keep = false } = {}) => ({
+  /** A tinted box with rounded corners. `width` is its full width (for the corners). `keep` keeps it on one page when it fits on one. */
+  const box = (content, { fill, width = W, padX = 14, padY = 12, r = 8, bg = '#FFFFFF', margin = [0, 0, 0, 0], keep: wanted = false } = {}, keep = wanted && fits(content, width - 2 * padX)) => ({
     table: {
       widths: [width - 2 * padX],
       dontBreakRows: keep,
@@ -368,7 +407,13 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
     if (ps.length === 1) {
       const pw = Math.round(W * photoShare)
       const ph = Math.round(Math.max(110, Math.min(250, pw * ps[0].ratio)))
-      return [{ columns: [{ width: '*', stack: blocks.length ? blocks : [{ text: '' }] }, figure(ps[0], pw, ph, { bg })], columnGap: 18 }]
+      const beside = (list, side) => ({ columns: [{ width: '*', stack: list.length ? list : [{ text: '' }] }, side], columnGap: 18 })
+      const all = beside(blocks, figure(ps[0], pw, ph, { bg }))
+      if (fits([all], W) || blocks.length < 2) return [all]
+      // Longer than a page: the photo stands beside the first paragraphs, and the rest runs on under them in the same column.
+      let k = 0
+      while (k < blocks.length - 1 && heightOf(blocks.slice(0, k), W - pw - 18) < ph * 1.3) k++
+      return [beside(blocks.slice(0, k), figure(ps[0], pw, ph, { bg })), beside(blocks.slice(k), { width: pw, text: '' })]
     }
     return [...blocks, ...photoRows(photos, { bg, cols, maxH: 200 })]
   }
@@ -405,9 +450,10 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
    * bigger parts whole pushed them to the next page and left half a page empty.
    */
   const keepTogether = (head, blocks, estimate) => {
-    if (estimate < 170) return [{ stack: [...head, ...blocks], unbreakable: true }]
+    if (estimate < 170) return [{ stack: [...head, ...blocks], ...whole([...head, ...blocks]) }]
     const [first, ...rest] = blocks
-    return [{ stack: [...head, ...(first ? [first] : [])], unbreakable: true }, ...rest]
+    const top = [...head, ...(first ? [first] : [])]
+    return [{ stack: top, ...whole(top) }, ...rest]
   }
   const estimateText = (chars, width = W, size = 10) => Math.ceil((chars * size * 0.52) / width) * size * 1.5
 
@@ -490,12 +536,14 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
     const rows = []
     for (let i = 0; i < cards.length; i++) {
       const c = cards[i], n = cards[i + 1]
-      if (long(c) || !n || long(n)) rows.push({ ...card(c, W), margin: [0, 8, 0, 0], unbreakable: true })
-      else { rows.push({ columns: [{ width: cw, ...card(c, cw) }, { width: cw, ...card(n, cw) }], columnGap: GAP, margin: [0, 8, 0, 0], unbreakable: true }); i++ }
+      let row = { ...card(c, W), margin: [0, 8, 0, 0] }
+      if (!long(c) && n && !long(n)) { row = { columns: [{ width: cw, ...card(c, cw) }, { width: cw, ...card(n, cw) }], columnGap: GAP, margin: [0, 8, 0, 0] }; i++ }
+      rows.push({ ...row, ...whole([row]) })
     }
     const introBlocks = intro.length ? [{ stack: docBlocks(intro, t, { size: 9.8 }), margin: [0, 8, 0, 0] }] : []
     // The photos as a strip under the cards, not a full-height row: the cards are the reading.
-    return [{ stack: [band, ...whenLine(p, [0, 8, 0, 0]), ...introBlocks, ...rows.slice(0, 1)], unbreakable: true }, ...rows.slice(1), ...photoRows(p.photos || [], { maxH: 190, margin: [0, 8, 0, 0] }), ...buttonOf(p, t)]
+    const top = [band, ...whenLine(p, [0, 8, 0, 0]), ...introBlocks, ...rows.slice(0, 1)]
+    return [{ stack: top, ...whole(top) }, ...rows.slice(1), ...photoRows(p.photos || [], { maxH: 190, margin: [0, 8, 0, 0] }), ...buttonOf(p, t)]
   }
 
   /** The heading of a boxed section: its icon on a white badge, its title. */
@@ -940,7 +988,7 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
           ...(qr ? [qr] : []),
         ],
         columnGap: 24,
-        unbreakable: true,
+        ...(lengthOf(b.text) < 1500 ? { unbreakable: true } : {}),
       })
     }
 

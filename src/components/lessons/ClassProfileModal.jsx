@@ -10,7 +10,8 @@ import { Field, Modal, TextArea, TextInput } from '../ui'
 export default function ClassProfileModal({ classKey, value, sources, canEdit, onClose, onSave }) {
   const { L, lang } = useL()
   const toast = useToast()
-  const [p, setP] = useState(() => ({ ...(value?.profile || {}) }))
+  const [before] = useState(value?.profile || {})
+  const [p, setP] = useState(before)
   const [busy, setBusy] = useState(false)
   const set = (k) => (v) => setP((cur) => ({ ...cur, [k]: v }))
   const books = booksFor(classKey, sources)
@@ -22,7 +23,7 @@ export default function ClassProfileModal({ classKey, value, sources, canEdit, o
     setBusy(true)
     try {
       const profile = Object.fromEntries(Object.entries(p).filter(([, v]) => (Array.isArray(v) ? v.length : v !== '' && v != null)))
-      if (await onSave({ class_key: classKey, profile })) onClose()
+      if (await onSave({ class_key: classKey, profile }, before)) onClose()
     } catch (err) { toast.error(err.message || String(err)) } finally { setBusy(false) }
   }
 

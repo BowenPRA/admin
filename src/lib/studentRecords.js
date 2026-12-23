@@ -42,6 +42,15 @@ export const startsLater = (s, today = localToday()) => isEnrolled(s) && String(
 /** Pending students are billed like enrolled ones — that is how they start. */
 export const isBillable = (s) => statusOf(s) !== 'inactive'
 export const withStatus = (s, status) => ({ ...s, status, active: status === 'active' })
+
+const sameValue = (a, b) => ((a ?? '') === '' && (b ?? '') === '') || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/**
+ * What was changed in an edit window: the fields of `next` that differ from `opened`, the row as it was when
+ * the window opened. Not from the page's newest copy: that already has what a colleague changed since, and
+ * those fields would look like edits made here and be put back. Blank text, null and a missing field are the same.
+ */
+export const changedFields = (next, opened) => Object.fromEntries(Object.entries(next)
+  .filter(([k, v]) => !['id', 'created_at', 'updated_at'].includes(k) && !sameValue(v, opened?.[k])))
 /**
  * A family follows its children: 'active' (enrolled) if any child is, otherwise
  * 'pending' if any child is waiting to start, and 'past' once no child is left.

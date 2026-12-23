@@ -10,14 +10,20 @@ import { OFFICE_ACCOUNTS } from '../data/staff'
 import {
   STAGES, LEAD_PROGRAMS, SOURCES, labelOf, stageOf, summarize, isDue, byFirstContact, blankLead,
   parseTracker, planImport, exportLeads, leadsError, personName, todayIso, fmtDay, leadForMessage, leadFromMessage, studentsOfLead,
+  changedMeanwhile, searchText,
 } from '../lib/leads'
 import { ChecklistSetupError } from '../lib/onboarding'
 import { Card, Checkbox, Empty, Menu, PageHeader, SearchInput, Segmented, Spinner } from '../components/ui'
 import LeadModal from '../components/leads/LeadModal'
 import MakeStudentsModal from '../components/leads/MakeStudentsModal'
 import WebMessages from '../components/leads/WebMessages'
+import useOnReturn from '../components/leads/useOnReturn'
 
-const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+// The boxes of the family's window by name, for the question in mayWrite below.
+const BOX = {
+  family: 'ldFamilyName', email: 'email', phone: 'phone', children: 'ldChildrenField', kids: 'ldKids', program: 'program', timing: 'ldTiming', source: 'ldSource',
+  first_contact: 'ldColFirst', tour_date: 'ldTour', stage: 'ldColStage', owner: 'ldOwner', next_step: 'ldColNext', follow_up: 'ldFollowUp', notes: 'notes',
+}
 
 // `messages` is null until supabase/updates-2026-09-30-website-forms.sql has run; the website panel is then left out.
 // Any other failure is shown on the page (`messagesError`), so waiting messages are not hidden without a word.
@@ -99,6 +105,8 @@ export default function Leads() {
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const reload = () => fetchLeads().then(setState)
+  // Nobody asked for this one: if it fails, what is on screen stays.
+  useOnReturn(() => fetchLeads().then((s) => { if (!s.error && !s.messagesError) setState(s) }))
   const leads = state?.leads
   const studentsOf = (l) => studentsOfLead(l, students || [], families || [])
   const messages = state?.messages
@@ -108,7 +116,7 @@ export default function Leads() {
   const today = todayIso()
   const sum = useMemo(() => summarize(leads || [], today), [leads, today])
   const inView = useMemo(() => (leads || []).filter((l) => (view === 'archive') === !!l.archived), [leads, view])
-  const needle = norm(q)
+  const needle = searchText(q)
   // 'won' is the "Trial or enrolled" figure: both stages at once.
   const inStage = (l) => !stage || (stage === 'won' ? ['trial', 'enrolled'].includes(l.stage) : l.stage === stage)
   const filtered = (ignoreStage) => inView.filter((l) =>
@@ -116,7 +124,7 @@ export default function Leads() {
     && (!program || l.program === program)
     && (!owner || (owner === 'none' ? !l.owner : l.owner === owner))
     && (!dueOnly || isDue(l, today))
-    && (!needle || [l.family, l.email, l.phone, l.children, l.notes, l.next_step, l.timing].some((v) => norm(v).includes(needle))))
+    && (!needle || [l.family, l.email, l.phone, l.children, l.notes, l.next_step, l.timing].some((v) => searchText(v).includes(needle))))
   const rows = filtered(false).sort(byFirstContact)
   const stageCounts = filtered(true).reduce((m, l) => { m[l.stage] = (m[l.stage] || 0) + 1; return m }, {})
   const filtersOn = !!(stage || program || owner || dueOnly || q)
@@ -131,8 +139,24 @@ export default function Leads() {
     } catch (e) { toast.error(leadsError(e)) } finally { setSaving('') }
   }
 
+  // The window sends only what was typed in it, so two people changing different boxes both keep
+  // theirs. When someone else has changed the same box since it was opened (the triage writes notes,
+  // next steps and dates every hour), ask first, showing what is there now.
+  const mayWrite = async (opened, changed) => {
+    const now = Object.keys(changed).length ? await db.leads.get(opened.id) : null
+    const keys = now ? changedMeanwhile(opened, now, changed) : []
+    if (!keys.length) return true
+    const who = personName(now.updated_by, lang) || '?'
+    const lists = { stage: STAGES, program: LEAD_PROGRAMS, source: SOURCES }
+    const shown = (k, v) => (lists[k] ? labelOf(lists[k], v, lang) : k === 'owner' ? personName(v, lang) : /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDay(v, lang) : v ?? '')
+    const boxes = keys.map((k) => `${t(BOX[k] || k)}: ${shown(k, now[k])}`).join('\n')
+    return confirm(lang === 'vi' ? `${who} đã sửa thông tin gia đình này trong lúc bạn đang mở. Hiện tại:\n\n${boxes}\n\nVẫn lưu nội dung của bạn thay cho nội dung này?`
+      : `${who} has changed this family since you opened it. It now says:\n\n${boxes}\n\nSave yours over it?`)
+  }
+
   const save = async (row) => {
     try {
+      if (row.id && !await mayWrite(editing, row)) return
       const saved = row.id
         ? await db.leads.patch(row.id, { ...row, updated_by: myEmail })
         : await db.leads.save({ ...row, created_by: myEmail, updated_by: myEmail })
@@ -142,6 +166,7 @@ export default function Leads() {
   // `changed` is what was typed in the form before Archive was pressed; it is saved in the same step.
   const toggleArchive = async (l, changed = {}) => {
     try {
+      if (!await mayWrite(l, changed)) return
       const saved = await db.leads.patch(l.id, { ...changed, archived: !l.archived, updated_by: myEmail })
       put(saved); setEditing(null); toast(t(saved.archived ? 'ldArchived' : 'ldRestored', { name: l.family }))
     } catch (e) { toast.error(leadsError(e)) }
@@ -157,18 +182,23 @@ export default function Leads() {
   // Making the student records for a family: what was typed in its window is saved first.
   const startMaking = async (l, changed = {}) => {
     try {
+      if (!await mayWrite(l, changed)) return
       const saved = Object.keys(changed).length ? await db.leads.patch(l.id, { ...changed, updated_by: myEmail }) : l
-      put(saved); setEditing(null); setMaking(saved)
+      if (saved !== l) put(saved)
+      setEditing(null); setMaking(saved)
     } catch (e) { toast.error(leadsError(e)) }
   }
-  const madeStudents = async (made, { stage: next, notLinked }) => {
+  const madeStudents = async (made, { stage: next, notLinked, stageError }) => {
     const l = making
+    const row = leads.find((x) => x.id === l.id) || l
+    const after = stageError ? row : { ...row, stage: next, archived: false }
     setMaking(null)
     await refresh()
-    if (next !== l.stage || l.archived) put({ ...l, stage: next, archived: false })
+    put(after)
     toast(t('mkDone', { n: made.length, name: l.family }))
     if (notLinked) toast.error(t('mkLeadSetup'))
-    setEditing({ ...l, stage: next, archived: false })
+    if (stageError) toast.error(t(next === 'trial' ? 'leadTrialFailed' : 'leadEnrolledFailed', { name: l.family, error: stageError }))
+    setEditing(after)
   }
   const linkStudent = async (st) => {
     try {
@@ -194,7 +224,7 @@ export default function Leads() {
   // Moving over from the spreadsheet: adds only the families that are not here yet.
   const importFile = async (file) => {
     let parsed
-    try { parsed = parseTracker(await file.arrayBuffer()) } catch { parsed = [] }
+    try { parsed = await parseTracker(await file.arrayBuffer()) } catch { parsed = [] }
     if (!parsed.length) { toast.error(t('ldImportBad')); return }
     const { add, skip } = planImport(parsed, leads || [])
     if (!add.length) { toast.info(t('ldImportNothing', { n: skip.length })); return }
@@ -217,7 +247,7 @@ export default function Leads() {
         <Link className="btn-secondary" to="/print/admissions"><Printer size={16} /> {t('printSummary')}</Link>
         <Menu label={t('more')} icon={MoreHorizontal} items={[
           { label: t('ldImport'), icon: Upload, onClick: () => fileInput.current?.click(), disabled: busy || !!error, hint: t('ldImportHint') },
-          { label: t('ldExport'), icon: FileSpreadsheet, onClick: () => exportLeads(leads), disabled: !leads.length, hint: t('ldExportHint') },
+          { label: t('ldExport'), icon: FileSpreadsheet, onClick: () => exportLeads(leads).catch((e) => toast.error(e.message)), disabled: !leads.length, hint: t('ldExportHint') },
         ]} />
         <input ref={fileInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f) }} />
@@ -241,7 +271,7 @@ export default function Leads() {
 
       <Card className="!p-0">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          <Segmented value={view} onChange={(v) => { setView(v); setStage('') }} options={[
+          <Segmented value={view} onChange={(v) => { setView(v); setStage(''); setDueOnly(false) }} options={[
             { value: 'active', label: `${t('ldActiveTab')} · ${sum.active}` },
             { value: 'archive', label: `${t('ldArchiveTab')} · ${sum.archived}` },
           ]} />

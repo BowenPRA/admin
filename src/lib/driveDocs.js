@@ -88,8 +88,9 @@ function nameKeys(s) {
 // 3: the whole name (a typo allowed). 2: two or more of its words, spelled exactly, taking in the
 // whole first name ("Grant Leo", "Minh Khoa and Thu Hà"; never "Nguyễn Thu Trang" for Nguyễn
 // Thu Hà), or a two-word first name or nickname. 1: a one-word first name or nickname only.
-function nameScore(k, T) {
-  const has = (w) => T.some((t) => sameWord(t, w))
+// `typos` false: every word spelled exactly.
+function nameScore(k, T, typos = true) {
+  const has = (w) => T.some((t) => (typos ? sameWord(t, w) : t === w))
   const exact = (w) => T.includes(w)
   let best = 0
   for (const set of [k.main, ...k.alt]) {
@@ -101,6 +102,19 @@ function nameScore(k, T) {
   // A two-word first name must be spelled exactly: "Huy Hoàn" is not Hoàng Huy.
   for (const set of k.weak) if (set.length >= 2 ? set.every(exact) : set.every(has)) best = Math.max(best, set.length >= 2 ? 2 : 1)
   return best
+}
+
+// Several students fit a name equally well. One who fits only by a typo of a word that is another's
+// own ("Daniel Grant" is not Daniela Grant), or whose whole name is only part of another's
+// ("Nguyễn Ngọc Minh Anh" is not Nguyễn Minh Anh), is not meant.
+function nearestNames(people, T, score) {
+  const exact = people.filter((p) => nameScore(p.keys, T, false) === score)
+  if (!exact.length) return people
+  const whole = (p) => [p.keys.main, ...p.keys.alt].filter((set) => set.length >= 2 && set.every((w) => T.includes(w))).sort((a, b) => b.length - a.length)[0] || []
+  const partOf = (a, b) => a.length > 0 && a.length < b.length && a.every((w) => b.includes(w))
+  return people.filter((p) => (exact.includes(p)
+    ? score < 3 || !exact.some((x) => partOf(whole(p), whole(x)))
+    : [...p.keys.all].some((w) => !T.includes(w) && T.some((t) => sameWord(t, w) && !exact.some((x) => x.keys.all.has(t))))))
 }
 
 // Words of a name that none of these students' names explains (a parent, a sibling).
@@ -118,7 +132,7 @@ const RE = {
   passport: /\b(passports?|passprot|pasport|ho chieu)\b/,
   birth: /\b(khai sinh|birth)\b/,
   idcard: /\b(cccd|can cuoc|dinh danh|identity|id card|id)\b/,
-  parent: /\b(mom|mum|mommy|mother|dad|daddy|father|parents?|grand ?mother|grand ?father|grandma|grandpa|guardian)\b/,
+  parent: /\b(mom|mum|mommy|mother|dad|daddy|father|parents?|grand ?mother|grand ?father|grandma|grandpa|guardian|phu huynh)\b/,
   photo: /\b(photos?|portrait|profile|headshot|anh the|chan dung)\b/,
   // "Ảnh Mơ.JPG": a picture whose name starts with ảnh (Anh is also a first name, so only at the start).
   picture: /^ (anh|hinh) /,
@@ -126,6 +140,8 @@ const RE = {
   // Jotform names a signed form "Mia-Hart-Academic-Year-26-27" or "Leo-Grant-2025-2026".
   form: /\b(enrol\w*|forms?|application|registration|dang ky|contract)\b|\b20\d\d 20\d\d\b|\bacademic year\b|\bsummer program\b|\b\d\d \d\d 20\d\d\b/,
 }
+// "CCCD mẹ Mia.jpg": only with their accents, as Bơ and Bo are children's nicknames.
+const PARENT_VI = ['mẹ', 'bố']
 const isPdf = (f) => f.mime === 'application/pdf' || /\.pdf$/i.test(f.name || '')
 const isImage = (f) => /^image\//.test(f.mime || '') || /\.(jpe?g|png|gif|heic|webp)$/i.test(f.name || '')
 
@@ -134,7 +150,7 @@ export function kindFromName(name) {
   const n = ` ${words(baseName(name)).join(' ')} `
   if (RE.withdraw.test(n)) return { kind: 'other', label: 'withdrawal' }
   const id = RE.passport.test(n) ? 'passport' : RE.birth.test(n) ? 'birth' : RE.idcard.test(n) ? 'idcard' : null
-  if (id) return { kind: RE.parent.test(n) ? 'parent_id' : 'student_id', label: id }
+  if (id) return { kind: RE.parent.test(n) || rawWords(name).some((w) => PARENT_VI.includes(w)) ? 'parent_id' : 'student_id', label: id }
   if (RE.photo.test(n) || (RE.picture.test(n) && isImage({ name }))) return { kind: 'photo', label: 'photo' }
   if (RE.report.test(n)) return { kind: 'other', label: 'report' }
   if (RE.form.test(n)) return { kind: 'form', label: 'form' }
@@ -179,6 +195,7 @@ export function matchDocuments(items, students, links = []) {
       const keep = ids.filter((id) => personOf.get(id).keys.accented.some((w) => raw.has(w)))
       if (keep.length) ids = keep
     }
+    if (ids.length > 1) ids = nearestNames(ids.map((id) => personOf.get(id)), T, max).map((p) => p.id)
     return { max, ids }
   })
   const parentOf = (x) => byId.get(x.parent_id) || null
@@ -188,15 +205,29 @@ export function matchDocuments(items, students, links = []) {
   // and the item sits straight in a class or year folder.
   const weakOne = (x, r) => (r.ids.length === 1 && generic(parentOf(x)) && explainedBy(x, r.ids[0]) ? r.ids : [])
 
-  // Everyone a file or folder anywhere inside names in full (or nearly).
+  // A name that only takes in a student's first name, with a parent's or somebody else's words beside it:
+  // "CCCD Trần Thị Minh Anh" may be a mother, not the student Nguyễn Minh Anh.
+  const doubtful = (x, r) => r.max === 2 && (kindFromName(x.name).kind === 'parent_id' || strangers(tokensOf(x), r.ids.map((id) => personOf.get(id))).length > 0)
+  // Who a name means, given who the folder around it belongs to: a doubtful name in another child's folder
+  // is not that student, and of two students the same words fit (Nguyễn and Trần Minh Anh) the folder's one is meant.
+  const settled = (x, r, around) => {
+    if (!around.length) return r.ids
+    const both = r.ids.filter((id) => around.includes(id))
+    if (!both.length) return doubtful(x, r) ? [] : r.ids
+    const fits = (id) => tokensOf(x).filter((t) => [...personOf.get(id).keys.all].some((w) => sameWord(t, w))).join(' ')
+    return r.ids.filter((id) => both.includes(id) || !both.some((o) => fits(o) === fits(id)))
+  }
+
+  // Everyone a file or folder anywhere inside names in full (or nearly); doubtful names only when there is nobody else.
   const strongInside = memo((f) => {
     const out = new Set()
+    const maybe = new Set()
     for (const c of kids.get(f.id) || []) {
       const r = rankOf(c)
-      if (r.max >= 2) r.ids.forEach((id) => out.add(id))
+      if (r.max >= 2) r.ids.forEach((id) => (doubtful(c, r) ? maybe : out).add(id))
       if (c.is_folder) strongInside(c).forEach((id) => out.add(id))
     }
-    return [...out]
+    return [...(out.size ? out : maybe)]
   }, [])
 
   const ownersOf = memo((f) => {
@@ -204,7 +235,7 @@ export function matchDocuments(items, students, links = []) {
     const r = rankOf(f)
     const inside = strongInside(f)
     let own
-    if (r.max >= 2) own = r.ids
+    if (r.max >= 2) { own = settled(f, r, inside); if (!own.length) own = inside }
     else if (FAMILY.test(tokensOf(f).join(' '))) {
       own = inside
       if (!own.length) {
@@ -233,7 +264,7 @@ export function matchDocuments(items, students, links = []) {
     const fo = folder ? ownersOf(folder) : []
     let ids
     let how
-    if (r.max >= 2) { ids = r.ids; how = 'name' } else if (r.max === 1 && fo.length) {
+    if (r.max >= 2) { ids = settled(f, r, fo); how = 'name'; if (!ids.length) { ids = fo; how = 'folder' } } else if (r.max === 1 && fo.length) {
       const both = r.ids.filter((id) => fo.includes(id))
       ids = both.length ? both : fo
       how = both.length ? 'name' : 'folder'
@@ -248,6 +279,15 @@ export function matchDocuments(items, students, links = []) {
     const was = (placed.get(l.file_id) || []).find((o) => o.id === l.student_id)
     if (!l.hidden) cur.push({ id: l.student_id, how: was ? was.how : 'office', kind: l.kind || null })
     placed.set(l.file_id, cur)
+  }
+  // "Not this student's" goes for every copy of the file, or the next copy would take its place on the list.
+  for (const l of links) {
+    const md5 = l.hidden && byId.get(l.file_id)?.md5
+    if (!md5) continue
+    for (const f of items) {
+      if (f.md5 !== md5 || links.some((x) => x.file_id === f.id && x.student_id === l.student_id)) continue
+      if (placed.has(f.id)) placed.set(f.id, placed.get(f.id).filter((o) => o.id !== l.student_id))
+    }
   }
 
   const byStudent = new Map()

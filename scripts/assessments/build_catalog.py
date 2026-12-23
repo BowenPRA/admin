@@ -457,12 +457,21 @@ def page_count(path):
 
 def main():
     dry = '--dry-run' in sys.argv
+    tops = [a for a in ('cambridge-go', 'drive', 'pra') if '--only' not in sys.argv or a in sys.argv]
+    # private/ is not in git: on a computer without it (or without one of its folders) a build would
+    # write a list with those papers gone from the Assessments tab.
+    absent = [a for a in tops if not any((SRC / a).rglob('*.pdf'))]
+    if absent:
+        sys.exit(f'Nothing written: no PDFs in {SRC} for {", ".join(absent)}. Put the source folders back first.')
     PUBLIC.mkdir(parents=True, exist_ok=True)
-    links_path = OUT / 'drive_links.json'
-    links = json.loads(links_path.read_text(encoding='utf-8')) if links_path.exists() else {}
+    OUT.mkdir(parents=True, exist_ok=True)
+    # Drive links already in the published list are kept when drive_links.json does not have them.
+    links_path, was = OUT / 'drive_links.json', PUBLIC / 'catalog.json'
+    links = {f['drive']: f['id'] for i in json.loads(was.read_text(encoding='utf-8'))['items'] for f in i['files'] if f.get('id')} if was.exists() else {}
+    if links_path.exists():
+        links.update(json.loads(links_path.read_text(encoding='utf-8')))
     review = []
     items = []  # (path, rel, hash, classification)
-    tops = [a for a in ('cambridge-go', 'drive', 'pra') if '--only' not in sys.argv or a in sys.argv]
     classify = {'cambridge-go': classify_go, 'drive': classify_drive, 'pra': classify_pra_own}
     for top in tops:
         for path in sorted((SRC / top).rglob('*')):

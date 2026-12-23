@@ -14,7 +14,7 @@ The Lessons tab is where teachers ask for a lesson or a game for one of their cl
 A teacher who has no requests yet sees two lines at the top of the tab saying how it works. On the Lessons tab each of your classes has a card: how many requests it has and where they are, the latest one, and three buttons.
 
 - **New request** opens the form for that class (the class is already filled in; **Change** picks another). **New request** at the top of the page opens it with a class list.
-- **Next lesson** opens the form filled in from your last request for the class: the same book, the next section with all its pages ticked (and the other book's pages for that section too, when the last request had both), a lesson or a game as last time, and the same length. The card says what it will ask for ("Next lesson asks for Unit 3.6 Changes in energy · pp. 109–113"), and the form says it again at the top. Check it and send.
+- **Next lesson** opens the form filled in from your last request for the class: the same book, the next section with all its pages ticked (and the other book's pages for that section too, when the last request had both), a lesson or a game as last time, and the same length. After a request with several sections of a book it follows the last of them; after a book's last section it opens on that book and asks you to pick. The card says what it will ask for ("Next lesson asks for Unit 3.6 Changes in energy · pp. 109–113"), and the form says it again at the top. Check it and send.
 - **About this class** (the line on the card) holds what the builder should know about the class. Fill it in once; see below.
 
 The form is one screen (rebuilt 10 November 2026). Only the class and one thing to build from are required. Teachers can write in English or Vietnamese.
@@ -96,7 +96,7 @@ Students do the guided review and the practice on PRA Learn, learn.pra.edu.vn. E
 
 - **Student logins** at the top of the Lessons tab opens the window for a class (pick it in the list). The same button is on each class card. For one student, the student window (Students, then the student) has a **PRA Learn login** line.
 - A login belongs to the student, not the class: one login works in every class of their year group. Enrolled and Pending (trial) students can have one; Past students are not listed.
-- **Make logins for the 3 without one** (or **Make logins for all 12** the first time) makes the missing ones. **Make login** on a row makes one.
+- **Make logins for the 3 without one** (or **Make logins for all 12** the first time) makes the missing ones. **Make login** on a row makes one. Nursery and Kindergarten students are not offered a login. Anyone whose login could not be made is listed above the table with the reason.
 - The login name is the student's nickname in The Current, without accents, spaces or capitals: Goku signs in as `goku`, and a child can type it with or without accents. With no nickname, the first name is used. The secret code is the student number with the S and the extra zeros taken off, kept to 3 digits: S0006 is `006`, S0140 is `140`.
 - Two students whose nicknames come out the same cannot both have it. The second is listed under the button with what to do: give one of them a different nickname (Students, then the student), then make the login again. A student with no nickname, first name or student number is listed the same way.
 - Straight after logins are made, a yellow box shows the cards: press **Print 12 cards**. A lost card can be printed again at any time with **Reset code**, because the code never changes.
@@ -138,8 +138,8 @@ Each status has its own colour, on the pill, the row's left edge and the buttons
 
 | Status | What it means |
 |---|---|
-| **Draft** | Saved but not sent, so not in the queue. The office and Seth and Bowen can open it; other teachers cannot. |
-| **Sent** | In the queue, not started. You can still change or cancel it. |
+| **Draft** | Saved but not sent, so not in the queue. It is under **My requests** for the person who made it; the office and Seth and Bowen can open it from its link, but no tab lists it for them. Other teachers cannot see it. |
+| **Sent** | In the queue, not started. You can still change or cancel it. If someone starts on it while you are changing it, your change is saved and the page asks you to write a message. |
 | **Building** | The lesson is being made. |
 | **Question for you** | The builder asked something. Your answer sends the request back to them. The office sees this as "Waiting on the teacher". |
 | **Ready to check** | Built. Look through it, then approve it or ask for changes. |

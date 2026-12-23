@@ -12,6 +12,7 @@
 
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { splitSubjectKey } from '../data/staff'
+import { isLessonClass } from './lessons'
 import { statusOf } from './studentRecords'
 
 export const LEARN_SITE = 'https://learn.pra.edu.vn'
@@ -44,13 +45,14 @@ export function classForStudent(me, student, allClassKeys = []) {
   return allClassKeys.find((k) => splitSubjectKey(k)[1] === yg) || `english:${yg}`
 }
 
-/** Whether a student can have a login: enrolled or Pending (trial students too), not Past. */
-export const canHaveLogin = (student) => statusOf(student) !== 'inactive'
+/** Whether a student can have a login: enrolled or Pending (trial students too), not Past, and Year 1 or older as PRA Learn's classes are. */
+export const canHaveLogin = (student) => statusOf(student) !== 'inactive' && isLessonClass(`english:${student?.level || ''}`)
 
 // ---- errors in words the office can act on ----
 
 const SCHEMA_HINT = 'PRA Learn is not set up in the database yet (C:/Users/sbowe/learn/supabase/learn-schema.sql has not been run).'
 const FUNCTION_HINT = 'Making logins is not set up yet: the learn-accounts function has not been deployed (C:/Users/sbowe/learn/supabase/functions/learn-accounts/README.md).'
+const REACH_HINT = 'The PRA Learn logins could not be reached. Check the internet connection and try again. If it goes on, ask Bowen to check the learn-accounts function in Supabase.'
 
 /** True when the error only means PRA Learn's database part is not there yet. */
 export const notSetUp = (e) => /learn_|schema cache|PGRST202|PGRST205/i.test(e?.message || '') && /does not exist|could not find|schema cache|not found/i.test(e?.message || '')
@@ -74,7 +76,7 @@ async function callFunction(body) {
     const j = await error.context?.json()
     if (j?.error) msg = j.error
     else if (error.context?.status === 404) msg = FUNCTION_HINT
-  } catch { if (error.name === 'FunctionsFetchError' || error.context?.status === 404) msg = FUNCTION_HINT }
+  } catch { if (error.name === 'FunctionsFetchError') msg = REACH_HINT; else if (error.context?.status === 404) msg = FUNCTION_HINT }
   throw new Error(msg)
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, Printer, Eye, EyeOff, Lock, ChevronDown, ChevronUp, Plus, Users, Copy, Check, Languages, AlertTriangle, PenLine } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
@@ -7,6 +7,7 @@ import { partialFrom } from '../../lib/studentRecords'
 import { useAuth } from '../../lib/AuthContext'
 import { db, genId } from '../../lib/db'
 import { loadReportBundle } from '../../lib/report/loaders'
+import { createAutosave, savesSettled, takeUnsaved, skillField, withReportFields, reportFields, saveReportFields } from '../../lib/report/autosave'
 import { subjectByKey, completion, charCount, levelInfo, hasNum, sectionsByTier, missingAreas, buildSection, pctFromRaw, isNA, teacherNameFor, sectionTeacher, hasReviewScores, scheduledHomeroom, reportHomeroom, isHomeroomSignature, templateOf, skillGroupsFor, textLimits, textMinimums, writingFor, fixedDescription, classScores, avg, isPublished, isProgramReport, stayLine, optionalPart, ownLayout, tierOf, teacherGroups } from '../../lib/report/utils'
 import { TIERS } from '../../lib/report/defaults'
 import { reportTitle } from '../../lib/report/strings'
@@ -17,7 +18,7 @@ import ReportPdfPreview, { ReportCheckNotes } from '../../components/report/Repo
 import { wordingIssues } from '../../lib/report/wording'
 import { legalFirstName } from '../../lib/names'
 
-const SAVE_DELAY = 900
+const STALE_MS = 2 * 60 * 1000 // a tab left open longer than this is read again when someone comes back to it
 
 // Browser spell check on everything teachers write.
 const EN = { spellCheck: true, lang: 'en' }
@@ -153,8 +154,13 @@ function NoLongerPrinted({ label, text }) {
   return <p className="mt-1 text-xs text-slate-500"><b className="font-semibold">{label} is no longer printed.</b> What you wrote: “{shown}”. Move it into the comment if you want to keep it.</p>
 }
 
+/** A fresh editor for each report, so nothing typed on one can reach another when only the address changes (the browser's Back list). */
 export default function ReportEditor() {
   const { id } = useParams()
+  return <Editor key={id} id={id} />
+}
+
+function Editor({ id }) {
   const { reportSettings: settings, teachers, schedule } = useData()
   const { me, isHead, canSubject, canHomeroom, displayName } = useAuth()
   const [bundle, setBundle] = useState(null)
@@ -163,6 +169,7 @@ export default function ReportEditor() {
   const [notes, setNotes] = useState({})
   const [err, setErr] = useState('')
   const [saveState, setSaveState] = useState('idle')
+  const [saveError, setSaveError] = useState('')
   const [preview, setPreview] = useState(false)
   const [previewLang, setPreviewLang] = useState('en')
   const [check, setCheck] = useState(null)
@@ -173,71 +180,26 @@ export default function ReportEditor() {
   // `latest` mirrors the three pieces of state so rapid keystrokes always build
   // on the newest value; it is only touched inside event handlers.
   const latest = useRef({ report: null, sections: [], notes: {} })
-  // Autosave. Only the fields that changed are sent, so a report left open does
-  // not write old values over what someone else saved meanwhile. Per key
-  // (the report, each section, each shared note): `waiting` holds the fields
-  // not saved yet, `chains` keeps saves in order, and a failed save is kept and
-  // tried again rather than dropped.
-  const timers = useRef({})
-  const waiting = useRef({})
-  const chains = useRef({})
-  const failed = useRef({})
-
+  // Autosave (lib/report/autosave.js). Only the fields that changed are sent, so a report
+  // left open does not write old values over what someone else saved meanwhile.
+  const [auto] = useState(() => createAutosave({ id }))
+  const loadedAt = useRef(0)
   useEffect(() => {
-    loadReportBundle(id, settings).then((b) => {
-      const notesMap = Object.fromEntries(b.courseNotes.map((n) => [n.subject_key, n]))
-      latest.current = { report: b.report, sections: b.sections, notes: notesMap }
-      setBundle(b); setReport(b.report); setSections(b.sections); setNotes(notesMap)
-    }).catch((e) => setErr(e.message))
-  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps -- load once per report; a settings refresh must not reset the editor
+    auto.open((state, message) => { setSaveState(state); setSaveError(message) })
+    return () => { auto.close() }
+  }, [auto])
 
-  const runKey = useCallback(function run(key) {
-    clearTimeout(timers.current[key])
-    const job = waiting.current[key]
-    if (!job) return chains.current[key] || Promise.resolve()
-    delete waiting.current[key]
-    chains.current[key] = (chains.current[key] || Promise.resolve())
-      .then(() => job.save(job.fields))
-      .then(() => { delete failed.current[key] }, (e) => {
-        console.error(e)
-        const tries = (failed.current[key] || 0) + 1
-        failed.current[key] = tries
-        // Keep what was not saved (newer typing wins) and try again shortly, a few times.
-        // The retry sends what is in the boxes now, not this save's older copy:
-        // a later save may have gone through since, and must not be undone.
-        const now = job.current() || {}
-        const fields = Object.fromEntries(Object.keys(job.fields).map((k) => [k, k in now ? now[k] : job.fields[k]]))
-        waiting.current[key] = { ...job, fields: { ...fields, ...(waiting.current[key]?.fields || {}) } }
-        if (tries <= 3 && !timers.current[`retry:${key}`]) timers.current[`retry:${key}`] = setTimeout(() => { delete timers.current[`retry:${key}`]; run(key) }, 4000)
-      })
-      .then(() => {
-        if (Object.keys(failed.current).length) setSaveState('error')
-        // "Saved ✓" for a moment, then "All changes saved" stays up until the next edit.
-        else if (!Object.keys(waiting.current).length) { setSaveState('saved'); setTimeout(() => setSaveState((st) => (st === 'saved' ? 'synced' : st)), 2500) }
-      })
-    return chains.current[key]
-  }, [])
-  // `current` returns the newest copy of what the key saves (from `latest`), for a retry.
-  const queue = useCallback((key, fields, save, current) => {
-    waiting.current[key] = { save, current, fields: { ...(waiting.current[key]?.fields || {}), ...fields } }
-    setSaveState('saving')
-    clearTimeout(timers.current[key])
-    timers.current[key] = setTimeout(() => runKey(key), SAVE_DELAY)
-  }, [runKey])
-  /** Saves everything still waiting, e.g. before the PDF (which reads the saved report) opens. */
-  const flush = useCallback(() => Promise.all(Object.keys(waiting.current).map(runKey)), [runKey])
-  // Leaving the page saves what is waiting; closing the tab mid-save asks first.
-  useEffect(() => {
-    const onLeave = (e) => { if (!Object.keys(waiting.current).length) return; flush(); e.preventDefault(); e.returnValue = '' }
-    window.addEventListener('beforeunload', onLeave)
-    const held = timers.current
-    return () => { window.removeEventListener('beforeunload', onLeave); flush(); Object.values(held).forEach(clearTimeout) }
-  }, [flush])
+  const show = (b) => {
+    const notesMap = Object.fromEntries(b.courseNotes.map((n) => [n.subject_key, n]))
+    latest.current = { report: b.report, sections: b.sections, notes: notesMap }
+    loadedAt.current = Date.now()
+    setBundle(b); setReport(b.report); setSections(b.sections); setNotes(notesMap)
+  }
   const openPdf = async (e, lang) => {
-    if (!Object.keys(waiting.current).length) return // nothing unsaved: the link opens as usual
+    if (!auto.unsaved()) return // nothing unsaved: the link opens as usual
     e.preventDefault()
     const tab = window.open('', '_blank')
-    await flush()
+    await auto.flush()
     const url = `${window.location.href.split('#')[0]}#/print/report/${id}${lang ? `?lang=${lang}` : ''}`
     if (tab) tab.location = url; else window.location.assign(url)
   }
@@ -245,14 +207,14 @@ export default function ReportEditor() {
   const pdfBundle = useMemo(() => bundle && { ...bundle, report, sections, courseNotes: Object.values(notes) }, [bundle, report, sections, notes])
 
   const patchReport = (p) => {
-    const n = { ...latest.current.report, ...p }; latest.current.report = n; setReport(n)
-    queue('report', p, (fields) => db.reports.patch(n.id, fields), () => latest.current.report)
+    const n = withReportFields(latest.current.report, p); latest.current.report = n; setReport(n)
+    auto.queue('report', p, (fields) => saveReportFields(db, n.id, fields), () => reportFields(latest.current.report))
   }
   const patchSection = (sid, p) => {
     const fields = { ...p, updated_by: me?.email || null }
     const list = latest.current.sections.map((s) => (s.id === sid ? { ...s, ...fields } : s))
     latest.current.sections = list; setSections(list)
-    queue(`section:${sid}`, fields, (f) => db.sections.patch(sid, f), () => latest.current.sections.find((s) => s.id === sid))
+    auto.queue(`section:${sid}`, fields, (f) => db.sections.patch(sid, f), () => latest.current.sections.find((s) => s.id === sid))
   }
   const patchNote = (key, p) => {
     const r = latest.current.report
@@ -263,8 +225,43 @@ export default function ReportEditor() {
     const map = { ...latest.current.notes, [key]: n }; latest.current.notes = map; setNotes(map)
     // Only the changed fields are sent, so an editor left open does not wipe a
     // translation or another teacher's text saved since it loaded.
-    queue(`note:${key}`, { ...where, ...p }, (fields) => db.courseNotes.save(fields), () => latest.current.notes[key])
+    auto.queue(`note:${key}`, { ...where, ...p }, (fields) => db.courseNotes.save(fields), () => latest.current.notes[key])
   }
+  // What an earlier editor of this report could not save (the connection dropped, then the page
+  // was left) goes back in its boxes and is saved from here.
+  const restore = (unsaved) => {
+    for (const [key, fields] of Object.entries(unsaved)) {
+      const [kind, ...rest] = key.split(':')
+      const of = rest.join(':')
+      if (kind === 'report') patchReport(fields)
+      else if (kind === 'section' && latest.current.sections.some((s) => s.id === of)) patchSection(of, fields)
+      else if (kind === 'note') patchNote(of, fields)
+    }
+  }
+  useEffect(() => {
+    let alive = true
+    // The editor just left may still be saving: this one starts from what it wrote.
+    savesSettled().then(() => loadReportBundle(id, settings)).then((b) => {
+      if (!alive) return
+      show(b)
+      restore(takeUnsaved(id))
+    }).catch((e) => { if (alive) setErr(e.message) })
+    return () => { alive = false }
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps -- load once per report; a settings refresh must not reset the editor
+
+  // A tab left open is read again when someone comes back to it (as DataContext does), so what
+  // they correct next starts from what colleagues have written since. Never over unsaved typing.
+  useEffect(() => {
+    let alive = true
+    const onShow = () => {
+      if (document.visibilityState !== 'visible' || !loadedAt.current || Date.now() - loadedAt.current < STALE_MS || auto.unsaved()) return
+      const typed = auto.edits()
+      loadReportBundle(id, settings).then((b) => { if (alive && auto.edits() === typed) show(b) }).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => { alive = false; document.removeEventListener('visibilitychange', onShow) }
+  }, [auto, id, settings])
+
   const [adding, setAdding] = useState('')
   const addArea = async (key) => {
     if (adding) return
@@ -383,6 +380,7 @@ export default function ReportEditor() {
             {bi && <Link to={`/print/report/${id}?lang=vi`} target="_blank" className="btn-primary" title="Open the PDF to print or save" onClick={(e) => openPdf(e, 'vi')}><Printer size={16} /> Tiếng Việt PDF</Link>}
           </div>
           {published && !isHead && <div className="mt-1 text-xs font-semibold text-amber-700">This report is {report.status === 'sent' ? 'sent' : 'published'}. Only the head teacher can change it now.</div>}
+          {saveState === 'error' && <div className="mt-1 text-xs font-semibold text-red-600">Not saved yet{saveError ? ` (${saveError})` : ''}. What you typed is still here and is tried again every few seconds: keep this page open.</div>}
           {preview && <ReportCheckNotes check={check} lang={shownLang} className="mt-1 hidden xl:block" />}
         </div>
 
@@ -475,7 +473,7 @@ export default function ReportEditor() {
                     {g.items.map((it) => (
                       <div key={it.key} className="rounded-xl border border-slate-200 p-3">
                         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"><Icon name={it.icon} size={15} className="text-pra-navy" /> {it.name}</div>
-                        <LevelPicker size="sm" levels={levels} value={report.skills?.[it.key]} disabled={!homeroomOk} onChange={(v) => patchReport({ skills: { ...(report.skills || {}), [it.key]: v } })} />
+                        <LevelPicker size="sm" levels={levels} value={report.skills?.[it.key]} disabled={!homeroomOk} onChange={(v) => patchReport({ [skillField(it.key)]: v })} />
                       </div>
                     ))}
                   </div>

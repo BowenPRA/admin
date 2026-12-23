@@ -6,8 +6,7 @@ import { useAuth } from '../../lib/AuthContext'
 import { Field, Modal, TextArea, TextInput } from '../ui'
 import { createEvent, folderIdFromLink } from '../../lib/drivePhotos'
 import { photoError } from '../../lib/eventPhotos'
-
-const today = () => new Date().toISOString().slice(0, 10)
+import { todayISO as today } from '../../lib/money'
 
 // "New event…": an event made here in the tab, from any office computer. Its photos come
 // later, from the Drive folder named here or from this computer (Add photos on the event page).

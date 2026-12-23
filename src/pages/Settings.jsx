@@ -30,6 +30,7 @@ function SettingsForm({ data }) {
   const { isSuper } = useAuth()
   const [fees, setFees] = useState(() => structuredClone(data.fees))
   const [cal, setCal] = useState(() => structuredClone(data.calendar))
+  const [start, setStart] = useState(() => structuredClone({ fees: data.fees, calendar: data.calendar })) // as last loaded or saved
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [failed, setFailed] = useState(false)
@@ -41,21 +42,28 @@ function SettingsForm({ data }) {
   const save = async () => {
     setBusy(true); setMsg(''); setFailed(false)
     try {
+      // Only the part that was changed: saving both would undo what a colleague changed in the other one
+      // meanwhile, and a calendar nobody touched would stop following the one in lib/fees.js.
+      const changed = (mine, loaded) => JSON.stringify(mine) !== JSON.stringify(loaded)
       const c = { ...cal, quarters: cal.quarters.map((q) => ({ ...q, days: Number(q.days) || 0, months: Number(q.months) || 0 })), months: cal.months.map((m) => ({ ...m, days: Number(m.days) || 0 })) }
-      await db.setFees(fees); await db.setCalendar(c); await data.refresh(); setMsg(t('saved'))
+      if (changed(fees, start.fees)) await db.setFees(fees)
+      if (changed(c, start.calendar)) await db.setCalendar(c)
+      setStart(structuredClone({ fees, calendar: c }))
+      await data.refresh(); setMsg(t('saved'))
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const reset = () => { if (confirm(t('resetDefaults') + '?')) { setFees(structuredClone(DEFAULT_FEES)); setCal(structuredClone(DEFAULT_CALENDAR)) } }
 
   const importRoster = async (file) => {
     if (!file) return
-    setBusy(true)
+    setBusy(true); setMsg(''); setFailed(false)
     try {
       const rows = await readRosterFile(file)
-      const existing = new Set(data.students.map((s) => s.full_name.toLowerCase()))
+      const existing = new Set(data.students.map((s) => (s.full_name || '').toLowerCase()))
       let n = 0
       for (const r of rows) {
         if (existing.has(r.full_name.toLowerCase())) continue
+        existing.add(r.full_name.toLowerCase()) // a name that is in the file twice
         const lvl = LEVELS.find((l) => l.toLowerCase() === r.level.toLowerCase()) || 'Year 1'
         await db.students.save({ full_name: r.full_name, nickname: r.nickname, level: lvl, program: 'regular', active: true, dob: null, nationality: r.nationality, notes: r.dob ? `DOB ${r.dob}` : '' })
         n++
@@ -68,7 +76,7 @@ function SettingsForm({ data }) {
     setBusy(true); setMsg(''); setFailed(false)
     try {
       const [invoices, payments] = await Promise.all([db.invoices.list(), db.payments.list()])
-      exportWorkbook({ invoices, payments, students: data.students, families: data.families, calendar: data.calendar })
+      await exportWorkbook({ invoices, payments, students: data.students, families: data.families, calendar: data.calendar })
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
 
@@ -187,7 +195,7 @@ function SettingsForm({ data }) {
         <div className="flex flex-wrap gap-2">
           <button className="btn-secondary" onClick={doExport}><Download size={16} /> {t('export')}</button>
           <button className="btn-secondary" disabled={busy} onClick={exportStudents}><FileSpreadsheet size={16} /> {t('exportStudentList')}</button>
-          <label className="btn-secondary cursor-pointer"><Upload size={16} /> {t('importRoster')}<input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => importRoster(e.target.files?.[0])} /></label>
+          <label className="btn-secondary cursor-pointer"><Upload size={16} /> {t('importRoster')}<input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { importRoster(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
       </Card>
 

@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CalendarDays, Flag, Hand, Pencil, Send, Trash2, UserRound } from 'lucide-react'
-import { genId } from '../../lib/db'
+import { db, genId } from '../../lib/db'
 import { fmtDay } from '../../lib/leads'
 import { CLAUDE, PRIORITIES, TODO_STATUSES, assignable, dueText, isOpen, statusOf, whoName } from '../../lib/todos'
-import { prepareTodoFile, removeTodoFiles, uploadTodoFile } from '../../lib/todoFiles'
+import { mergeFiles, prepareTodoFile, removeTodoFiles, uploadTodoFile } from '../../lib/todoFiles'
 import { useToast } from '../../lib/toast'
 import { Avatar, Field, TextInput, Select, TextArea, Modal } from '../ui'
 import TodoFiles from './TodoFiles'
@@ -41,14 +41,14 @@ function Fact({ icon: Icon, tone, label, children }) {
  */
 export default function TodoModal({ value, ...props }) {
   const [editing, setEditing] = useState(!value.id)
+  const [note, setNote] = useState('') // kept here, so a note half written is still there after Edit
   return editing
     ? <TodoForm value={value} {...props} onCancel={value.id ? () => setEditing(false) : props.onClose} onSaved={() => setEditing(false)} />
-    : <TodoView value={value} {...props} onEdit={() => setEditing(true)} />
+    : <TodoView value={value} {...props} note={note} setNote={setNote} onEdit={() => setEditing(true)} />
 }
 
-function TodoView({ value: x, teachers, today, canDelete, saving, onClose, onStatus, onDelete, onNote, onEdit, t, lang }) {
+function TodoView({ value: x, note, setNote, teachers, today, canDelete, saving, onClose, onStatus, onDelete, onNote, onEdit, t, lang }) {
   const toast = useToast()
-  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const updates = x.updates || []
   const files = x.files || []
@@ -151,10 +151,16 @@ function TodoView({ value: x, teachers, today, canDelete, saving, onClose, onSta
   )
 }
 
-function TodoForm({ value, teachers, onClose, onCancel, onSave, onSaved, t, lang }) {
+function TodoForm({ value: live, teachers, onClose, onCancel, onSave, onSaved, t, lang }) {
   const toast = useToast()
+  // The task as it was when the form opened: what is saved is what differs from it, so a change
+  // that comes in from someone else while the form is open is not undone.
+  const [value] = useState(live)
   const [s, setS] = useState(value)
   const [busy, setBusy] = useState(false)
+  // Kept for a second try after a failed one: a new task's id, and the files already stored.
+  const newId = useRef(null)
+  const uploaded = useRef(new Map())
   const set = (k) => (v) => setS((cur) => ({ ...cur, [k]: v }))
   const isNew = !s.id
   const people = assignable(teachers)
@@ -177,14 +183,17 @@ function TodoForm({ value, teachers, onClose, onCancel, onSave, onSaved, t, lang
     if (invalid) return
     if (!isNew && !Object.keys(changed).length && !filesChanged) return onCancel()
     return run(async () => {
-      const id = s.id || genId()
+      const id = s.id || (newId.current ||= genId())
       // Files picked in this form are stored now; the ones already saved are kept as they are.
       const stored = []
-      for (const f of files) stored.push(f.blob ? await uploadTodoFile(id, f) : f)
-      const gone = (value.files || []).filter((f) => f.path && !stored.some((x) => x.path === f.path))
+      for (const f of files) {
+        if (f.blob && !uploaded.current.has(f)) uploaded.current.set(f, await uploadTodoFile(id, f))
+        stored.push(f.blob ? uploaded.current.get(f) : f)
+      }
+      const gone = [...(value.files || []), ...uploaded.current.values()].filter((f) => f.path && !stored.some((x) => x.path === f.path))
       const saved = await onSave(isNew
         ? { ...s, id, title: s.title.trim(), files: stored }
-        : { id, ...changed, ...(filesChanged ? { files: stored } : {}) })
+        : { id, ...changed, ...(filesChanged ? { files: mergeFiles((await db.todos.get(id))?.files, value.files, stored) } : {}) })
       if (saved && gone.length) removeTodoFiles(gone).catch((err) => console.warn('Task files not removed:', err.message))
       if (saved && !isNew) onSaved()
     })

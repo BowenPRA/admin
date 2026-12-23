@@ -1,0 +1,254 @@
+// The database rules, tried for real: every file in supabase/ is loaded, in the order of
+// supabase/README.md, into a throwaway Postgres in memory (PGlite), and each kind of login
+// then tries what it may and may not do. Made-up people only; nothing here touches Supabase.
+//
+// PGlite is not a dependency of this app. It is borrowed from the PRA Learn folder when that is
+// on the computer; without it every test here is skipped.
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+const PGLITE = join(homedir(), 'learn', 'node_modules', '@electric-sql', 'pglite', 'dist')
+const here = existsSync(join(PGLITE, 'index.js'))
+const dir = join(import.meta.dirname, '..', 'supabase')
+
+// The date in the name decides the order; files of one date that need another first are listed.
+const FIRST = ['schema.sql', 'reports.sql']
+const SAME_DAY = [
+  'updates-2026-09-15.sql', 'updates-2026-09-15-legal-names.sql', 'updates-2026-09-15-report-tiers.sql',
+  'updates-2026-09-28-event-photos.sql', 'updates-2026-09-28-event-photos-website.sql',
+  'updates-2026-09-30-leads.sql', 'updates-2026-09-30-website-forms.sql', 'updates-2026-09-30-enrollments.sql',
+  'updates-2026-10-01-enrollment-fix.sql', 'updates-2026-10-01-enrollment-schools-documents.sql', 'updates-2026-10-01-receipt-numbers.sql',
+  'updates-2026-10-01-todos.sql', 'updates-2026-10-01-todo-delete.sql', 'updates-2026-10-01-travel.sql',
+  'updates-2026-10-22-ey-questions.sql', 'updates-2026-10-22-mail.sql',
+  'updates-2026-10-23-report-send.sql', 'updates-2026-10-23-report-drafts.sql', 'updates-2026-10-23-signatures.sql',
+  'updates-2026-11-05-enrollment-guard.sql', 'updates-2026-11-05-lessons.sql', 'updates-2026-11-05-lessons-mail.sql',
+]
+const day = (f) => f.match(/\d{4}-\d\d-\d\d/)?.[0] || ''
+const place = (f) => (SAME_DAY.includes(f) ? SAME_DAY.indexOf(f) : 999)
+const files = () => [...FIRST, ...readdirSync(dir).filter((f) => f.startsWith('updates-') && f.endsWith('.sql'))
+  .sort((a, b) => day(a).localeCompare(day(b)) || place(a) - place(b) || a.localeCompare(b))]
+
+// What Supabase has before our files run: the three API roles, its default grants, auth and storage.
+const SUPABASE = `
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+create schema auth; grant usage on schema auth to anon, authenticated, service_role;
+create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
+create function auth.role() returns text language sql stable as $$ select auth.jwt() ->> 'role' $$;
+grant execute on all functions in schema auth to anon, authenticated, service_role;
+create schema storage; grant usage on schema storage to anon, authenticated, service_role;
+create table storage.buckets (id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text,
+  owner uuid default nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', '')::uuid, created_at timestamptz default now(), unique (bucket_id, name));
+alter table storage.objects enable row level security; alter table storage.buckets enable row level security;
+grant all on storage.objects, storage.buckets to anon, authenticated, service_role;
+create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+grant execute on all functions in schema storage to anon, authenticated, service_role;`
+
+const id = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const ROWS = `
+insert into adm_teachers (email, name, title, role, subjects, homeroom_groups, active) values
+  ('teacher@pra-test.invalid', 'Test Teacher', 'Ms.', 'teacher', array['math:Year 5'], array['Year 5'], true),
+  ('left@pra-test.invalid', 'Test Left', 'Mr.', 'teacher', array['math:Year 5'], array['Year 5'], false);
+insert into adm_families (id, name, email) values ('${id(1)}', 'Test family', 'parent@family-test.invalid');
+insert into adm_students (id, family_id, full_name, first_name, level, status, active, dob) values
+  ('${id(2)}', '${id(1)}', 'Test Student', 'Test', 'Year 5', 'active', true, '2015-03-04');
+insert into adm_leads (id, family, email, stage) values ('${id(3)}', 'Test lead', 'lead@family-test.invalid', 'new');
+insert into adm_invoices (id, number, family_id, total) values ('${id(4)}', 'TEST-1', '${id(1)}', 1000);
+insert into adm_payments (invoice_id, amount) values ('${id(4)}', 500);
+insert into adm_settings (key, value) values ('fees', '{}'), ('reports', '{}');
+insert into adm_reports (id, student_id, school_year, period_label, year_group, status) values
+  ('${id(5)}', '${id(2)}', '2026-2027', 'Quarter 1', 'Year 5', 'draft'), ('${id(6)}', '${id(2)}', '2026-2027', 'Quarter 2', 'Year 5', 'sent');
+insert into adm_enrollments (id, submission_id, source, student_name) values ('${id(7)}', 'test-1', 'import', 'An Nguyen');
+insert into adm_enrollment_private (enrollment_id) values ('${id(7)}');
+insert into adm_newsletters (id, edition, issue_date, school_year, slug) values ('${id(8)}', 'post', '2026-12-18', '2026-2027', 'test-issue');
+insert into adm_newsletter_parts (newsletter_id, type) values ('${id(8)}', 'story');
+insert into adm_eca_terms (id, name, from_date, to_date) values ('${id(9)}', 'Test term', '2026-10-20', '2026-12-18');
+insert into adm_eca_activities (id, term_id, name, weekday, teacher_email) values
+  ('${id(10)}', '${id(9)}', 'Games', 1, 'teacher@pra-test.invalid'), ('${id(11)}', '${id(9)}', 'Chess', 2, 'left@pra-test.invalid'), ('${id(12)}', '${id(9)}', 'Art', 3, 'stranger@pra-test.invalid');
+insert into adm_photo_events (id, slug, name) values ('${id(13)}', 'test-event', 'Test event');
+insert into adm_event_photos (id, event_id, code) values ('${id(14)}', '${id(13)}', 'p1');
+insert into adm_todos (title) values ('Test task');
+insert into adm_signatures (person, image) values ('teacher@pra-test.invalid', 'data:image/png;base64,AAAA');
+insert into adm_staff (id, name) values ('${id(15)}', 'Test Person');
+insert into adm_staff_days (staff_id, on_date) values ('${id(15)}', '2026-12-21');
+insert into adm_incidents (id, kind, happened_on, student_ids) values ('${id(16)}', 'student', '2026-12-01', array['${id(2)}'::uuid]), ('${id(17)}', 'staff', '2026-12-01', '{}');`
+
+const login = (email, role) => ({ role: 'authenticated', sub: id(900 + email.length), email, app_metadata: role ? { role } : {} })
+const WHO = {
+  nobody: { role: 'anon' },
+  stranger: login('stranger@pra-test.invalid'), // open sign-up: signed in, on no list
+  student: login('otter27@learn.pra.edu.vn', 'student'),
+  left: login('left@pra-test.invalid', 'teacher'),
+  teacher: login('teacher@pra-test.invalid', 'teacher'),
+  office: login('office@pra-test.invalid', 'admin'),
+  head: login('head@pra-test.invalid', 'head'),
+  triage: login('triage@pra-test.invalid', 'triage'),
+  photos: login('photos@pra-test.invalid', 'photos'),
+}
+
+let db
+/** Runs one statement as a login, then takes it back (unless keep). Gives { rows } or { refused }. */
+async function as(who, sql, params = [], keep = false) {
+  await db.exec('begin')
+  let end = 'rollback'
+  try {
+    await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(WHO[who])])
+    await db.exec(`set local role ${who === 'nobody' ? 'anon' : 'authenticated'}`)
+    const { rows } = await db.query(sql, params)
+    if (keep) end = 'commit'
+    return { rows }
+  } catch (e) { return { refused: e.message } } finally { await db.exec(end) }
+}
+const count = async (who, table) => { const r = await as(who, `select count(*)::int n from ${table}`); return r.refused ? 0 : r.rows[0].n }
+const tables = async () => (await db.query(`select relname t from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1`)).rows.map((r) => r.t)
+
+describe.skipIf(!here)('database rules', () => {
+  beforeAll(async () => {
+    const load = (p) => import(/* @vite-ignore */ pathToFileURL(join(PGLITE, p)).href)
+    const [{ PGlite }, { pgcrypto }] = [await load('index.js'), await load('contrib/pgcrypto.js')]
+    db = new PGlite({ extensions: { pgcrypto } })
+    await db.exec(SUPABASE)
+    for (const f of files()) {
+      try { await db.exec(readFileSync(join(dir, f), 'utf8')) } catch (e) { throw new Error(`${f}: ${e.message}`, { cause: e }) }
+    }
+    await db.exec(ROWS)
+    const { rows } = await db.query('select id from storage.buckets')
+    for (const b of rows) await db.query('insert into storage.objects (bucket_id, name, owner) values ($1, $2, null)', [b.id, `${id(99)}/1-test.jpg`])
+  }, 240000)
+
+  it('the newest file runs twice', async () => {
+    await db.exec(readFileSync(join(dir, 'updates-2026-12-22-review.sql'), 'utf8'))
+    expect((await db.query(`select count(*)::int n from adm_students where full_name like 'Zz%'`)).rows[0].n).toBe(0)
+  }, 60000)
+
+  // Sign-up is open and the students' site shares the project: being signed in proves nothing.
+  // Tables are found by name, so one added later is checked too.
+  it('every table has its row rules switched on', async () => {
+    expect((await db.query(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`)).rows).toEqual([])
+  })
+  it('nobody outside the staff reads, changes or deletes a row of any table', async () => {
+    for (const t of await tables()) {
+      for (const who of ['nobody', 'stranger', 'student', 'left']) {
+        const own = who === 'left' && t === 'adm_room_bookings' // a booking they made themselves
+        expect([t, who, await count(who, t)]).toEqual([t, who, 0])
+        const gone = await as(who, `delete from ${t} where true returning 1`)
+        if (!own) expect([t, who, gone.rows?.length || 0]).toEqual([t, who, 0])
+      }
+    }
+  }, 60000)
+  it('nobody outside the staff opens a stored file', async () => {
+    for (const who of ['nobody', 'stranger', 'student', 'left']) expect([who, await count(who, 'storage.objects')]).toEqual([who, 0])
+  })
+  it('only the newsletter folder is public', async () => {
+    expect((await db.query('select id from storage.buckets where public')).rows).toEqual([{ id: 'newsletter' }])
+  })
+
+  it('functions that run with full rights have a fixed search path', async () => {
+    expect((await db.query(`select p.oid::regprocedure::text f from pg_proc p where pronamespace = 'public'::regnamespace and prosecdef and coalesce(array_to_string(proconfig, ','), '') !~ 'search_path'`)).rows).toEqual([])
+  })
+  it('without a login, only the website and the mailer can call a function with full rights', async () => {
+    const { rows } = await db.query(`select p.proname f from pg_proc p where pronamespace = 'public'::regnamespace and prosecdef and prorettype <> 'trigger'::regtype
+      and has_function_privilege('anon', p.oid, 'execute') order by 1`)
+    // Each answers only about the caller, or saves one checked form, or needs the mailer's key.
+    const open = ['adm_enroll_submit', 'adm_enroll_upload_ok', 'adm_mailer_build', 'adm_mailer_claim', 'adm_mailer_done', 'adm_mailer_due', 'adm_mailer_ok',
+      'adm_newsletter_seen', 'adm_newsletters_public', 'adm_web_submit',
+      // Yes/no about the caller: PRA Learn's current-hardening.sql closes these on the live database.
+      'adm_can_attendance', 'adm_can_eca', 'adm_can_homeroom', 'adm_can_incident', 'adm_can_incident_folder', 'adm_can_signature', 'adm_can_subject', 'adm_can_subject_in_report',
+      'adm_can_travel', 'adm_is_head', 'adm_is_report_staff', 'adm_newsletter_can_edit', 'adm_newsletter_office']
+    expect(rows.map((r) => r.f).filter((f) => !open.includes(f))).toEqual([])
+  })
+
+  it('a teacher reads no money, families, leads, forms, staff log or tasks', async () => {
+    for (const t of ['adm_families', 'adm_invoices', 'adm_payments', 'adm_leads', 'adm_enrollments', 'adm_enrollment_private', 'adm_staff', 'adm_staff_days', 'adm_todos', 'adm_mail_queue', 'adm_drive_files', 'adm_photo_events']) {
+      expect([t, await count('teacher', t)]).toEqual([t, 0])
+    }
+    expect(await count('teacher', 'adm_students')).toBe(1)
+    expect((await as('teacher', 'select kind from adm_incidents')).rows).toEqual([{ kind: 'student' }]) // never one about staff
+  })
+  it('the office reads them, and changes everything but the reports and the Teachers page', async () => {
+    for (const t of ['adm_families', 'adm_invoices', 'adm_payments', 'adm_leads', 'adm_enrollments', 'adm_enrollment_private', 'adm_staff', 'adm_todos']) expect([t, await count('office', t)]).toEqual([t, 1])
+    expect((await as('office', `update adm_students set nickname = 'T' where true returning 1`)).rows).toHaveLength(1)
+    expect((await as('office', `update adm_teachers set role = 'head' where true returning 1`)).rows).toHaveLength(0)
+    expect((await as('office', `update adm_reports set glance = 'x' where true returning 1`)).rows).toHaveLength(0)
+  })
+
+  const report = (status) => [`insert into adm_reports (student_id, school_year, period_label, year_group, status) values ('${id(2)}', '2026-2027', 'Quarter 3', 'Year 5', $1) returning status`, [status]]
+  it('only a head makes or changes a published or sent report', async () => {
+    for (const s of ['published', 'sent']) {
+      expect((await as('teacher', ...report(s))).refused).toMatch(/row-level security/)
+      expect((await as('head', ...report(s))).rows).toEqual([{ status: s }])
+    }
+    expect((await as('teacher', ...report('draft'))).rows).toEqual([{ status: 'draft' }])
+    // Saving is an upsert in the app (lib/db.js): the teacher's own draft still saves, a sent one does not.
+    const save = (n, status) => as('teacher', `insert into adm_reports (id, student_id, school_year, period_label, year_group, status) values ('${id(n)}', '${id(2)}', '2026-2027', 'Quarter ${n - 4}', 'Year 5', '${status}')
+      on conflict (id) do update set status = excluded.status returning status`)
+    expect((await save(5, 'ready')).rows).toEqual([{ status: 'ready' }])
+    expect((await save(6, 'draft')).refused).toMatch(/row-level security/)
+  })
+
+  it('an ECA is run by its teacher while they are on staff, and by nobody else', async () => {
+    const mark = (n) => `insert into adm_eca_attendance (activity_id, student_id, date) values ('${id(n)}', '${id(2)}', '2026-12-07')`
+    expect((await as('teacher', mark(10))).refused).toBeUndefined()
+    expect((await as('teacher', mark(11))).refused).toMatch(/row-level security/)
+    expect((await as('left', mark(11))).refused).toMatch(/row-level security/)
+    expect((await as('stranger', mark(12))).refused).toMatch(/row-level security/)
+    expect((await as('office', mark(12))).refused).toBeUndefined()
+  })
+
+  it('the email about a newsletter Claude has checked is written by the database only', async () => {
+    const call = `select adm_newsletter_claude_mail(jsonb_populate_record(null::adm_newsletters, '{"id": "${id(8)}", "edition": "post", "issue_date": "2026-12-18"}'), '{"status": "done", "asked_by": "office@pra.edu.vn"}')`
+    for (const who of ['nobody', 'stranger', 'teacher', 'office']) expect((await as(who, call)).refused).toMatch(/permission denied/)
+  })
+
+  it('the photos login never signs a photo off', async () => {
+    expect((await as('photos', `update adm_event_photos set title = 'Test' where true returning 1`)).rows).toHaveLength(1)
+    expect((await as('photos', 'update adm_event_photos set cleared = true where true')).refused).toMatch(/sign-off/)
+    expect((await as('photos', 'delete from adm_event_photos where true returning 1')).rows).toHaveLength(0)
+  })
+  it('the triage login reads leads and tasks, deletes nothing, and sees no student', async () => {
+    expect([await count('triage', 'adm_leads'), await count('triage', 'adm_todos'), await count('triage', 'adm_students'), await count('triage', 'adm_families')]).toEqual([1, 1, 0, 0])
+    for (const t of ['adm_leads', 'adm_todos']) expect((await as('triage', `delete from ${t} where true returning 1`)).rows).toHaveLength(0)
+  })
+
+  it('student codes go on past four digits', async () => {
+    const add = (name) => as('office', `insert into adm_students (full_name, level, student_code) values ('${name}', 'Year 1', null) returning student_code c`, [], true)
+    expect((await add('Test One')).rows[0].c).toBe('S0002')
+    await db.exec(`insert into adm_students (full_name, level, student_code) values ('Test Long', 'Year 1', 'S20260001')`)
+    expect((await add('Test Two')).rows[0].c).toBe('S20260002')
+    expect((await add('Test Three')).rows[0].c).toBe('S20260003')
+    await db.exec(`delete from adm_students where full_name in ('Test One', 'Test Long', 'Test Two', 'Test Three')`)
+  })
+
+  it('a form from the website changes nothing already in The Current', async () => {
+    const form = (n, first, last, dob, email) => as('nobody', 'select adm_enroll_submit($1)', [JSON.stringify({
+      submission_id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, terms: true, applying_for: 'Academic Year 26-27',
+      student: { first, last, dob }, parents: [{ first: 'An', last: 'Test', email }] })], true)
+    const all = async () => (await db.query('select (select count(*)::int from adm_students) s, (select count(*)::int from adm_families) f')).rows[0]
+    const before = await all()
+    expect((await form(1, 'Test', 'Student', '2015-03-04', 'someone@else-test.invalid')).refused).toBeUndefined() // the child on the list
+    expect((await form(2, 'Made', 'Up', '2016-01-01', 'parent@family-test.invalid')).refused).toBeUndefined() // a family on the list
+    expect(await all()).toEqual(before)
+    expect((await db.query(`select parents_email from adm_students where id = '${id(2)}'`)).rows[0].parents_email).toBeNull()
+    expect((await form(3, 'New', 'Child', '2019-02-03', 'new@family-test.invalid')).refused).toBeUndefined()
+    expect(await all()).toEqual({ s: before.s + 1, f: before.f + 1 })
+  })
+
+  it('a thank-you email never carries a link somebody typed as their name', async () => {
+    const send = (name, email) => as('nobody', 'select adm_web_submit($1)', [JSON.stringify({ want: 'question', name, email, message: 'Hello' })], true)
+    await send('An https://link-test.invalid/x', 'one@family-test.invalid')
+    await send('Nguyễn Minh Anh', 'two@family-test.invalid')
+    const { rows } = await db.query(`select kind, to_addr a, body b, html h from adm_mail_queue where kind in ('web_family', 'web_office')`)
+    const family = (a) => rows.find((r) => r.kind === 'web_family' && r.a === a)
+    expect(family('one@family-test.invalid').b).toContain('Dear An,')
+    expect(family('one@family-test.invalid').h).not.toContain('link-test')
+    expect(family('two@family-test.invalid').b).toContain('Dear Nguyễn Minh Anh,')
+    expect(rows.some((r) => r.kind === 'web_office' && r.b.includes('link-test'))).toBe(true) // the office still sees it
+  })
+})

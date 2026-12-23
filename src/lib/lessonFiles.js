@@ -40,7 +40,10 @@ export async function prepareLessonFile(file) {
   const type = file.type === 'application/pdf' || ext === 'pdf' ? 'application/pdf' : OFFICE_TYPES[ext]
   if (!type) throw new Error(`"${file.name || 'This file'}" is not a picture, a PDF or an Office file.`)
   if (file.size > MAX_BYTES) throw new Error(`"${file.name}" is larger than 25 MB.`)
-  return { blob: file, name: file.name || `file.${ext}`, type, ext: ext || 'pdf' }
+  // Storage goes by the file's own type, and some computers have another name for it, or none
+  // (WPS Office: application/wps-office.docx), which the bucket refuses.
+  const blob = file.type === type ? file : new Blob([file], { type })
+  return { blob, name: file.name || `file.${ext}`, type, ext: ext || 'pdf' }
 }
 
 /** A name safe for a storage path, not already used on the request: "page 40 (1).jpg" -> "page-40-1.jpg". */
@@ -57,13 +60,17 @@ export function storageName(name, taken = []) {
 
 /** Stores one prepared file for a request and returns the entry to keep in `request.files`. */
 export async function uploadLessonFile(requestId, prepared, by, taken = []) {
-  const name = storageName(prepared.name, taken)
   const entry = { name: prepared.name, type: prepared.type, size: prepared.blob.size, at: new Date().toISOString(), by: by || '' }
-  if (!hasSupabase) return { ...entry, path: `${requestId}/${name}`, data: await readDataUrl(prepared.blob) }
-  const path = `${requestId}/${name}`
-  const { error } = await supabase.storage.from(BUCKET).upload(path, prepared.blob, { contentType: prepared.type, upsert: false })
-  if (error) throw new Error(lessonsError(error))
-  return { ...entry, path }
+  if (!hasSupabase) return { ...entry, path: `${requestId}/${storageName(prepared.name, taken)}`, data: await readDataUrl(prepared.blob) }
+  const used = [...taken]
+  for (;;) {
+    const path = `${requestId}/${storageName(prepared.name, used)}`
+    const { error } = await supabase.storage.from(BUCKET).upload(path, prepared.blob, { contentType: prepared.type, upsert: false })
+    if (!error) return { ...entry, path }
+    // A file the request does not list has this name (a save that failed left it): take the next one.
+    if (!/already exists/i.test(error.message) || used.length >= taken.length + 20) throw new Error(lessonsError(error))
+    used.push(path)
+  }
 }
 
 /** A link the browser can show: signed for an hour (Supabase), or a data URL (offline, or a file not uploaded yet). */

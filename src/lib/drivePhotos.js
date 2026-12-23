@@ -14,7 +14,8 @@
 // changes, moves or shares anything on Drive.
 
 import { db } from './db.js'
-import { addPictures } from './addPhotos.js'
+import { addPictures, sameFileIn } from './addPhotos.js'
+import { todayISO } from './money.js'
 
 export { nameText } from './addPhotos.js'
 
@@ -83,7 +84,7 @@ export async function createEvent({ name, date, time, forWhom, description, fold
     drive_folder: id ? folderLink(id) : '',
     status: 'ready', // 'requested' means Claude has been asked (lib/photoRoutine.js); waiting for photos = no photos yet
     description: (description || '').trim(),
-    notes: { kind, for: (forWhom || '').trim(), time: (time || '').trim(), made_in_tab: { by: by || '', on: new Date().toISOString().slice(0, 10) } },
+    notes: { kind, for: (forWhom || '').trim(), time: (time || '').trim(), made_in_tab: { by: by || '', on: todayISO() } },
   }
   return db.photoEvents.save(row)
 }
@@ -170,11 +171,16 @@ export async function listDrivePhotos(token, links, { fetchFn = (...a) => fetch(
   return { folders, photos: list, videos, other, notPhotos }
 }
 
-/** Is this Drive picture already in the event? By its Drive id, or by its name for photos the laptop sent. */
+/**
+ * Is this Drive picture already in the event? By its Drive id; by its name and size for a copy or
+ * a photo that came from a computer; or by its name alone for photos the laptop sent. A name alone
+ * is not enough for the others: two teachers' phones both have an IMG_0001.HEIC.
+ */
 export function alreadyIn(photos) {
   const ids = new Set(photos.map((p) => p.tags?.drive_id).filter(Boolean))
-  const names = new Set(photos.map((p) => (p.original_name || '').toLowerCase()).filter(Boolean))
-  return (f) => ids.has(f.id) || names.has(f.name.toLowerCase())
+  const names = new Set(photos.filter((p) => !p.tags?.drive_id && !p.tags?.file_size).map((p) => (p.original_name || '').toLowerCase()).filter(Boolean))
+  const sameFile = sameFileIn(photos)
+  return (f) => ids.has(f.id) || names.has(f.name.toLowerCase()) || (!!f.size && sameFile(f))
 }
 
 // ---------------- Bringing them in ----------------
@@ -187,8 +193,7 @@ async function download(token, id, fetchFn) {
 
 /**
  * Copies the chosen Drive pictures into the event (addPictures in addPhotos.js does the work).
- * A lost sign-in or Drive switched off stops the whole job; any other problem leaves out that picture.
- * @returns {Promise<{ added: object[], failed: { name: string, why: string }[] }>}
+ * A lost sign-in or Drive switched off stops the whole job (`stopped` in the answer); any other problem leaves out that picture.
  */
 export function bringIn({ token, event, files, step = () => {}, fetchFn = (...a) => fetch(...a) }) {
   return addPictures({

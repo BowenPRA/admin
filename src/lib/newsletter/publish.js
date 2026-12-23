@@ -6,7 +6,7 @@
 import { supabase, hasSupabase } from '../supabaseClient.js'
 import { createDraftUpload, gmailConfigured, getToken } from '../gmail.js'
 import { EDITIONS, SITE } from './constants.js'
-import { buildPayload, fingerprint, issueChecks, sortParts, statusOf } from './payload.js'
+import { buildPayload, fingerprint, issueChecks, shownParts, sortParts, statusOf } from './payload.js'
 import { scheduleNewsletter, sendNewsletterTest } from '../mail.js'
 import { getIssue, listParts, patchIssue, setIssueSetting, newsletterError } from './data.js'
 import { photoLink, preparePhotoLinks, publishPhotos, publishedPhotoLink, putPublic, removePublicFolder, lastingPhotoLinks } from './photos.js'
@@ -14,8 +14,10 @@ import { photoLink, preparePhotoLinks, publishPhotos, publishedPhotoLink, putPub
 // The public bucket takes files up to 15 MB; a PDF that size would also make the email too big for Gmail.
 const PDF_MAX = 14 * 1024 * 1024
 
-/** Every photo an issue shows, the cover first. */
-export const issuePhotos = (issue, parts) => [issue.settings?.cover, ...sortParts(parts).filter((p) => !(p.type === 'class' && p.data?.skip)).flatMap((p) => p.data?.photos || [])].filter((p) => p?.key)
+/** Every photo an issue shows, the cover first: what is copied to the public folder. A hidden part's photos (HIDDEN_PARTS) are not shown, so nobody was asked to check them. */
+export const issuePhotos = (issue, parts) => [issue.settings?.cover, ...sortParts(shownParts(parts)).filter((p) => !(p.type === 'class' && p.data?.skip)).flatMap((p) => p.data?.photos || [])].filter((p) => p?.key)
+/** Every photo an issue holds, shown or not: what goes when the issue is deleted. */
+export const allPhotos = (issue, parts) => [issue.settings?.cover, ...(parts || []).flatMap((p) => p.data?.photos || [])].filter((p) => p?.key)
 
 /** The families payload of a published issue, with the photos' public addresses (for the email). */
 export function publishedFamilies(issue, parts) {
@@ -73,6 +75,8 @@ export async function pageIsLive(slug, lang = 'en', mark = '') {
  * The PDFs leave out families-only parts: the website links to them, and they are
  * the ones attached to the email (whose text still has the families-only parts).
  * Earlier rounds' photos and PDFs stay where they are, so emails already sent keep their pictures.
+ * Each making of the PDFs gets its own address: a schedule already in the outbox keeps the PDFs it
+ * was approved with, and the storage's one-hour cache can never hand out the ones before a change.
  */
 async function prepareIssue(issue, parts, { onStep = () => {}, publishedAt = null } = {}) {
   const unchecked = issueChecks(issue, parts).unchecked.length
@@ -90,12 +94,13 @@ async function prepareIssue(issue, parts, { onStep = () => {}, publishedAt = nul
   const pub0 = buildPayload(issue, parts, { audience: 'public', photo })
   const fam0 = buildPayload(issue, parts, { audience: 'families', photo })
   const pdfs = {}
+  const made = Date.now().toString(36)
   for (const lang of ['en', 'vi']) {
     onStep('pdf', { lang })
     const { blob } = await newsletterPdf(pub0, lang)
     if (blob.size > PDF_MAX) throw new Error(`The ${lang === 'vi' ? 'Vietnamese' : 'English'} PDF is ${(blob.size / 1048576).toFixed(0)} MB, too big to attach to an email. Use fewer photos in this issue (the photo parts and class corners), then publish again.`)
     const name = newsletterPdfName(pub0, lang)
-    pdfs[lang] = { blob, name, url: await putPublic(`${issue.slug}/r${round}-${name}`, blob, 'application/pdf') }
+    pdfs[lang] = { blob, name, url: await putPublic(`${issue.slug}/r${round}-${made}-${name}`, blob, 'application/pdf') }
   }
   const pdf = { en: pdfs.en.url, vi: pdfs.vi.url }
   const at = issue.published_at || publishedAt || new Date().toISOString()
@@ -116,8 +121,10 @@ export async function publishIssue(issue0, parts0, { onStep = () => {} } = {}) {
   const { pub, fam, pdfs, round, print } = await prepareIssue(issue, parts, { onStep })
 
   onStep('save')
-  await setIssueSetting(issue.id, 'published_print', print)
-  const saved = await patchIssue(issue.id, { status: 'published', published: pub, publish_count: round })
+  // The page first, then the note of what it says: if the second fails the issue shows as changed and
+  // is published again. The other way round it would show as published while the old page stays up.
+  const row = await patchIssue(issue.id, { status: 'published', published: pub, publish_count: round })
+  const saved = { ...row, settings: await setIssueSetting(issue.id, 'published_print', print) }
 
   onStep('build')
   let build
@@ -182,9 +189,12 @@ export async function sendTest(issue0, { jobId = null, to = '', note = '', me } 
 /** Takes an issue off the website: its page, its public photos and PDFs. The issue itself stays. */
 export async function unpublishIssue(issue) {
   const saved = await patchIssue(issue.id, { status: 'english_done' })
-  await removePublicFolder(issue.slug)
+  // The page must go even when the files cannot be removed: the website is built again either way.
+  let left = null
+  try { await removePublicFolder(issue.slug) } catch (e) { left = e }
   let build
   try { build = await startBuild() } catch (e) { build = { error: e.message } }
+  if (left) throw new Error(`The page is coming off the website, but its photos and PDFs could not be removed from storage: ${left.message}`)
   return { issue: saved, build }
 }
 

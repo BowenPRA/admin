@@ -30,6 +30,7 @@ export default function StudentLogins({ classKey, classes = [], onClose }) {
   const [busy, setBusy] = useState('')
   const [cards, setCards] = useState([])
   const [printed, setPrinted] = useState(false)
+  const [notMade, setNotMade] = useState([]) // { student_id, name, reason } from the last Make logins
   const group = splitSubjectKey(cls)[1] || ''
   const rows = got.cls === cls ? got.rows : null
   const error = got.cls === cls ? got.error : ''
@@ -56,7 +57,8 @@ export default function StudentLogins({ classKey, classes = [], onClose }) {
   const make = (ids) => run(ids?.length === 1 ? ids[0] : 'make', async () => {
     const res = await makeLogins(cls, ids)
     if (res.made?.length) addCards(res.made)
-    if (res.failed?.length) toast.error(L(`Not made: ${res.failed.map((f) => `${f.name} (${f.reason})`).join(', ')}`, `Chưa tạo được: ${res.failed.map((f) => `${f.name} (${f.reason})`).join(', ')}`))
+    setNotMade((cur) => [...cur.filter((f) => !ids.includes(f.student_id)), ...(res.failed || [])])
+    if (res.failed?.length) toast.error(L(`${res.failed.length} not made: see the list for why.`, `${res.failed.length} tài khoản chưa tạo được: xem lý do trong danh sách.`))
     else if (!res.made?.length) toast(L('Everyone already has a login.', 'Tất cả học viên đã có tài khoản.'))
     await reload()
   })
@@ -92,7 +94,8 @@ export default function StudentLogins({ classKey, classes = [], onClose }) {
         {classes.length > 1 && (
           <label className="block sm:max-w-xs">
             <span className="label">{L('Class', 'Lớp')}</span>
-            <Select value={cls} onChange={(v) => { if (!cards.length || printed || confirm(L('These cards have not been printed. Switch class anyway?', 'Các thẻ này chưa được in. Vẫn đổi lớp?'))) { setCls(v); setCards([]) } }}
+            {/* Not while logins are being made: their cards and list belong to the class they were made for. */}
+            <Select value={cls} disabled={!!busy} onChange={(v) => { if (!cards.length || printed || confirm(L('These cards have not been printed. Switch class anyway?', 'Các thẻ này chưa được in. Vẫn đổi lớp?'))) { setCls(v); setCards([]); setNotMade([]) } }}
               options={classes.map((k) => ({ value: k, label: className(k, lang) }))} />
           </label>
         )}
@@ -120,6 +123,11 @@ export default function StudentLogins({ classKey, classes = [], onClose }) {
                 <a href={classLink(cls)} target="_blank" rel="noreferrer" className="btn-secondary"><ExternalLink size={14} /> {L('Class page on PRA Learn', 'Trang lớp trên PRA Learn')}</a>
               </span>
             </div>
+            {notMade.length > 0 && (
+              <ul className="space-y-1 border-b border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                {notMade.map((f) => <li key={f.student_id}><b>{rows.find((r) => r.id === f.student_id)?.full_name || f.name}</b>: {f.reason}</li>)}
+              </ul>
+            )}
             {rows.length === 0 ? (
               <p className="px-3 py-4 text-sm text-slate-500">{L(`No enrolled or Pending students in ${group}.`, `Không có học viên đang học hoặc đang chờ ở ${group}.`)}</p>
             ) : (

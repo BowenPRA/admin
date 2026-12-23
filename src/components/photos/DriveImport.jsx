@@ -56,8 +56,12 @@ export default function DriveImport({ event, photos, active, footerEl, onBusy, o
     try {
       const files = list.fresh.filter((f) => chosen.has(f.id))
       const out = await bringIn({ token: list.token, event, files, step: setProgress })
-      setResult(out)
       if (out.added.length) onAdded(out.added)
+      if (out.stopped) {
+        // Google's sign-in ended part way. What came in is in the album; opening the link again lists the rest.
+        setList(null)
+        setError([out.added.length ? t('dpDone', { n: out.added.length }) : '', say(out.stopped)].filter(Boolean).join(' '))
+      } else setResult(out)
     } catch (e) { setError(say(e)) } finally { setBusy('') }
   }
 
@@ -135,7 +139,7 @@ export default function DriveImport({ event, photos, active, footerEl, onBusy, o
 
       {result && (
         <div className="space-y-2">
-          <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-green-800">{t('dpDone', { n: result.added.length })}</p>
+          <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-green-800">{t('dpDone', { n: result.added.length })}{result.already > 0 && ` ${t('apAlready', { n: result.already })}`}</p>
           {!!result.failed.length && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
               <p className="font-semibold">{t('dpFailed', { n: result.failed.length })}</p>

@@ -8,8 +8,8 @@
 // "original", and given a record that is not yet checked against the no-photo list.
 
 import { supabase, hasSupabase } from './supabaseClient.js'
-import { db } from './db.js'
-import { offlinePictures, photoError } from './eventPhotos.js'
+import { db, genId, isDuplicate } from './db.js'
+import { TAB_CODES, codeNumber, offlinePictures, photoError } from './eventPhotos.js'
 
 const BUCKET = 'adm-event-photos'
 const FULL_PX = 2000 // the long side, as the laptop's packages
@@ -47,7 +47,24 @@ async function store(key, blob) {
   if (error) throw photoError(error)
 }
 
-const codeNumber = (code) => Number(String(code || '').replace(/^p/, '')) || 0
+// Takes back what was stored of a picture that got no record. If this fails too, the file stays until its event is removed.
+async function unstore(keys) {
+  if (!hasSupabase) { keys.forEach((k) => offlinePictures.delete(k)); return }
+  if (keys.length) await supabase.storage.from(BUCKET).remove(keys).catch(() => {})
+}
+
+const nextCode = (photos) => photos.reduce((n, p) => Math.max(n, codeNumber(p.code)), TAB_CODES) + 1
+const codeName = (n) => `p${String(n).padStart(4, '0')}`
+
+/** Saves a new photo's record. A number someone else has taken since, adding to the same album, is changed for a free one. */
+async function saveNew(row) {
+  for (let tries = 1; ; tries++) {
+    try { return (await db.eventPhotos.saveMany([row]))[0] || row } catch (e) {
+      if (!isDuplicate(e) || tries > 8) throw e
+      row = { ...row, code: codeName(nextCode(await db.eventPhotos.list(row.event_id)) + Math.floor(Math.random() * 100)) }
+    }
+  }
+}
 
 /** A file The Current can take as a photo: JPEG, PNG, WebP or an iPhone HEIC. */
 export const isPictureFile = (f) => /^image\/(jpe?g|png|webp|hei[cf])$/i.test(f?.type || '') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f?.name || '')
@@ -70,22 +87,29 @@ export function nameText(name) {
 }
 
 /**
- * Puts pictures into the album: a 2000-pixel JPEG and a thumbnail of each in Storage, then one
- * record per photo, not yet checked against the no-photo list. The first becomes the cover
- * when the album has none.
+ * Puts pictures into the album: a 2000-pixel JPEG and a thumbnail of each in Storage, and its
+ * record, not yet checked against the no-photo list. Each record is saved as soon as its
+ * pictures are in, so a job that stops half way keeps what it has done, and doing it again
+ * adds the rest. The first becomes the cover when the album has none.
  *   items  { name, size, read: () => Promise<Blob>, taken_at?, tags? }, in album order
  *   step   called with { done, total } as it goes
  *   stop   says whether an error ends the whole job (Drive sign-in) rather than one picture
- * @returns {Promise<{ added: object[], failed: { name: string, why: string }[] }>}
+ * @returns {Promise<{ added: object[], failed: { name: string, why: string }[], already: number, stopped: Error|null }>}
+ *   already: left out, because someone has added them since the page was opened
+ *   stopped: the error that ended the job early; `added` holds what was in by then
  */
 export async function addPictures({ event, items, step = () => {}, atOnce = 3, stop = () => false }) {
   const before = await db.eventPhotos.list(event.id)
-  let next = before.reduce((n, p) => Math.max(n, codeNumber(p.code)), 0) + 1
+  const onDrive = new Set(before.map((p) => p.tags?.drive_id).filter(Boolean))
+  const isIn = sameFileIn(before)
+  const fresh = items.filter((i) => !(i.tags?.drive_id && onDrive.has(i.tags.drive_id)) && !(i.size && isIn(i)))
+  let next = nextCode(before)
   let seq = before.reduce((n, p) => Math.max(n, Number(p.seq) || 0), 0) + 1
   const hasHero = before.some((p) => p.hero && p.listed !== false)
-  const jobs = items.map((item) => ({ item, code: `p${String(next++).padStart(4, '0')}`, seq: seq++ }))
-  const rows = []
+  const jobs = fresh.map((item) => ({ item, code: codeName(next++), seq: seq++ }))
+  const added = []
   const failed = []
+  let stopped = null
   let done = 0
   step({ done, total: jobs.length })
 
@@ -93,25 +117,40 @@ export async function addPictures({ event, items, step = () => {}, atOnce = 3, s
   const worker = async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
       const { item, code } = job
+      const id = genId()
+      const stored = []
+      let saving = false
+      let bitmap = null
       try {
-        const bitmap = await loadPicture(await item.read())
+        bitmap = await loadPicture(await item.read())
         const full = await jpeg(bitmap, FULL_PX, 0.88)
         const thumb = await jpeg(bitmap, THUMB_PX, 0.82)
         bitmap.close?.()
-        const files = { original: `${event.slug}/${code}-original.jpg`, original_thumb: `${event.slug}/${code}-original_thumb.jpg` }
+        bitmap = null
+        // The name in Storage is this picture's own: two people adding at once are given the same
+        // numbers, and the second picture must not land on the first one's file.
+        const base = `${event.slug}/${code}-${genId().slice(0, 8)}`
+        const files = { original: `${base}-original.jpg`, original_thumb: `${base}-original_thumb.jpg` }
+        stored.push(files.original)
         await store(files.original, full.blob)
+        stored.push(files.original_thumb)
         await store(files.original_thumb, thumb.blob)
         const text = nameText(item.name)
-        rows.push({
-          event_id: event.id, code, seq: job.seq, hero: false,
+        saving = true
+        added.push(await saveNew({
+          id, event_id: event.id, code, seq: job.seq, hero: false,
           title: '', caption: text.caption, score: text.score, score_parts: {}, judge_note: '',
           tags: { year: event.school_year ? [event.school_year] : [], event: [event.name], kind: 'Photo', ...(item.size ? { file_size: item.size } : {}), ...(item.tags || {}) },
           privacy_flags: [], privacy_note: '', look: 'original', files, focus: null,
           width: full.width, height: full.height, original_name: item.name, taken_at: item.taken_at || null,
           listed: true, cleared: false, cleared_by: null,
-        })
+        }))
       } catch (e) {
-        if (stop(e)) { queue.length = 0; throw e }
+        bitmap?.close?.()
+        // The record may have been saved with only the answer lost: it goes before its pictures do.
+        if (saving) await db.eventPhotos.remove(id).catch(() => {})
+        await unstore(stored)
+        if (stop(e)) { queue.length = 0; stopped = e; return }
         failed.push({ name: item.name, why: e?.message || String(e) })
       }
       step({ done: ++done, total: jobs.length })
@@ -119,10 +158,9 @@ export async function addPictures({ event, items, step = () => {}, atOnce = 3, s
   }
   await Promise.all(Array.from({ length: Math.min(atOnce, jobs.length) }, worker))
 
-  rows.sort((a, b) => a.seq - b.seq)
-  if (!hasHero && rows.length) rows[0].hero = true
-  const saved = rows.length ? await db.eventPhotos.saveMany(rows) : []
-  return { added: Array.isArray(saved) && saved.length ? saved : rows, failed }
+  added.sort((a, b) => a.seq - b.seq)
+  if (!hasHero && added.length) added[0] = await db.eventPhotos.patch(added[0].id, { hero: true }).catch(() => added[0])
+  return { added, failed, already: items.length - fresh.length, stopped }
 }
 
 /** Files chosen on this computer or phone, into the album. Two at a time, which a phone can manage. */

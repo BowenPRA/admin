@@ -5,13 +5,13 @@ import { db } from '../lib/db'
 import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
-import { sameTeacher, teacherDay } from '../lib/schedule'
+import { sameContent, sameTeacher, teacherDay } from '../lib/schedule'
 import { noClassDays } from '../lib/studentDates'
 import {
-  dayIndexOf, slotsFor, mergeSlots, sortSlots, coverPeople, awayOn, choicesAt, coverIssues, knockSlot, coverCount,
-  slotTitle, coverHeading, copyCovers, cleanCover, canEditCovers, partOfDay,
+  dayIndexOf, slotsFor, mergeSlots, pruneKnocks, sortSlots, coverPeople, awayOn, choicesAt, coverIssues, handOnSlots, coverCount,
+  slotTitle, coverHeading, copyCovers, cleanCover, canEditCovers, partOfDay, badPart, coverConflict,
 } from '../lib/cover'
-import { useW, today, addDays, longDay, shortDay, staffName, isAway, cleanMark, timeValue, STAFF_STATUSES, staffTablesMissing, staffError, SETUP_FILE } from '../lib/staffLog'
+import { useW, today, addDays, longDay, shortDay, staffName, isAway, markPatch, timeValue, STAFF_STATUSES, staffTablesMissing, staffError, SETUP_FILE } from '../lib/staffLog'
 import { Card, Empty, Field, Modal, PageHeader, Spinner, TextInput } from '../components/ui'
 
 // Cover for an absent teacher. Pick the day and who is away: their lessons,
@@ -23,6 +23,7 @@ import { Card, Empty, Field, Modal, PageHeader, Spinner, TextInput } from '../co
 const NONE = '__none'
 const OTHER = '__other'
 const AWAY_MARKS = STAFF_STATUSES.filter((s) => s.away)
+const keyOf = (c) => c.id || c.draftId
 
 export default function Cover() {
   const { L, lang } = useW()
@@ -39,12 +40,13 @@ export default function Cover() {
   const to = date > addDays(today(), 62) ? date : addDays(today(), 62)
   const [loaded, setLoaded] = useState({ key: '', covers: null, error: null })
   const [tick, setTick] = useState(0)
-  const key = `${from}|${to}|${tick}`
+  const key = `${from}|${to}`
   useEffect(() => {
     let alive = true
-    db.covers.between(from, to).then((list) => alive && setLoaded({ key, covers: list || [], error: null }), (e) => alive && setLoaded({ key, covers: [], error: e }))
+    db.covers.between(from, to).then((list) => alive && setLoaded({ key, covers: list || [], error: null }), (e) => alive && setLoaded((l) => (l.key === key && !l.error ? l : { key, covers: [], error: e })))
     return () => { alive = false }
-  }, [from, to, key])
+  }, [from, to, key, tick])
+  // While they are read again after a save (or if that fails), the ones on screen stay.
   const covers = loaded.key === key ? loaded.covers : null
   const reload = () => setTick((n) => n + 1)
 
@@ -69,6 +71,10 @@ export default function Cover() {
 
   // New covers not saved yet, by date.
   const [drafts, setDrafts] = useState([])
+  // Changes not saved yet, by cover. Kept here so that saving one cover, or looking at another day, does not
+  // lose the changes on another, and so that each cover knows who has just been chosen on the others.
+  const [edits, setEdits] = useState({})
+  const setEdit = (k, c) => setEdits((all) => { const next = { ...all }; const v = typeof c === 'function' ? c(all[k]) : c; if (v) next[k] = v; else delete next[k]; return next })
   const [picking, setPicking] = useState(false)
   const absentParam = params.get('absent') || ''
   const [handled, setHandled] = useState('')
@@ -76,12 +82,15 @@ export default function Cover() {
 
   const ofDate = (covers || []).filter((c) => c.on_date === date)
   const draftsOfDate = drafts.filter((c) => c.on_date === date)
-  const startCover = (absent, d = date, base = null) => {
-    const existing = (covers || []).find((c) => c.on_date === d && sameTeacher(c.absent, absent)) || drafts.find((c) => c.on_date === d && sameTeacher(c.absent, absent))
-    if (existing) return
-    const fresh = slotsFor(schedule, absent, d, { bookings: d === date ? dayData.bookings : [] })
-    const slots = base ? mergeSlots(fresh, base.slots).slots : fresh
-    setDrafts((list) => [...list, { draftId: `${d}|${absent}|${Date.now()}`, on_date: d, absent, from_time: base?.from_time || '', to_time: base?.to_time || '', note: base?.note || '', slots }])
+  const startCover = async (absent, d = date, base = null) => {
+    const has = (list) => list.some((c) => c.on_date === d && sameTeacher(c.absent, absent))
+    if (has(covers || []) || has(drafts)) return
+    const [from_time, to_time] = [base?.from_time || '', base?.to_time || '']
+    // That day's room bookings, which may not be loaded: another day's, or the page has just opened.
+    const bookings = day.date === d ? day.bookings : (await db.roomBookings.between(d, d).catch(() => [])) || []
+    const fresh = slotsFor(schedule, absent, d, { bookings, from_time, to_time })
+    const slots = base ? mergeSlots(fresh, base.slots, { schedule, date: d }).slots : fresh
+    setDrafts((list) => (has(list) ? list : [...list, { draftId: `${d}|${absent}|${Date.now()}`, on_date: d, absent, from_time, to_time, note: base?.note || '', slots }]))
   }
   // From the staff log's link: "make a cover" for someone marked away.
   if (canEdit && absentParam && covers && schedule && handled !== `${date}|${absentParam}`) {
@@ -93,7 +102,25 @@ export default function Cover() {
   const dayCovers = [...ofDate, ...draftsOfDate]
   const missing = loaded.error && staffTablesMissing(loaded.error)
   const toast = useToast()
+  // What is copied and printed is what was saved.
+  const unsaved = () => {
+    if (!dayCovers.some((c) => !c.id || edits[keyOf(c)])) return false
+    toast.error(L('Save the changes first: they are not in the copy or on the printout yet.', 'Hãy lưu thay đổi trước: bản sao chép và bản in chưa có những thay đổi này.'))
+    return true
+  }
+  const saved = (c, sent, row) => {
+    setLoaded((l) => ({ ...l, covers: [...(l.covers || []).filter((x) => x.id !== row.id), row] }))
+    // Anything changed while it was saving stays, as a change to the saved cover.
+    setEdits((all) => { const next = { ...all }; const later = next[keyOf(c)]; delete next[keyOf(c)]; if (later && later !== sent) next[row.id] = { ...later, id: row.id, updated_at: row.updated_at }; return next })
+    if (c.draftId) setDrafts((l) => l.filter((x) => x.draftId !== c.draftId))
+    reload()
+  }
+  const removed = (c) => {
+    if (c.id) { setLoaded((l) => ({ ...l, covers: (l.covers || []).filter((x) => x.id !== c.id) })); reload() } else setDrafts((l) => l.filter((x) => x.draftId !== c.draftId))
+    setEdit(keyOf(c), null)
+  }
   const copy = async () => {
+    if (unsaved()) return
     try { await copyCovers(ofDate, L, lang); toast(L('Copied. Paste it into an email or a chat.', 'Đã sao chép. Dán vào email hoặc tin nhắn.')) } catch { toast.error(L('The browser did not allow copying.', 'Trình duyệt không cho sao chép.')) }
   }
 
@@ -137,17 +164,17 @@ export default function Cover() {
               <span className="ml-1 font-bold text-slate-800">{longDay(date, lang)}</span>
               <div className="flex-1" />
               {ofDate.length > 0 && <button type="button" className="btn-secondary" onClick={copy}><Copy size={15} /> {L('Copy for email', 'Sao chép để gửi email')}</button>}
-              {ofDate.length > 0 && <Link to={`/print/cover?date=${date}`} className="btn-secondary"><Printer size={15} /> {L('Print', 'In')}</Link>}
+              {ofDate.length > 0 && <Link to={`/print/cover?date=${date}`} className="btn-secondary" onClick={(e) => { if (unsaved()) e.preventDefault() }}><Printer size={15} /> {L('Print', 'In')}</Link>}
             </div>
 
             {dayIndexOf(date) < 0 && <p className="text-sm text-slate-500">{L('A weekend day: nothing on the Schedule.', 'Cuối tuần: thời khóa biểu không có tiết nào.')}</p>}
             {dayIndexOf(date) >= 0 && closedDays.has(date) && <p className="text-sm text-amber-700">{L('No classes on this day (closed on the academic calendar).', 'Ngày này không có lớp (ngày nghỉ theo lịch năm học).')}</p>}
 
             {dayCovers.map((c) => (canEdit
-              ? <CoverEditor key={c.id || c.draftId} cover={c} schedule={schedule} closedDays={closedDays} people={people} others={dayCovers.filter((x) => x !== c)} staff={staff} marks={dayData.marks} logReady={dayData.logReady} bookings={dayData.bookings}
-                  onSaved={() => { if (c.draftId) setDrafts((l) => l.filter((x) => x.draftId !== c.draftId)); reload() }}
-                  onDiscard={() => setDrafts((l) => l.filter((x) => x.draftId !== c.draftId))}
-                  onCopyTo={(d) => { startCover(c.absent, d, c); setDate(d) }} />
+              ? <CoverEditor key={keyOf(c)} cover={c} edit={edits[keyOf(c)] || null} onEdit={(next) => setEdit(keyOf(c), next)} schedule={schedule} closedDays={closedDays} people={people}
+                  others={dayCovers.filter((x) => x !== c).map((x) => edits[keyOf(x)] || x)} staff={staff} marks={dayData.marks} logReady={dayData.logReady} bookings={dayData.bookings}
+                  onSaved={(sent, row) => saved(c, sent, row)} onRemoved={() => removed(c)} onReload={reload}
+                  onCopyTo={(d, now) => { startCover(c.absent, d, now); setDate(d) }} />
               : <CoverView key={c.id} cover={c} me={auth.me} />))}
 
             {!dayCovers.length && <Empty text={L('Nobody is away on this day.', 'Không ai vắng trong ngày này.')} />}
@@ -190,64 +217,84 @@ function AbsentPicker({ date, schedule, people, taken, away, onPick, onCancel })
   )
 }
 
-/** The office's and the head's view of one cover: pick who covers each slot, save. */
-function CoverEditor({ cover, schedule, closedDays, people, others, staff, marks, logReady, bookings, onSaved, onDiscard, onCopyTo }) {
+/** The office's and the head's view of one cover: pick who covers each slot, save. `edit` is the cover with its changes, or null. */
+function CoverEditor({ cover, edit, onEdit, schedule, closedDays, people, others, staff, marks, logReady, bookings, onSaved, onRemoved, onReload, onCopyTo }) {
   const { L, lang } = useW()
   const toast = useToast()
-  const [c, setC] = useState(() => ({ ...cover, from_time: timeValue(cover.from_time), to_time: timeValue(cover.to_time), slots: sortSlots(cover.slots || []) }))
-  const [dirty, setDirty] = useState(!cover.id)
+  const { refresh } = useData()
+  const c = useMemo(() => edit || { ...cover, from_time: timeValue(cover.from_time), to_time: timeValue(cover.to_time), slots: sortSlots(cover.slots || []) }, [cover, edit])
+  const dirty = !cover.id || !!edit
   const [busy, setBusy] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const person = staff.find((p) => sameTeacher(staffName(p), c.absent)) || null
   const logMark = person ? marks.find((m) => m.staff_id === person.id) || null : null
-  const [markAs, setMarkAs] = useState('')
-  const change = (next) => { setC(next); setDirty(true) }
-  const setSlot = (id, patch) => change({ ...c, slots: c.slots.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
+  const markAs = c.markAs || '' // the staff log mark to set on saving
+  const change = onEdit
+  const setSlot = (id, patch) => change({ ...c, slots: pruneKnocks(c.slots.map((s) => (s.id === id ? { ...s, ...patch } : s))) })
   const away = awayOn(c.on_date, { covers: others, staff, marks })
   const issues = coverIssues(schedule, c, { others, away })
   const n = coverCount(c)
 
   const pickCover = (slot, value) => {
     const name = value === NONE || value === OTHER ? '' : value
-    // Lessons handed on by someone no longer covering this slot go.
-    const slots = c.slots.filter((k) => !(k.knock === slot.id && !sameTeacher(k.usual, name)))
-      .map((k) => (k.id === slot.id ? { ...k, cover: name, none: value === NONE, other: value === OTHER } : k))
-    change({ ...c, slots })
+    // Lessons handed on by someone no longer covering this slot go (pruneKnocks).
+    setSlot(slot.id, { cover: name, none: value === NONE, other: value === OTHER })
   }
   const handOn = (slot, items) => {
-    const add = items.map((x) => knockSlot(x, slot.cover, slot.id)).filter((k) => !c.slots.some((s) => s.id === k.id))
+    const add = handOnSlots(schedule, slot, items, { date: c.on_date, bookings }).filter((k) => !c.slots.some((s) => s.id === k.id))
     change({ ...c, slots: sortSlots([...c.slots, ...add]) })
   }
   const setPart = (patch) => {
     const next = { ...c, ...patch }
+    // Not while the end is before the start: every lesson, with who covers it, would come off.
+    if (badPart(next)) { change(next); return }
     const { slots, dropped } = mergeSlots(slotsFor(schedule, c.absent, c.on_date, { bookings, from_time: next.from_time, to_time: next.to_time }), c.slots)
     if (dropped.length) toast(L(`${dropped.length} with a cover chosen are outside these times and were taken off.`, `${dropped.length} mục đã có người dạy thay nằm ngoài khung giờ này nên đã được bỏ ra.`))
     change({ ...next, slots })
   }
-  const fromSchedule = () => {
-    const { slots, dropped } = mergeSlots(slotsFor(schedule, c.absent, c.on_date, { bookings, from_time: c.from_time, to_time: c.to_time }), c.slots)
-    change({ ...c, slots })
-    toast(dropped.length ? L(`Made again from the Schedule. ${dropped.length} no longer on it were taken off.`, `Đã lấy lại từ thời khóa biểu. ${dropped.length} mục không còn trên đó đã được bỏ ra.`) : L('Made again from the Schedule.', 'Đã lấy lại từ thời khóa biểu.'))
-  }
-
-  const save = async () => {
+  const badTimes = () => toast.error(L('The part of the day must end after it starts.', 'Giờ kết thúc phải sau giờ bắt đầu.'))
+  const fromSchedule = async () => {
+    if (badPart(c)) { badTimes(); return }
     setBusy(true)
     try {
-      const row = await db.covers.save(cleanCover({ ...c, slots: c.slots.map((s) => { const r = { ...s }; delete r.other; return r }) }))
-      setC((x) => ({ ...x, id: row?.id || x.id }))
+      // As they are now, not as this page loaded them: a colleague may have changed the timetable or booked a room since.
+      const [now, booked] = await Promise.all([db.getSchedule(), db.roomBookings.between(c.on_date, c.on_date).catch(() => bookings)])
+      const again = (x) => mergeSlots(slotsFor(now, x.absent, x.on_date, { bookings: booked || [], from_time: x.from_time, to_time: x.to_time }), x.slots, { schedule: now, date: x.on_date })
+      const { dropped } = again(c)
+      onEdit((cur) => ({ ...(cur || c), slots: again(cur || c).slots }))
+      if (!sameContent(now, schedule)) refresh(true)
+      toast(dropped.length ? L(`Made again from the Schedule. ${dropped.length} no longer on it were taken off.`, `Đã lấy lại từ thời khóa biểu. ${dropped.length} mục không còn trên đó đã được bỏ ra.`) : L('Made again from the Schedule.', 'Đã lấy lại từ thời khóa biểu.'))
+    } catch (e) { toast.error(staffError(e, L)) }
+    setBusy(false)
+  }
+
+  /** Whether to save although someone else has changed, deleted or already made this cover. */
+  const saveOver = ({ why, row }) => {
+    const who = (row?.updated_by || '').split('@')[0]
+    const by = who ? L(` (${who})`, ` (${who})`) : ''
+    return confirm(why === 'changed' ? L(`Someone else${by} changed this cover while you had it open. Save yours in place of theirs?`, `Người khác${by} đã sửa lịch dạy thay này trong lúc bạn đang mở. Lưu bản của bạn thay cho bản đó?`)
+      : why === 'deleted' ? L('Someone else deleted this cover while you had it open. Save it again?', 'Người khác đã xóa lịch dạy thay này trong lúc bạn đang mở. Lưu lại?')
+        : L(`There is already a cover for ${c.absent} on this day${by}. Save yours in its place?`, `Ngày này đã có lịch dạy thay cho ${c.absent}${by}. Lưu bản của bạn thay cho bản đó?`))
+  }
+  const save = async () => {
+    if (badPart(c)) { badTimes(); return }
+    setBusy(true)
+    try {
+      const other = coverConflict(c, await db.covers.between(c.on_date, c.on_date))
+      if (other && !saveOver(other)) { onReload(); setBusy(false); return }
+      const row = await db.covers.save(cleanCover({ ...c, id: other?.row?.id || c.id, slots: c.slots.map((s) => { const r = { ...s }; delete r.other; return r }) }))
       if (markAs && person && logReady && !(logMark && isAway(logMark.status))) {
-        await db.staff.days.mark([cleanMark({ ...(logMark || {}), staff_id: person.id, on_date: c.on_date, status: markAs })]).catch((e) => toast.error(staffError(e, L)))
+        await db.staff.days.mark([markPatch(person.id, c.on_date, { status: markAs })]).catch((e) => toast.error(staffError(e, L)))
       }
-      setDirty(false)
       toast(L('Cover saved. Everyone on staff can see it, and those covering see it on Home.', 'Đã lưu. Mọi nhân viên đều xem được, và người dạy thay thấy trên Trang chủ.'))
-      onSaved()
+      onSaved(c, row)
     } catch (e) { toast.error(staffError(e, L)) }
     setBusy(false)
   }
   const remove = async () => {
-    if (!c.id) { onDiscard(); return }
+    if (!c.id) { onRemoved(); return }
     if (!confirm(L(`Delete the cover for ${c.absent} on ${longDay(c.on_date, lang)}?`, `Xóa lịch dạy thay cho ${c.absent} ngày ${longDay(c.on_date, lang)}?`))) return
-    try { await db.covers.remove(c.id); onSaved() } catch (e) { toast.error(staffError(e, L)) }
+    try { await db.covers.remove(c.id); onRemoved() } catch (e) { toast.error(staffError(e, L)) }
   }
 
   return (
@@ -263,9 +310,10 @@ function CoverEditor({ cover, schedule, closedDays, people, others, staff, marks
               <option value="part">{L('Part of the day', 'Một phần ngày')}</option>
             </select>
             {partOfDay(c) && <>
-              <input type="time" className="input w-[6.5rem]" value={c.from_time} onChange={(e) => setPart({ from_time: e.target.value })} aria-label={L('From', 'Từ')} />
+              {/* Read when the box is left: half a time ("1" of "15:15") would take off every lesson and who covers it. */}
+              <input type="time" key={`from-${c.from_time}`} className="input w-[6.5rem]" defaultValue={c.from_time} onBlur={(e) => e.target.value !== c.from_time && setPart({ from_time: e.target.value })} aria-label={L('From', 'Từ')} />
               <span className="text-slate-400">–</span>
-              <input type="time" className="input w-[6.5rem]" value={c.to_time} onChange={(e) => setPart({ to_time: e.target.value })} aria-label={L('To', 'Đến')} />
+              <input type="time" key={`to-${c.to_time}`} className={`input w-[6.5rem] ${badPart(c) ? '!border-red-400' : ''}`} defaultValue={c.to_time} onBlur={(e) => e.target.value !== c.to_time && setPart({ to_time: e.target.value })} aria-label={L('To', 'Đến')} />
             </>}
           </div>
         </Field>
@@ -280,8 +328,8 @@ function CoverEditor({ cover, schedule, closedDays, people, others, staff, marks
         <ul className="-mx-5 divide-y divide-slate-100 border-y border-slate-100">
           {c.slots.map((s) => (
             <SlotRow key={s.id} slot={s} cover={c} schedule={schedule} people={people} others={others} away={away} issue={issues[s.id] || {}}
-              onPick={(v) => pickCover(s, v)} onType={(v) => setSlot(s.id, { cover: v })} onNote={(v) => setSlot(s.id, { note: v })}
-              onHandOn={(items) => handOn(s, items)} onRemove={() => change({ ...c, slots: c.slots.filter((k) => k.id !== s.id) })} />
+              onPick={(v) => pickCover(s, v)} onType={(v) => setSlot(s.id, { cover: v, other: true })} onNote={(v) => setSlot(s.id, { note: v })}
+              onHandOn={(items) => handOn(s, items)} onRemove={() => change({ ...c, slots: pruneKnocks(c.slots.filter((k) => k.id !== s.id)) })} />
           ))}
         </ul>
       )}
@@ -290,7 +338,7 @@ function CoverEditor({ cover, schedule, closedDays, people, others, staff, marks
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
           {person ? <>
             <span className="text-slate-600">{L('On saving, mark on the staff log as', 'Khi lưu, chấm công là')}</span>
-            <select className="input w-auto !py-1" value={markAs} onChange={(e) => { setMarkAs(e.target.value); setDirty(true) }}>
+            <select className="input w-auto !py-1" value={markAs} onChange={(e) => change({ ...c, markAs: e.target.value })}>
               <option value="">{L('— not now —', '— chưa chấm —')}</option>
               {AWAY_MARKS.map((s) => <option key={s.key} value={s.key}>{L(s.en, s.vi)}</option>)}
             </select>
@@ -302,11 +350,12 @@ function CoverEditor({ cover, schedule, closedDays, people, others, staff, marks
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" className="btn-primary" disabled={busy || !dirty} onClick={save}><Check size={16} /> {L('Save', 'Lưu')}</button>
         {c.id && <button type="button" className="btn-secondary" onClick={() => setCopyOpen(true)}><CalendarPlus size={15} /> {L('Also away another day…', 'Vắng thêm ngày khác…')}</button>}
-        <button type="button" className="btn-ghost text-xs" onClick={fromSchedule} title={L('Take the lessons from the Schedule again, keeping who covers what', 'Lấy lại các tiết từ thời khóa biểu, giữ người dạy thay đã chọn')}><RefreshCw size={14} /> {L('From the Schedule again', 'Lấy lại từ thời khóa biểu')}</button>
+        {c.id && dirty && <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => onEdit(null)}>{L('Undo the changes', 'Bỏ các thay đổi')}</button>}
+        <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={fromSchedule} title={L('Take the lessons from the Schedule again, keeping who covers what', 'Lấy lại các tiết từ thời khóa biểu, giữ người dạy thay đã chọn')}><RefreshCw size={14} /> {L('From the Schedule again', 'Lấy lại từ thời khóa biểu')}</button>
         <div className="flex-1" />
         <button type="button" className="btn-danger" onClick={remove}><Trash2 size={15} /> {c.id ? L('Delete', 'Xóa') : L('Discard', 'Bỏ')}</button>
       </div>
-      {copyOpen && <CopyToModal cover={c} closedDays={closedDays} onClose={() => setCopyOpen(false)} onPick={(d) => { setCopyOpen(false); onCopyTo(d) }} />}
+      {copyOpen && <CopyToModal cover={c} closedDays={closedDays} onClose={() => setCopyOpen(false)} onPick={(d) => { setCopyOpen(false); onCopyTo(d, c) }} />}
     </Card>
   )
 }

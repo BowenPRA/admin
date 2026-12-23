@@ -22,7 +22,7 @@ function Preview({ file, label }) {
   }, [file, heic])
   return heic
     ? <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-slate-400">{label}</span>
-    : <img ref={img} alt="" className="absolute inset-0 h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />
+    : <img ref={img} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />
 }
 
 // "Add photos" > "From this device": files chosen with the button (on a phone, the photo
@@ -150,7 +150,7 @@ export default function DeviceImport({ event, photos, active, footerEl, incoming
 
       {result && !picked.length && (
         <div className="space-y-2">
-          <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-green-800">{t('apDone', { n: result.added.length })}</p>
+          <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-green-800">{t('apDone', { n: result.added.length })}{result.already > 0 && ` ${t('apAlready', { n: result.already })}`}</p>
           {!!result.failed.length && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
               <p className="font-semibold">{t('dpFailed', { n: result.failed.length })}</p>

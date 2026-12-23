@@ -1,4 +1,4 @@
-This chapter lists what is fragile, what is unfinished and what is waiting for a decision, as it stood on 16 October 2026. Open it before a big change, before a handover, and whenever something breaks: the cause may already be here. Each item says when it was found and where it stands.
+This chapter lists what is fragile, what is unfinished and what is waiting for a decision, as it stood on 16 October 2026, with parts gone through again on 22 December 2026. Open it before a big change, before a handover, and whenever something breaks: the cause may already be here. Each item says when it was found and where it stands.
 
 ## How to use this chapter
 
@@ -60,11 +60,11 @@ This chapter lists what is fragile, what is unfinished and what is waiting for a
 
 ### No safety net
 
-- **No automated tests** (29 September 2026, open). The only automatic check is the code linter. Each change is tried by hand in the offline copy; database files are tested before they are handed over; report PDFs are tested by script at their character limits. A change can still break a screen nobody looked at.
+- **Automated tests cover the rules, not the screens.** Since 22 December 2026 `npm test` checks about 640 rules: fees, dates, attendance, reports, students, photos, posts, the newsletter and who may read what in the database. A screen is still tried by hand in the offline copy. Run the tests before a change goes live.
 - **Deletes cascade, with no undo** (open). Deleting an invoice deletes its payments and proof files. Deleting a student deletes every attendance mark and trip they ever had. Deleting a report deletes its learning areas; deleting a photo event deletes its photos and posts. There is one confirm box and no recycle bin. For a leaver, set the status to Past instead.
 - **No audit trail** (open). Invoices, payments, students, families and settings record when they last changed, not who changed them. Nothing records who deleted what.
 - **Settings are saved whole** (1 October 2026, left as a decision). The fee schedule, the calendar and the report settings are each one document, and Save writes all of it. Two people editing Settings at the same time overwrite each other. Edit Settings one person at a time.
-- **No unsaved-changes warning on an invoice** inside the app (only when the browser tab closes), and **no error screen**: a crash shows a blank page (1 October 2026, left as decisions).
+- **No unsaved-changes warning on an invoice** inside the app, only when the browser tab closes (1 October 2026, left as a decision). A page that crashes now shows a message with a Reload button instead of a blank page (22 December 2026).
 
 ### Year-specific code
 
@@ -105,65 +105,25 @@ This chapter lists what is fragile, what is unfinished and what is waiting for a
 - **Links in triage mail cannot be clicked**, and pictures cannot go through the Gmail connector. Both are known limits of the connector, not faults in a run.
 - **The shared drive "Palm River Administration" has no single owner**, and Bowen is not a member, so the signed enrollment forms on it are reached through admin@ only (6 October 2026).
 
-## Database files not confirmed as run
+## Database files: which have run
 
-A database change is an SQL file that a person runs in Supabase (**SQL Editor** → **New query** → paste → **Run**; see [Behind the scenes](#/handbook/behind)). The code does not record which files have run. These were handed over and never confirmed.
+A database change is an SQL file that a person runs in Supabase (**SQL Editor** → **New query** → paste → **Run**; see [Behind the scenes](#/handbook/behind)).
 
-| Handed over | What the file does | Status on 16 October 2026 |
-|---|---|---|
-| 21 September 2026 | Early Years teacher links (or **Teachers** → "Add 10 new classes from the schedule") | Probably run: the review of 29 September found every file up to 28 September in the live database |
-| 21 September 2026 | Proof of payment on receipts | Probably run (same review), though still listed as unconfirmed on 1 October |
-| 22 September 2026 | The private store for student photos | Probably run: photos were uploaded to it later |
-| 28 September 2026 | Website state on event photos | Probably run (same review) |
-| 29 September 2026 | A Facebook column on posts | Not run on 29 September; the Facebook function was redeployed on 1 October, so it may have run since |
-| 1 October 2026 | Receipt numbers made unique | Unconfirmed |
-| 1 October 2026 | Who may delete a To-Do task | Unknown on 5 October |
-| 2 October 2026 | Master Minds on Year 1 and Mr. Chiến for Movement (or three clicks on the live site instead) | Done: Mr. Chiến's row was in; Mr. Seth's Master Minds link was missing (Global reports printed Master Minds as its own row) and was added on 19 November 2026 |
-| 8 October 2026 | Bowen's Year 7 Quarter 1 Science and Maths comments, two files | Unconfirmed; five students' comments and one Maths score still to write |
-| 16 October 2026 | The first Quarter 2 newsletters, English and Vietnamese, two files | Handed over on 16 October |
-| 22 October 2026 | Emails after website forms and scheduled newsletters (the outbox) | Handed over on 22 October, with the mailer to install in admin@ (`scripts/mailer/README.md`) |
+Do not keep a list by hand. `node scripts/check-live-sql.mjs` in the admin folder compares every file with the newest database backup and says which have run. On 22 December 2026 every file had run except three: incidents (3 November), book pages (10 November) and where a photo came from (25 November). The receipt numbers, the To-Do delete rule and the trial history, long listed here as unconfirmed, are all in.
 
-Also waiting: one Kindergarten student's legal first name, to be typed on the record by the office (21 September 2026; the name is in Claude's notes), and a yes or no on an extra update in the enrollment placing function that would touch enrolled students (item 10 of the 2 October review).
+Still to confirm, because they only change data: Bowen's Year 7 Quarter 1 comments of 8 October 2026 (`year7-q1-reports.sql` and `-2.sql` in the Admin Email folder).
 
-The exact files, for searching or for Claude:
+> **Ask Claude:** "Which database files have not run on the live database?"
 
-```
-C:\Users\sbowe\admin\supabase\updates-2026-09-21-early-years.sql
-C:\Users\sbowe\admin\supabase\updates-2026-09-21-receipt-proof.sql
-C:\Users\sbowe\admin\supabase\updates-2026-09-22-private-photos.sql
-C:\Users\sbowe\admin\supabase\updates-2026-09-28-event-photos-website.sql
-C:\Users\sbowe\admin\supabase\updates-2026-09-29-facebook.sql
-C:\Users\sbowe\admin\supabase\updates-2026-10-01-receipt-numbers.sql
-C:\Users\sbowe\admin\supabase\updates-2026-10-01-todo-delete.sql
-C:\Users\sbowe\admin\supabase\updates-2026-10-02-master-minds-movement.sql
-C:\Users\sbowe\Desktop\Admin Email\year7-q1-reports.sql
-C:\Users\sbowe\Desktop\Admin Email\year7-q1-reports-2.sql
-C:\Users\sbowe\Desktop\Admin Email\q2-week-1-newsletters.sql
-C:\Users\sbowe\Desktop\Admin Email\q2-week-1-vietnamese.sql
-C:\Users\sbowe\admin\supabase\updates-2026-10-22-mail.sql
-```
+## What is live, and what is not
 
-### How to tell whether a file has run
-
-- **The app tells you.** A screen that needs a missing column shows a message that names the file to run and says to save again.
-- **Claude can probe.** It asks the live database for the new column through the triage login; a missing column answers with an error. The probe reads no student or family data.
-- **Run it again if in doubt.** Every file Claude writes is meant to be safe to run twice, and its first lines say so.
-
-> **Ask Claude:** "Check which of the unconfirmed database files in the known-problems chapter have run on the live database, and tell me which ones I still need to run."
-
-## Work not yet pushed or committed
-
-As of 16 October 2026, checked with git and against the live site that day:
-
-- **The Current:** one commit, the newsletter editor's rename of The Palm Press to Student Blog (`2ab6f3a`), is committed but not pushed; it went live with the handbook's deploy on 16 October 2026. The handbook (this chapter included), the Handbook page and its checker are deployed but not committed yet.
-- **The website, the triage and the redirect:** nothing waiting on the laptop; each matches GitHub.
-- **The Year 7 Maths assessment paper** of 6 October 2026 is committed (`73e4794`); whether the live Assessments tab shows it was not checked.
+`npm run status` in the admin folder answers this: which commit is live, what is committed but not live, what is not pushed, what is not committed, and which database files are waiting. The features that are built but not live are in the last section of `FEATURES.md`.
 
 > **Rule:** `npm run deploy` publishes everything in the admin folder, committed or not. Before a deploy, check what is in the folder. If another session's unfinished work is there, wait for it, or deploy a clean copy.
 
 A commit that is not pushed exists only on the laptop. Push once the work is checked.
 
-> **Ask Claude:** "Show me what is uncommitted or unpushed in the three repositories, and what a deploy of The Current would publish."
+> **Ask Claude:** "What is live, what is not, and what would a deploy publish?"
 
 ## Open decisions waiting for Bowen
 
@@ -286,5 +246,5 @@ Move items here when they are fixed, newest first, with the date and one line on
 - **The menu mailing list waited for the meals answers.** Closed 15 October 2026: every meals answer filled in, list synced.
 - **Student Google accounts could email anyone.** Closed 9 October 2026: delivery rules per unit.
 - **The invoice bug list of 17 September 2026** (a student's level written back from an invoice, receipt numbers not unique, last save wins on paid). Closed 1 October 2026 in the code; the receipt-number file is listed above as unconfirmed.
-- **Lists cut off at 1,000 rows.** Closed 1 October 2026: every list is read 1,000 rows at a time until the end.
+- **Lists cut off at 1,000 rows.** Closed 1 October 2026: every list is read 1,000 rows at a time until the end (the newsletter's reader counts since 22 December 2026).
 - **Website enquiries were lost.** The first contact form posted to a placeholder address. Closed 30 September 2026: forms save into [Leads](#/leads).

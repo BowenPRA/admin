@@ -48,11 +48,17 @@ export function byDay(stats) {
 /** Up or down on the stretch before, as a whole percent; null when there is nothing to compare with. */
 export const change = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null)
 
+/** Was the counter on the website for all of the stretch before? If not, comparing with it would show growth that is not there. */
+export const comparable = (stats) => vnDate(Date.parse(stats.since) - stats.days * DAY) > COUNTING_SINCE
+
+// An address typed or linked badly ("/100%/") cannot be decoded; it is shown as it came.
+const readable = (s) => { try { return decodeURIComponent(s) } catch { return s } }
+
 /** A page's name from its address: "/learning/early-years/" is "Learning › Early years". */
 export function pageName(path, home) {
   const vi = path === '/vi' || path.startsWith('/vi/')
   const parts = (vi ? path.slice(3) : path).split('/').filter(Boolean)
-  const words = (s) => decodeURIComponent(s).replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase())
+  const words = (s) => readable(s).replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase())
   return { name: parts.length ? parts.map(words).join(' › ') : home, vi }
 }
 

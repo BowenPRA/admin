@@ -83,7 +83,7 @@ The pricing rules are written into the code. The office does not need to remembe
 
 ### The sibling discount
 
-- 5% off the main tuition of the cheapest child, when two or more children with tuition are on the same invoice.
+- 5% off the main tuition of the cheapest child, when two or more children with tuition are on the same invoice. On a weekly invoice that is the child whose weeks cost least. A child billed for Acellus alone counts as one of the two but cannot receive it. Discounts added together never pass 100%.
 - On a tie, the child listed last (the younger) gets it.
 - It is never applied on the Staff child, Trial day or No tuition plans, and never to the Acellus fee.
 - In the builder, **Apply sibling discount (5% on the cheaper child)** can be unticked, and **Discount applies to** can point it at a chosen child instead of **Automatic (cheapest)**.
@@ -138,7 +138,7 @@ A student who joins in Quarter 2 can pay for Quarters 2, 3 and 4 on one invoice:
 
 - Only students on the 2026-2027 roster when the fee schedule was published pay the reduced Quarter 4.
 - A new or returning student pays a full quarter for Quarter 4. Their record has **Full-price Quarter 4** ticked, and the Students list shows a small **Q4** chip.
-- The builder shows the choice for each student and it can be changed for one invoice. Untick it on the student only if a newcomer was promised the old terms.
+- The builder shows the choice for each student and it can be changed for one invoice. For a newcomer who was promised the old terms, untick **Full-price Quarter 4** on the invoice (step 3 of the builder); unticking it on the student does nothing for someone not on the 2026-2027 roster.
 - The app knows the roster only as student IDs and one-way name fingerprints in `src/data/rosterIndex.js`; see [Students, families and enrollment](#/handbook/students?s=the-roster-file).
 
 ### Students with no program
@@ -151,7 +151,7 @@ The **Staff child (materials + meals)** plan charges learning materials per mont
 
 ### The order of students and the due date
 
-- On every table of an invoice the priciest child comes first. The sibling discount then lands on the child at the bottom.
+- On every table of an invoice the priciest child comes first. The sibling discount then usually lands on the child at the bottom (not always with Upper Secondary, whose Acellus fee counts for the order but not for the discount).
 - The due date is the plan's deadline (or the deadline of the first quarter or installment being billed). If that date has already passed, the due date becomes one week after the issue date. It prints in a red bar under the total.
 - The due date can be set by hand in the builder or on the invoice page; **Use the date from the plan** goes back to the automatic one. **In 7 days** and **In 14 days** set it from today, on both pages.
 - In the builder a line under the date says where it came from: worked out from the payment plan, one week after the issue date because the deadline has passed (it names the deadline), one week after the issue date because the plan has no deadline, or set by hand.
@@ -176,10 +176,10 @@ The **Invoice builder** is **Office** → **Invoices** → **New invoice**. The 
 5. Press **Create invoice**. The invoice opens on its own page with its number.
 
 - Meals start ticked for every student whose **Meals at PRA** is Yes or not answered, and unticked for No.
-- The admission fee row appears only when the student's **New student** box is ticked. For a Global Program child, leave it unticked.
+- The admission fee row appears only when the student's **New student** box is ticked. For a Global Program child the fee starts unticked, whatever the box on the record says (22 December 2026).
 - A student comes onto the invoice with their Program worked out from their start and expected end dates (since 11 December 2026): a stay on the roll for under 60% of every quarter it touches is the Global Program, so the tuition heading reads "TUITION FEE FOR GLOBAL PROGRAM" and the student "Year 3 (Global Program)". The student list on the left shows the same. The **Program** picker in step 3 still changes it for this invoice only; the plan (**Weekly** for a Global stay) is still chosen by hand. Invoices made before keep the Program they were made with. How the dates decide: [The student window](#/handbook/students?s=enrollment).
 - **Someone not in The Current** (under the student list) puts a person with no student record on the invoice: type the name, pick the year and program, and optionally the parent's name and email, then **Add to invoice**. Use it for a family who wants to see the fees before enrolling. Nothing is added to Students, the register or the families. They are priced as a new student (full-price Quarter 4, admission fee ticked), which can be changed in step 3. The parent name shows in the invoice list's family column and the email fills the **To** box when the invoice is emailed. If the child enrols later, add them as a student in the usual way; the old invoice does not attach itself to the new record, so make their next invoice from the record. Added 11 November 2026.
-- The printed invoice is headed "Fee announcement" in English. The line under it is the company's name, "Palm River Company Limited – Hoi An Branch" (Vietnamese "Chi nhánh Công ty TNHH Palm River tại Hội An"), not the center's: Hien asked for this on 5 November 2026. It is **Center name on invoices** in **Setup** → **Settings** and prints on every PDF made from then on, older invoices included. The invoice emails are still signed Palm River Academy English Center.
+- The printed invoice is headed "Fees announcement" in English. The line under it is the company's name, "Palm River Company Limited – Hoi An Branch" (Vietnamese "Chi nhánh Công ty TNHH Palm River tại Hội An"), not the center's: Hien asked for this on 5 November 2026. It is **Center name on invoices** in **Setup** → **Settings** and prints on every PDF made from then on, older invoices included. The invoice emails are still signed Palm River Academy English Center.
 - On a **Pay by quarter** or **Installments** invoice, the last column of the tuition table is **Full Year Tuition** (Vietnamese "Học phí cả năm"): the student's tuition for the whole year. The columns billed now are shaded, and a blue box right under them gives **Tuition due in this payment** ("Học phí cần thanh toán đợt này"), the shaded amounts added up for all the children. Both were added on 20 October 2026. Invoices saved before keep "Total" as the column name until they are rebuilt; the box appears on every PDF made from then on.
 - Every invoice prints a red refund note under the bank details, or under the totals on a cash-only invoice: any applicable refund can only be made by bank transfer, and money paid through Wise cannot be refunded (Seth, 30 October 2026). It prints on every PDF made from then on, older invoices included, and it cannot be switched off. The wording is in the code (`REFUND_NOTE` in `src/lib/invoicePdfLayout.js`); changing it means asking Claude and a deploy.
 
@@ -197,7 +197,7 @@ The invoice page shows the document as tables beside a live A4 preview of the PD
 
 ### Switching the language
 
-The **Invoice language** switch on the invoice page rebuilds the whole document in the other language from the saved builder choices, keeping which quarters are billed, the deductions and the switches. It asks first: headings and wording are replaced, and numbers typed by hand into the tables are recalculated. An invoice is in one language; a family that needs both gets two.
+The **Invoice language** switch on the invoice page rebuilds the whole document in the other language from the saved builder choices, keeping which quarters are billed, the deductions, the notes and the switches. It asks first: headings and wording are replaced, and numbers typed by hand into the tables are recalculated. An invoice is in one language; a family that needs both gets two.
 
 ## The invoice list and statuses
 
@@ -318,9 +318,9 @@ The fee schedule, the deadlines, the calendar, the invoice and receipt prefix an
 - **Siblings billed separately.** No sibling discount. Make one invoice for the family, or use **Discount applies to** on the right one.
 - **A new student with the reduced Quarter 4.** Check **Full-price Quarter 4** on the student and on the invoice.
 - **Two people in Settings.** The last Save wins.
-- **Leaving the invoice page with unsaved changes.** The browser warns only when the tab is closed, not when you move to another page in The Current. Press **Save** before you go.
+- **Leaving the invoice page with unsaved changes.** The browser warns only when the tab is closed, not when you move to another page in The Current. Press **Save** before you go. If someone else changed the same invoice since you opened it, **Save** asks before replacing theirs.
 - **A delete.** Deleting an invoice deletes its payments and proof files; nothing records who deleted what. Prefer Void.
 - **Gmail drafts stop.** See "If Gmail is not connected" above.
-- **Receipt numbers.** A database update of 1 October 2026 makes receipt numbers unique. Whether it has been run on the live database has not been confirmed (not checked since 15 October 2026).
+- **Receipt numbers.** The database refuses a receipt number that is already taken (live, checked 22 December 2026).
 
 The invoice bugs found on 17 September 2026 were fixed on 1 October 2026: an invoice no longer writes an old year group back onto the student, the automatic due date is a full week, cleared dates save, failed saves show an error, "80.000" is read as 80,000, amounts are whole dong, a family pick keeps the per-student options, bulk actions skip hidden rows, the status picker and **Mark as sent** save at once, and a duplicate number is retried. The open items are in [Known problems and open items](#/handbook/open).

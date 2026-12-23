@@ -3,6 +3,7 @@ import { ArrowRight, ChevronsDownUp, ChevronsUpDown, CloudCheck, CloudOff, Eye, 
 import { PART_TYPES, PART_LABELS_VI } from '../../lib/newsletter/constants'
 import { viState, notesFor, issueChecks, statusOf } from '../../lib/newsletter/payload'
 import { plain } from '../../lib/newsletter/text'
+import { fmtWhen, isLiveJob } from './ScheduleBits'
 
 /** A part's name in the outline: the class, the heading, or the kind of part. */
 export function partLabel(p, L) {
@@ -94,13 +95,23 @@ export function SaveLine({ save, unsaved, onRetry, L }) {
 
 /**
  * What to do next with this issue, in one line, from where it stands. Office only.
- * `corners` = { done, total, missing }.
+ * `corners` = { done, total, missing }; `job` is its schedule in the outbox, if any.
  */
-export function NextStep({ issue, parts, corners, L, onEnglishDone, onPublish, onlyVi, onOnlyVi }) {
+export function NextStep({ issue, parts, corners, L, onEnglishDone, onPublish, onlyVi, onOnlyVi, job = null }) {
   const st = statusOf(issue, parts)
   const c = issueChecks(issue, parts)
   let text, action = null, tone = 'sky'
-  if (st === 'draft') {
+  if (isLiveJob(job)) {
+    // The mailer sends it: asking for a Gmail draft here would end in a second email to the same families.
+    tone = job.status === 'waiting' ? 'amber' : 'green'
+    text = job.status === 'waiting' ? L(`Scheduled for ${fmtWhen(job.send_at, L)}, once Seth or Bowen approves it. What is changed from now on is not in it.`, `Hẹn gửi ${fmtWhen(job.send_at, L)}, sau khi thầy Seth hoặc thầy Bowen duyệt. Những chỉnh sửa từ bây giờ sẽ không có trong đó.`)
+      : L(`Scheduled: it goes to families by itself ${fmtWhen(job.send_at, L)}. What is changed from now on is not in it.`, `Đã hẹn giờ: tự gửi cho gia đình ${fmtWhen(job.send_at, L)}. Những chỉnh sửa từ bây giờ sẽ không có trong đó.`)
+    action = <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={onPublish}>{L('Open', 'Mở')}</button>
+  } else if (st === 'published' && job?.status === 'sent') {
+    tone = 'green'
+    text = L(`Emailed to families ${fmtWhen(job.sent_at, L)}. Paste "Copy for chat groups" into the class chats.`, `Đã gửi cho gia đình ${fmtWhen(job.sent_at, L)}. Dán "Sao chép cho nhóm chat" vào các nhóm lớp.`)
+    action = <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={onPublish}>{L('Open', 'Mở')}</button>
+  } else if (st === 'draft') {
     const left = []
     if (c.noOpening) left.push(L('the opening sentence', 'câu mở đầu'))
     if (corners.total && corners.done < corners.total) left.push(L(`class corners (${corners.done} of ${corners.total} written: ${corners.missing.join(', ')})`, `góc lớp (đã viết ${corners.done}/${corners.total}: còn ${corners.missing.join(', ')})`))

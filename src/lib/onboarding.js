@@ -22,6 +22,7 @@ import { emailIssues, addressesIn } from './emailCheck'
 import { emailsOf as leadEmails, todayIso } from './leads'
 import { suggestClass } from './placement'
 import { dayText } from './studentDates'
+import { dayKey, isoOf } from './printFormat'
 import { trialMailState } from './trial'
 
 export const onboardingOf = (s) => (s?.onboarding && typeof s.onboarding === 'object' && !Array.isArray(s.onboarding) ? s.onboarding : null)
@@ -32,9 +33,10 @@ export const stepOf = (s, key) => onboardingOf(s)?.steps?.[key] || null
 /** The checklist's starting record, for a student made in The Current. */
 export const startedBy = (by, extra = {}) => ({ started_at: new Date().toISOString(), started_by: by || '', ...extra })
 
-const isoDay = (v) => String(v || '').slice(0, 10)
+// A timestamp counts on its own day here, not in UTC: a form sent at 06:30 is not yesterday's.
+const isoDay = dayKey
 const daysApart = (a, b) => Math.round((Date.parse(`${a}T00:00:00`) - Date.parse(`${b}T00:00:00`)) / 86400000)
-const validIso = (iso) => { const d = new Date(`${iso}T00:00:00`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso }
+const validIso = (iso) => { const d = new Date(`${iso}T00:00:00`); return !Number.isNaN(d.getTime()) && isoOf(d) === iso }
 
 /** The family's parent addresses (contacts, then the family's email box), or the student's own when there is no family. */
 export function parentEmails(s, fam, students = []) {
@@ -188,7 +190,7 @@ export function checklistFor(s, ctx = {}, lang = 'en', today = todayIso()) {
   if (s.is_new) add({ id: 'fee', state: 'done', label: 'obFee', detail: ['obFeeTicked', {}] })
   else if (feeOn) add({ id: 'fee', state: 'done', label: 'obFee', detail: ['obFeeOnInvoice', { number: feeOn.number || '—' }], actions: ['openInvoice'], invoice: feeOn })
   else if (noFee) add({ id: 'fee', state: 'done', label: 'obFee', detail: ['obFeeNone', {}], record: noFee, actions: ['undoNoFee'] })
-  else add({ id: 'fee', state: 'open', label: 'obFee', detail: ['obFeeOpen', {}], actions: ['tickFee', 'noFee'] })
+  else if (invoices) add({ id: 'fee', state: 'open', label: 'obFee', detail: ['obFeeOpen', {}], actions: ['tickFee', 'noFee'] })
 
   // A first invoice in The Current (or billed outside it, said by a person).
   const inv = firstInvoice(s, invoices)
@@ -201,11 +203,11 @@ export function checklistFor(s, ctx = {}, lang = 'en', today = todayIso()) {
   const formElsewhere = stepOf(s, 'form_elsewhere')
   if (form) add({ id: 'form', state: 'done', label: 'obForm', detail: ['obFormValue', { date: dayText(isoDay(form.submitted_at || form.created_at), lang) }], actions: ['openForm'], form })
   else if (formElsewhere) add({ id: 'form', state: 'done', label: 'obForm', detail: ['obFormElsewhere', {}], record: formElsewhere, actions: ['undoFormElsewhere'] })
-  else add({ id: 'form', state: 'open', label: 'obForm', detail: ['obFormNone', {}], actions: ['formElsewhere'] })
+  else if (enrollments) add({ id: 'form', state: 'open', label: 'obForm', detail: ['obFormNone', {}], actions: ['formElsewhere'] })
 
-  // The trial-day email (lib/trialMail.js): while a trial is still to come, or once one went.
+  // The trial-day email (lib/trialMail.js): while a trial is still to come, or once one went (written again only until the trial ends).
   const tm = trialMailState(s, { today })
-  if (tm?.sent) add({ id: 'trial_mail', state: 'done', label: 'obTrialMail', detail: ['obTrialMailSent', { date: dayText(isoDay(tm.rec.at), lang), to: tm.rec.to || '?' }], actions: ['trialMail'] })
+  if (tm?.sent) add({ id: 'trial_mail', state: 'done', label: 'obTrialMail', detail: ['obTrialMailSent', { date: dayText(isoDay(tm.rec.at), lang), to: tm.rec.to || '?' }], actions: tm.tr.to >= today ? ['trialMail'] : [] })
   else if (tm) add({ id: 'trial_mail', state: 'open', label: 'obTrialMail', detail: [tm.moved ? 'obTrialMailMoved' : 'obTrialMailOpen', { date: dayText(tm.tr.from, lang), was: tm.moved ? dayText(isoDay(tm.rec.for), lang) : '' }], actions: ['trialMail'] })
 
   // Steps a person does outside The Current.

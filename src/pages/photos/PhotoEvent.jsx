@@ -6,8 +6,10 @@ import { db } from '../../lib/db'
 import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
 import { Empty, Menu, PageHeader, SearchInput, Segmented, Select, Spinner } from '../../components/ui'
-import { TAG_GROUPS, allKeys, canPublish, finishEvent, moveToWebsite, onWebsite, photoError, prepareFiles, removeEvent, removePhoto, stillPublic, tagValues, websiteSlug } from '../../lib/eventPhotos'
-import { cancelScheduled, isScheduled } from '../../lib/facebook'
+import { TAG_GROUPS, allKeys, canPublish, fileKey, finishEvent, moveToWebsite, onWebsite, photoError, prepareFiles, removeEvent, removePhoto, stillPublic, tagValues, websiteSlug } from '../../lib/eventPhotos'
+import { cancelScheduled, isScheduled, pullScheduled, scheduledWith, takeOffFacebook } from '../../lib/facebook'
+import { markFinished } from '../../lib/photoRoutine'
+import { restored } from '../../lib/posts'
 import { todayISO as today } from '../../lib/money'
 import PhotoCard from '../../components/photos/PhotoCard'
 import PhotoModal from '../../components/photos/PhotoModal'
@@ -17,6 +19,7 @@ import PostCard from '../../components/photos/PostCard'
 import WebsitePanel from '../../components/photos/WebsitePanel'
 import AddPhotos from '../../components/photos/AddPhotos'
 import AskClaude, { LooksNote } from '../../components/photos/AskClaude'
+import { askTakeOff } from '../../components/photos/askTakeOff'
 import { hasFolderLink } from '../../lib/drivePhotos'
 import { useFileDrop } from '../../lib/fileDrop'
 
@@ -32,7 +35,7 @@ const STATUSES = [
 // One event: its photos, what happened, and the posts drafted for Facebook.
 export default function PhotoEvent() {
   const { id } = useParams()
-  const { t } = useT()
+  const { t, lang } = useT()
   const toast = useToast()
   const navigate = useNavigate()
   const { displayName } = useAuth()
@@ -65,6 +68,8 @@ export default function PhotoEvent() {
         if (!ev) { navigate('/photos', { replace: true }); return }
         setEvent(ev); setPhotos(ps); setPosts(po.sort((a, b) => (a.seq || 0) - (b.seq || 0)))
         setLoading(false)
+        // The grid's thumbnails first, so they show without waiting for the links of every look at full size.
+        if (await prepareFiles(ps.map((p) => fileKey(p, p.look, true))) && !off) setLinks((n) => n + 1)
         if (await prepareFiles(allKeys(ps)) && !off) setLinks((n) => n + 1)
       } catch (e) { if (!off) { setError(photoError(e).message); setLoading(false) } }
     })()
@@ -81,14 +86,15 @@ export default function PhotoEvent() {
   const dragging = useFileDrop((files) => setAdding({ tab: 'device', incoming: { files } }), !loading && !error && !adding)
 
   // Every change is saved as it is made; the screen is updated first so it feels immediate.
+  // Both answer true when the change was saved, so a step that depends on it can stop when it was not.
   const patchPhoto = useCallback(async (photo, fields) => {
     setPhotos((ps) => ps.map((p) => (p.id === photo.id ? { ...p, ...fields } : p)))
-    try { await db.eventPhotos.patch(photo.id, fields) } catch (e) {
+    try { await db.eventPhotos.patch(photo.id, fields); return true } catch (e) {
       setPhotos((ps) => ps.map((p) => (p.id === photo.id ? photo : p)))
       toast.error(photoError(e).message)
+      return false
     }
   }, [toast])
-  // Answers true when the change was saved, so a step that depends on it can stop when it was not.
   const patchPost = useCallback(async (post, fields) => {
     setPosts((ps) => ps.map((p) => (p.id === post.id ? { ...p, ...fields } : p)))
     try { await db.eventPosts.patch(post.id, fields); return true } catch (e) {
@@ -110,10 +116,22 @@ export default function PhotoEvent() {
     if (onWebsite(photo)) toast.info(t('phWebStillPublic', { title: photo.title || photo.code }))
     return { website: { ...photo.website, want: false } }
   }
-  const setChecked = (photo, on) => patchPhoto(photo, on
-    ? { cleared: true, cleared_by: displayName || '', cleared_on: today() }
-    : { cleared: false, cleared_by: null, cleared_on: null, ...leaving(photo) })
-  const setListed = (photo, on) => patchPhoto(photo, on ? { listed: true } : { listed: false, ...leaving(photo) })
+  // A post already waiting on Facebook would still go out with it: offer to take that post off there.
+  // Answers false when a post could not be taken off.
+  const offScheduled = async (photo) => {
+    try {
+      await pullScheduled([photo], (waiting) => askTakeOff(lang, photo, waiting), (post, fields) => setPosts((ps) => ps.map((p) => (p.id === post.id ? { ...p, ...fields } : p))))
+      return true
+    } catch (e) { toast.error(photoError(e).message); return false }
+  }
+  const setChecked = async (photo, on) => {
+    if (on) return patchPhoto(photo, { cleared: true, cleared_by: displayName || '', cleared_on: today() })
+    if (await patchPhoto(photo, { cleared: false, cleared_by: null, cleared_on: null, ...leaving(photo) })) await offScheduled(photo)
+  }
+  const setListed = async (photo, on) => {
+    if (on) return patchPhoto(photo, { listed: true })
+    if (await patchPhoto(photo, { listed: false, ...leaving(photo) })) await offScheduled(photo)
+  }
   const slugFor = (photo, all) => photo.website?.slug || websiteSlug(event, photo, all.filter((p) => p.id !== photo.id).map((p) => p.website?.slug).filter(Boolean))
   const setWebsite = (photo, on) => {
     if (on && !canPublish(photo)) { toast.error(t('phWebNeedsCheck')); return }
@@ -127,16 +145,19 @@ export default function PhotoEvent() {
       await patchPhoto(p, { website })
     }
   }
+  // When it stops half way, some photos have changed: show them as they are now.
+  const orReload = async (work) => {
+    try { return await work } catch (e) { await db.eventPhotos.list(event.id).then(setPhotos, () => {}); throw e }
+  }
   const finish = async () => {
-    const out = await finishEvent(photos)
+    const out = await orReload(finishEvent(photos))
     setPhotos(out.photos)
-    const notes = { ...(event.notes || {}), finished: { by: displayName || '', on: today(), removed: out.removed } }
-    setEvent({ ...event, notes })
-    await db.photoEvents.patch(event.id, { notes })
+    const fields = await markFinished(event, { by: displayName || '', removed: out.removed })
+    setEvent((ev) => ({ ...ev, ...fields }))
     toast(t('phFinResult', { files: out.removed }))
   }
   const move = async (step) => {
-    const out = await moveToWebsite(photos, step)
+    const out = await orReload(moveToWebsite(photos, step))
     setPhotos(out.photos)
     if (out.waiting.length) toast.info(t('phWebWaiting', { n: out.waiting.length, moved: out.moved }))
     else toast(t('phWebMoved', { n: out.moved }))
@@ -156,9 +177,10 @@ export default function PhotoEvent() {
   // A post still waiting on Facebook is taken off there first, or Facebook would publish it
   // anyway. Gives back the post as it is afterwards (a draft again), or null to stop the delete.
   const offFacebook = async (post) => {
-    if (!isScheduled(post)) return post
-    if (!window.confirm(t('fbDeleteScheduledConfirm'))) return null
-    try { await cancelScheduled(post) } catch (e) { toast.error(t('fbDeleteStopped', { error: e.message })); return null }
+    try {
+      const done = await takeOffFacebook(post, () => window.confirm(t('fbDeleteScheduledConfirm')))
+      if (!done?.off) return done && post
+    } catch (e) { toast.error(t('fbDeleteStopped', { error: e.message })); return null }
     const now = { ...post, status: 'draft', facebook: null, posted_at: null, posted_by: null }
     setPosts((ps) => ps.map((p) => (p.id === post.id ? now : p)))
     return now
@@ -179,8 +201,11 @@ export default function PhotoEvent() {
   // A photo on the public website cannot be removed here: its record is what tells the
   // website to take the picture down. It has to come off the website first.
   const remove = async (photo) => {
-    if ((await stillPublic([photo])).length) { toast.error(t('phRemoveOnWebsite', { title: photo.title || photo.code })); return }
+    try {
+      if ((await stillPublic([photo])).length) { toast.error(t('phRemoveOnWebsite', { title: photo.title || photo.code })); return }
+    } catch (e) { toast.error(e.message); return }
     if (!window.confirm(t('phRemoveConfirm', { title: photo.title || photo.code }))) return
+    if (!(await offScheduled(photo))) return
     try {
       await removePhoto(photo)
       setPhotos((ps) => ps.filter((p) => p.id !== photo.id))
@@ -189,12 +214,17 @@ export default function PhotoEvent() {
     } catch (e) { toast.error(photoError(e).message) }
   }
   const removeAll = async () => {
-    const live = await stillPublic(photos)
-    if (live.length) { toast.error(t('phRemoveEventOnWebsite', { n: live.length })); return }
     // Posts still waiting on Facebook are taken off there first, as for one post: their records go
     // with the event, and Facebook would publish them anyway. Read again, as another computer may
-    // have scheduled one since this page opened.
-    const waiting = (await db.eventPosts.list(event.id).catch(() => posts)).filter(isScheduled)
+    // have scheduled one since this page opened. The same goes for a post with no event (made on
+    // the Photos page) that uses this event's photos.
+    let waiting
+    try {
+      const live = await stillPublic(photos)
+      if (live.length) { toast.error(t('phRemoveEventOnWebsite', { n: live.length })); return }
+      const own = (await db.eventPosts.list(event.id)).filter(isScheduled)
+      waiting = [...own, ...(await scheduledWith(photos)).filter((p) => p.event_id !== event.id)]
+    } catch (e) { toast.error(photoError(e).message); return }
     const ask = t('phRemoveEventConfirm', { name: event.name, n: photos.length }) + (waiting.length ? `\n\n${t('fbEventScheduled', { n: waiting.length })}` : '')
     if (!window.confirm(ask)) return
     for (const post of waiting) {
@@ -360,7 +390,7 @@ export default function PhotoEvent() {
                       <div className="truncate text-sm font-semibold text-slate-700">{post.title || t('phPostRecap')}</div>
                       <div className="truncate text-xs text-slate-500">{(post.caption || '').split('\n')[0]}</div>
                     </div>
-                    <button className="btn-secondary !py-1 text-xs" onClick={() => patchPost(post, { status: 'draft', posted_at: null, posted_by: null })}><RotateCcw size={14} /> {t('phPostRestore')}</button>
+                    <button className="btn-secondary !py-1 text-xs" onClick={() => patchPost(post, restored(post))}><RotateCcw size={14} /> {t('phPostRestore')}</button>
                     <button className="btn-ghost !py-1 text-xs text-red-600 hover:bg-red-50" onClick={() => deleteForGood(post)}><Trash2 size={14} /> {t('phPostForGood')}</button>
                   </li>
                 ))}

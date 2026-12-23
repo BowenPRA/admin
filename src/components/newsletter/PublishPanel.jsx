@@ -5,8 +5,8 @@ import { gmailConfigured } from '../../lib/gmail'
 import { EDITIONS, SOURCES } from '../../lib/newsletter/constants'
 import { issueChecks, statusOf, anchorId } from '../../lib/newsletter/payload'
 import { publishIssue, unpublishIssue, saveEmailDraft, readyGmail, pageIsLive, startBuild, previewPayloads, publishedFamilies, scheduleIssue } from '../../lib/newsletter/publish'
-import { isApprover } from '../../lib/mail'
-import { ScheduleCard, ScheduleForm, isLiveJob, defaultSendTime, fmtWhen } from './ScheduleBits'
+import { isApprover, listNewsletterJobs } from '../../lib/mail'
+import { ScheduleCard, ScheduleForm, isLiveJob, defaultSendTime, fmtWhen, fromInput } from './ScheduleBits'
 import { getIssue, listParts, listViews, sumViews } from '../../lib/newsletter/data'
 import { Modal } from '../ui'
 
@@ -53,6 +53,12 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
   const canSchedule = !isLiveJob(job) && job?.status !== 'sent' && (canPublish || published)
   // Scheduling only the email of an issue already on the website checks nothing again.
   const scheduleBlocked = status !== 'published' && blocking
+  /** The schedule as the outbox has it now: it may have been made, changed or sent on another computer since this page opened. */
+  const freshJob = async () => {
+    const now = await listNewsletterJobs([issue.id]).then((m) => m[issue.id] || null).catch(() => job)
+    onJob(now)
+    return now
+  }
   const doPublish = async () => {
     // The Gmail pop-up must open straight from the click, before the long steps.
     let gmail = false
@@ -61,6 +67,10 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
     setRun({ steps: STEPS, step: 'photos', detail: null, done, error: '' })
     try {
       await flush()
+      // Publishing by hand as well would leave a second email to the same families in Gmail.
+      const now = await freshJob()
+      if (isLiveJob(now)) throw new Error(L(`This issue is already scheduled: it goes to families ${fmtWhen(now.send_at, L)}, and its page goes up by itself. To publish it now instead, close this window, open it again and cancel the schedule first.`, `Số này đã được hẹn giờ: sẽ gửi cho gia đình lúc ${fmtWhen(now.send_at, L)}, và trang sẽ tự lên web. Muốn đăng ngay, hãy đóng cửa sổ này, mở lại và hủy lịch gửi trước.`))
+      if (now?.status === 'sent' && job?.status !== 'sent') throw new Error(L('This issue has been emailed to families since you opened it. Close this window and open it again to see where it stands.', 'Số này đã được gửi cho gia đình sau khi bạn mở trang. Hãy đóng cửa sổ này và mở lại để xem tình trạng mới.'))
       const result = await publishIssue(issue, parts, { onStep: (step, detail) => { setRun((r) => { const d = new Set(r.done); STEPS.slice(0, STEPS.indexOf(step)).forEach((s) => d.add(s)); return { ...r, step, detail, done: d } }) } })
       onIssue(result.issue)
       refresh()
@@ -81,8 +91,10 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
     setRun({ steps: SCHEDULE_STEPS, step: 'photos', detail: null, done: new Set(), error: '' })
     try {
       await flush()
+      const now = await freshJob()
+      if (isLiveJob(now) && now.id !== job?.id) throw new Error(L(`Someone has scheduled this issue since you opened it: it goes ${fmtWhen(now.send_at, L)}. Close this window and open it again to see that schedule.`, `Có người đã hẹn giờ số này sau khi bạn mở trang: sẽ gửi ${fmtWhen(now.send_at, L)}. Hãy đóng cửa sổ này và mở lại để xem lịch đó.`))
       const onStep = (step, detail) => setRun((r) => { const d = new Set(r.done); SCHEDULE_STEPS.slice(0, SCHEDULE_STEPS.indexOf(step)).forEach((s) => d.add(s)); return { ...r, step, detail, done: d } })
-      const row = await scheduleIssue(issue, parts, new Date(when).toISOString(), { me, onStep })
+      const row = await scheduleIssue(issue, parts, fromInput(when).toISOString(), { me, onStep })
       onJob(row)
       setRun((r) => ({ ...r, step: '', done: new Set(SCHEDULE_STEPS), result: { scheduled: row } }))
     } catch (e) {
@@ -114,7 +126,9 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
   const doUnpublish = async () => {
     if (!confirm(L('Take this issue off the website? Its page, photos and PDFs there are removed, so emails already sent with this issue lose their photos and PDF links. The issue stays here, and you can publish it again.', 'Gỡ số này khỏi trang web? Trang, ảnh và PDF trên web sẽ bị xoá, nên email đã gửi của số này sẽ mất ảnh và đường dẫn PDF. Số báo vẫn còn ở đây và có thể đăng lại.'))) return
     setBusy('unpublish')
-    try { const r = await unpublishIssue(issue); onIssue(r.issue); toast(L('Taken off the website. The page goes within a few minutes.', 'Đã gỡ khỏi trang web. Trang sẽ biến mất sau vài phút.')); onClose() } catch (e) { toast.error(e.message) } finally { setBusy('') }
+    try {
+      if (isLiveJob(await freshJob())) throw new Error(L('This issue is scheduled to be emailed. Cancel the schedule first, then take it off the website.', 'Số này đang được hẹn giờ gửi email. Hãy hủy lịch gửi trước, rồi mới gỡ khỏi trang web.'))
+      const r = await unpublishIssue(issue); onIssue(r.issue); toast(L('Taken off the website. The page goes within a few minutes.', 'Đã gỡ khỏi trang web. Trang sẽ biến mất sau vài phút.')); onClose() } catch (e) { toast.error(e.message) } finally { setBusy('') }
   }
   const doBuild = async () => {
     setBusy('build')
@@ -201,7 +215,8 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
           {published && !scheduling && (
             <div className="flex flex-wrap gap-2">
               <button className="btn-secondary" onClick={doChat}><Copy size={16} />{L('Copy for chat groups', 'Sao chép cho nhóm chat')}</button>
-              <button className="btn-secondary" disabled={!!busy} onClick={doEmail}>{busy === 'email' ? <LoaderCircle size={16} className="animate-spin" /> : <Mail size={16} />}{issue.email?.saved_at ? L('Save the email again', 'Lưu lại email') : L('Save the email in Gmail', 'Lưu email vào Gmail')}</button>
+              {/* Not while a schedule is live: the mailer sends this email by itself. */}
+              {!isLiveJob(job) && <button className="btn-secondary" disabled={!!busy} onClick={doEmail}>{busy === 'email' ? <LoaderCircle size={16} className="animate-spin" /> : <Mail size={16} />}{issue.email?.saved_at ? L('Save the email again', 'Lưu lại email') : L('Save the email in Gmail', 'Lưu email vào Gmail')}</button>}
               {issue.email?.link && <a className="btn-ghost" href={issue.email.link} target="_blank" rel="noreferrer"><ExternalLink size={16} />{L('Open the draft', 'Mở thư nháp')}</a>}
               <button className="btn-ghost" disabled={!!busy} onClick={doBuild}><RefreshCw size={16} />{L('Rebuild the website', 'Cập nhật trang web')}</button>
             </div>
@@ -222,7 +237,7 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
               )
             })}
           </ul>
-          {run.error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{run.error} {run.steps === SCHEDULE_STEPS ? L('Nothing is scheduled and nothing went to families. You can try again.', 'Chưa hẹn giờ gì và chưa gửi gì cho gia đình. Có thể thử lại.') : L('Nothing families can see has changed unless the step "Saving the published issue" was ticked. You can publish again.', 'Gia đình chưa thấy thay đổi gì nếu bước "Lưu số đã đăng" chưa được đánh dấu. Có thể đăng lại.')}</div>}
+          {run.error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{run.error} {run.steps === SCHEDULE_STEPS ? isLiveJob(job) ? L('The schedule made before still stands, as it was.', 'Lịch gửi đã hẹn trước đó vẫn giữ nguyên.') : L('Nothing is scheduled and nothing went to families. You can try again.', 'Chưa hẹn giờ gì và chưa gửi gì cho gia đình. Có thể thử lại.') : L('Nothing families can see has changed unless the step "Saving the published issue" was ticked. You can publish again.', 'Gia đình chưa thấy thay đổi gì nếu bước "Lưu số đã đăng" chưa được đánh dấu. Có thể đăng lại.')}</div>}
           {run.result?.scheduled && (
             <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/60 p-4 text-sm text-slate-700">
               <b className="flex items-center gap-2 text-sky-900"><CalendarClock size={16} />{L(`Scheduled for ${fmtWhen(run.result.scheduled.send_at, L)}.`, `Đã hẹn gửi ${fmtWhen(run.result.scheduled.send_at, L)}.`)}</b>

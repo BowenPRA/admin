@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { EyeOff } from 'lucide-react'
 import { db } from '../../lib/db'
 import { useData } from '../../lib/DataContext'
-import { isEnrolled } from '../../lib/studentRecords'
+import { isPast } from '../../lib/studentRecords'
 import { photoSrc } from '../../lib/report/photo'
 import { Avatar } from '../ui'
 import { useL } from './bits'
 
 let cache = null // { at, ids }
 /**
- * Enrolled students whose enrollment form says photos are for private use only.
+ * Students whose enrollment form says photos are for private use only.
  * Read again after five minutes; a failed read is never kept, and throws.
  */
 async function privateIds() {
@@ -40,7 +40,8 @@ export default function NoPhotoList({ compact = false }) {
     )
   }
   if (!ids) return null
-  const list = students.filter((s) => ids.has(s.id) && isEnrolled(s)).sort((a, b) => String(a.class_group || a.level).localeCompare(String(b.class_group || b.level)))
+  // Pending students too: a child on trial days, or not yet marked active, is in the class photos.
+  const list = students.filter((s) => ids.has(s.id) && !isPast(s)).sort((a, b) => String(a.class_group || a.level).localeCompare(String(b.class_group || b.level)))
   return (
     <div className="rounded-xl border border-red-200 bg-red-50/60 p-3">
       <div className="mb-2 flex items-center gap-2 text-sm font-bold text-red-800"><EyeOff size={15} />{L('The no-photo list', 'Danh sách không chụp ảnh')}{list.length ? ` · ${list.length}` : ''}</div>

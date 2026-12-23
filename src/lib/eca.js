@@ -106,6 +106,26 @@ export function sessionState(date, marked, size, today = todayLocal()) {
   return date < today ? 'missing' : 'future'
 }
 
+/** Whether a student on a list is due at a session: enrolled, and not past their expected end date. */
+export const dueOn = (s, date) => isEnrolled(s) && !afterEnd(s, date)
+
+/**
+ * Where one session's register stands: { state, covered, size }. `marked(s)` says whether a student
+ * has a mark, `away(s)` whether they were away from PRA that day. A student away needs no mark, so
+ * they are covered, but they do not make the register taken: with no mark at all it is still
+ * 'missing' (or 'today'), unless everyone was away. Before the day, a trip covers nobody.
+ * A student who has left PRA counts only at the sessions they were marked in.
+ */
+export function registerState(date, students, { marked, away }, today = todayLocal()) {
+  const due = students.filter((s) => marked(s) || dueOn(s, date))
+  const marks = due.filter(marked).length
+  const covered = due.filter((s) => marked(s) || (date <= today && away(s))).length
+  return { state: sessionState(date, marks || covered === due.length ? covered : 0, due.length, today), covered, size: due.length }
+}
+
+/** The sessions held so far. Today's counts once someone is marked on it: in the morning it is still to come. */
+export const heldSessions = (sessions, marks, today = todayLocal()) => sessions.filter((d) => d < today || (d === today && (marks || []).some((r) => r.date === d)))
+
 /** The off days on the academic calendar, as [{ iso, end }] (loaded once, from the website). */
 export function useOffDays() {
   const [off, setOff] = useState(null)

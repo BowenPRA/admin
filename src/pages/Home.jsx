@@ -29,6 +29,8 @@ import { WritingTags, WRITING_PARTS } from '../components/report/WritingTags'
 import CornerReminder from '../components/newsletter/CornerReminder'
 import HomeLessonsCard from '../components/lessons/HomeLessonsCard'
 import HomeCoverCard from '../components/cover/HomeCoverCard'
+import { useToday } from '../components/attendance/useToday'
+import { savesSettled } from '../lib/report/autosave'
 
 // The home page. A teacher sees, in this order: today's lessons, then
 // attendance and report writing side by side (each its own card, nothing
@@ -47,17 +49,30 @@ const DescriptionIcon = WRITING_PARTS[1].Icon
 /**
  * Today's attendance progress for the given year groups. A student who is traveling today is A(T) already: marked, and one of the absent.
  * A trial student on a trial day is in class, so on the register (lib/trial.js).
+ * Read again when the page is looked at again: the registers fill in during the morning, and a tab
+ * left open overnight must not show yesterday's as today's.
  */
 function useTodayAttendance(students, trips) {
-  const [marks, setMarks] = useState(null)
-  useEffect(() => { db.attendance.list({ date: todayIso() }).then(setMarks).catch(() => setMarks([])) }, [])
+  const day = useToday()
+  const [read, setRead] = useState({ day: null, marks: null })
+  useEffect(() => {
+    let alive = true
+    const look = () => db.attendance.list({ date: day })
+      .then((rows) => alive && setRead({ day, marks: new Map(rows.map((m) => [m.student_id, m])) }))
+      .catch(() => alive && setRead((cur) => (cur.day === day && cur.marks ? cur : { day, marks: null })))
+    look()
+    const onShow = () => { if (document.visibilityState === 'visible') look() }
+    document.addEventListener('visibilitychange', onShow)
+    return () => { alive = false; document.removeEventListener('visibilitychange', onShow) }
+  }, [day])
+  const marks = read.day === day ? read.marks : null
+  const failed = read.day === day && !read.marks
   return (groups) => groups.map((g) => {
-    const day = todayIso()
-    const markOf = (k) => (marks || []).find((m) => m.student_id === k.id)
+    const markOf = (k) => marks?.get(k.id)
     // After an expected end date a student is not expected, unless someone marked them (as on the register).
     const kids = students.filter((s) => (isEnrolled(s) || onTrial(s, day)) && s.level === g && (!afterEnd(s, day) || markOf(s)))
     const states = kids.map((k) => statusOn(markOf(k), tripOn(trips, k.id, day))).filter(Boolean)
-    return { g, total: kids.length, marked: states.length, absent: states.filter((st) => st === 'absent' || st === TRAVEL).length, travel: states.filter((st) => st === TRAVEL).length, loaded: !!marks }
+    return { g, total: kids.length, marked: states.length, absent: states.filter((st) => st === 'absent' || st === TRAVEL).length, travel: states.filter((st) => st === TRAVEL).length, loaded: !!marks, failed }
   })
 }
 
@@ -115,10 +130,10 @@ function useReportWork() {
   useEffect(() => {
     if (hidden) return
     let alive = true
-    const groups = new Set([...homerooms, ...subjects.map((k) => splitSubjectKey(k)[1]).filter(Boolean)])
-    db.reports.list({ school_year: settings.schoolYear, period_label: periodLabel })
-      .then(async (rs) => {
-        const mine = rs.filter((r) => groups.has(r.year_group))
+    const groups = [...new Set([...homerooms, ...subjects.map((k) => splitSubjectKey(k)[1]).filter(Boolean)])]
+    savesSettled() // a report just left may still be saving; the count here should have it
+      .then(() => db.reports.list({ school_year: settings.schoolYear, period_label: periodLabel, year_group: groups }))
+      .then(async (mine) => {
         const [saved, notes] = await Promise.all([
           mine.length ? db.sections.list({ report_id: mine.map((r) => r.id) }) : [],
           // The period's course descriptions, one task each for the areas that need one.
@@ -296,7 +311,7 @@ function AttendanceCard({ rows: all, homerooms = [] }) {
     <Section icon={CalendarCheck} tone="bg-amber-100 text-amber-700" title={t('attendanceToday')}
       subtitle={loaded ? t('markedOf', { done: marked, total }) : undefined}
       action={<Link to="/attendance" className="btn-ghost text-xs">{t('takeAttendance')} <ArrowRight size={14} /></Link>}>
-      {!loaded ? <Spinner /> : !rows.length ? <p className="text-sm text-slate-500">{t('noStudentsYet')}</p> : (
+      {all[0]?.failed ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !loaded ? <Spinner /> : !rows.length ? <p className="text-sm text-slate-500">{t('noStudentsYet')}</p> : (
         <ul className="divide-y divide-slate-100">
           {rows.map((r) => {
             const s = status(r)
@@ -478,7 +493,8 @@ function OfficeHome() {
   const data = useData()
   const { me } = useAuth()
   const offDays = useOffDays()
-  const [invoices, setInvoices] = useState(null)
+  const [invoices, setInvoices] = useState(null) // null until they are in; the page does not wait for them
+  const [noInvoices, setNoInvoices] = useState(false) // they could not be read
   const [leadRows, setLeadRows] = useState(null)
   const [webWaiting, setWebWaiting] = useState(0)
   const [forms, setForms] = useState(null)
@@ -513,11 +529,11 @@ function OfficeHome() {
     }
   }
 
-  useEffect(() => { db.invoices.list().then(setInvoices).catch(() => setInvoices([])) }, [])
+  useEffect(() => { db.invoices.list().then(setInvoices).catch(() => setNoInvoices(true)) }, [])
   // Until supabase/updates-2026-09-30-leads.sql has run there is no leads table; the line is then left out.
   useEffect(() => { db.leads.list().then(setLeadRows).catch(() => setLeadRows(null)) }, [])
   // The same goes for messages from the website (updates-2026-09-30-website-forms.sql).
-  useEffect(() => { db.webMessages.list().then((ms) => setWebWaiting(ms.filter((m) => !m.done_at).length)).catch(() => setWebWaiting(0)) }, [])
+  useEffect(() => { db.webMessages.list({ done_at: null }).then((ms) => setWebWaiting(ms.length)).catch(() => setWebWaiting(0)) }, [])
   // And for enrollment forms from the website (updates-2026-09-30-enrollments.sql).
   useEffect(() => { db.enrollments.list().then(setForms).catch(() => setForms(null)) }, [])
   const leads = leadRows ? summarize(leadRows) : null
@@ -533,9 +549,9 @@ function OfficeHome() {
   }, [me])
   const mailStuck = mailer && !mailer.offline && mailer.ready > 0 && (mailer.mins === null || mailer.mins > MAILER_LATE_MINUTES)
 
-  if (!invoices || data.loading) return <Spinner />
+  if (data.loading) return <Spinner />
 
-  const live = invoices.filter((i) => i.status !== 'void')
+  const live = (invoices || []).filter((i) => i.status !== 'void')
   const invoiced = live.reduce((s, i) => s + (Number(i.total) || 0), 0)
   const collected = live.reduce((s, i) => s + (Number(i.paid) || 0), 0)
   const outstanding = invoiced - collected
@@ -551,15 +567,15 @@ function OfficeHome() {
   // Enrolled students expected to finish by the end of this quarter: the chip opens them on the Students page.
   const finishing = finishingThisQuarter(data.students, data.calendar).students.length
   // New students with steps still open on their checklist: the chip opens them on the Students page.
-  const newSteps = withOpenSteps(data.students, { families: data.families, invoices, enrollments: forms, leads: leadRows, schoolYear: data.fees?.schoolYear }).length
+  const newSteps = !invoices && !noInvoices ? 0 : withOpenSteps(data.students, { families: data.families, invoices, enrollments: forms, leads: leadRows, schoolYear: data.fees?.schoolYear }).length
 
   const stat = (label, value, cls = '') => (
-    <div className="card p-5"><div className="label">{label}</div><div className={`text-2xl font-black tabular-nums ${cls}`}>{fmt(value)} <span className="text-sm font-semibold text-slate-400">VND</span></div></div>
+    <div className="card p-5"><div className="label">{label}</div><div className={`text-2xl font-black tabular-nums ${cls}`}>{invoices ? fmt(value) : noInvoices ? '—' : '…'} <span className="text-sm font-semibold text-slate-400">VND</span></div></div>
   )
 
   return (
     <div className="space-y-6">
-      <Hero name={me?.name} subtitle={`${data.fees?.schoolYear} · ${enrolled.length} ${t('students').toLowerCase()} · ${live.length} ${t('invoiceCount')}`}
+      <Hero name={me?.name} subtitle={`${data.fees?.schoolYear} · ${enrolled.length} ${t('students').toLowerCase()}${invoices ? ` · ${live.length} ${t('invoiceCount')}` : ''}`}
         facts={[
           att[0]?.loaded && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
           !reports.hidden && reports.work && !reports.work.error && reports.work.total > 0 && { icon: ClipboardList, text: `${reports.period.label}: ${reports.work.total - reports.work.done ? t('nLeft', { n: reports.work.total - reports.work.done }) : t('reportsAllDone')}` },
@@ -603,7 +619,7 @@ function OfficeHome() {
       </div>
 
       <Card title={t('recent')} actions={<Link to="/invoices" className="btn-ghost text-xs">{t('viewAll')} <ArrowRight size={14} /></Link>}>
-        {recent.length === 0 ? <Empty text={t('noData')} /> : (
+        {noInvoices ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !invoices ? <Spinner /> : recent.length === 0 ? <Empty text={t('noData')} /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="py-2">{t('number')}</th><th>{t('student')}</th><th className="hidden sm:table-cell">{t('period')}</th><th className="hidden md:table-cell">{t('issued')}</th><th className="text-right">{t('total')}</th><th className="text-right">{t('balance')}</th><th className="pl-3">{t('status')}</th></tr></thead>

@@ -124,10 +124,10 @@ Since 8 December 2026 any album takes photos from the computer or phone in use, 
 5. Then work as for any event: sign every photo off against the no-photo list, choose the lead photo, add titles and captions, write a post.
 
 - Dragging photos onto an album's page opens **Add photos** with them; dragging them onto the Photos page asks for the album first.
-- Adding again later adds only what is new. A photo from Drive counts as already there by its Drive file or its name; one from a computer by its name and size.
+- Adding again later adds only what is new. A photo counts as already there by its Drive file, or by its name and size; a photo the laptop sent, by its name. If adding stops half way, what came in stays, and adding again brings the rest.
 - Photos that Claude has already named on the drive ("Thanksgiving 014 celebration - … [6.0].HEIC") come in with that description as the caption and that score. A camera's own name (IMG_4021.HEIC) gives neither.
 - New photos come in **as taken**, with one look, **None**. Adding them asks Claude's photo routine for the looks A, B and C: at its next run (weekdays at about 10:00 and 15:00) it makes them and sets those photos to look B. It chooses and writes nothing. Until then the album says how many photos are waiting for their looks; if no one has asked, it offers **Make looks A, B, C**. Tags, scores, titles and captions come only from **Ask Claude to choose and write** (below) or from staff. Until then the **Filters** button has nothing to filter these photos by.
-- The Current only reads Drive: it never changes, moves or shares anything there. The copies go to the same private storage as uploaded events, so **Finish event** and **Free the storage** work the same.
+- The Current only reads Drive: it never changes, moves or shares anything there. The copies go to the same private storage as uploaded events, so **Finish event** and **Free the storage** work the same. The website list leaves these photos out, because the laptop does not have them: ask Claude to put one on the website.
 
 On 8 December 2026 the 23 Thanksgiving Lunch photos brought in from Drive got their looks this way, run by hand from the laptop.
 
@@ -158,7 +158,7 @@ Once an event's photos are in, Claude can choose the album and write everything 
 
 1. On the laptop, after Claude has packaged the event: **Photos** → **…** → **Upload from the laptop library…** (until 8 December 2026 a button called **Upload event…**), and pick the event's `current` folder inside the library.
 2. The window lists what will happen: new photos, photos already there (their pictures, scores and tags are refreshed), posts.
-3. Tick **Delist the photos no longer in the album** when the album was redone. Tick **Replace the titles, captions, description and draft posts with the laptop's** only when the album was redone and the laptop's text is the better one; it overwrites text changed in the tab.
+3. **Delist the photos no longer in the album** is ticked already; untick it if photos added in the tab should stay. Tick **Replace the titles, captions, description and draft posts with the laptop's** only when the album was redone and the laptop's text is the better one; it overwrites text changed in the tab.
 4. Press **Upload** and keep the page open until it finishes.
 
 A second upload always keeps sign-offs, delistings and chosen looks, and never touches a post that has been posted. The upload uses your own office sign-in. A fallback script exists that needs the database's secret key; only the admin types that key.
@@ -206,7 +206,7 @@ This is done by a member of staff who knows the children and the no-photo list.
 Each event can have draft posts of three kinds, **Recap**, **Spotlight** and **Thank you**, plus posts written in the tab. Each shows its status (**Draft**, **Posted**, **Not used**), the post text with a word count, **Other first lines**, **Photos, in order**, the **Shape**, a **Suggested time** and **Before posting** notes.
 
 - **Copy text** and **Download photos** (numbered in posting order) are for posting by hand. Then **Mark as posted**.
-- **New post** adds a post written in the tab. **Delete post** moves it to **Deleted posts** at the bottom, where **Restore** brings it back and **Delete for good** removes it.
+- **New post** adds a post written in the tab. **Delete post** moves it to **Deleted posts** at the bottom, where **Restore** brings it back (as posted if it had gone out, otherwise as a draft) and **Delete for good** removes it.
 - A post stays locked until every photo in it is checked against the no-photo list. A photo not yet checked has **Mark as checked** under it in the post: click the photo first to see it full size, then press it and confirm (since 8 December 2026). A photo that has been delisted or removed shows in red in the post, with **Take them out** or **Put back**.
 
 ### A post that is not about one event
@@ -227,7 +227,7 @@ This needed `supabase/updates-2026-12-08-loose-posts.sql` (run 8 December 2026) 
 1. Open the post: the event's **Facebook** view, or the **Facebook posts** list on the Photos page. Read the text and correct it in the box. What is in the box is what gets posted.
 2. Press **Post to Facebook…**. The window names the Page and shows the text as it will appear and the photos cut to the post's shape.
 3. Choose **Post now** (it goes on the Page at once, for everyone) or **Schedule**, a time between 15 minutes and 29 days ahead in this computer's time, then **Schedule post**.
-4. A scheduled post shows on its card with **Cancel on Facebook** until it goes out. It can also be changed in Meta Business Suite.
+4. A scheduled post shows on its card with **Cancel on Facebook** until it goes out. Its text and photos are closed here while it waits, because Facebook has its own copy: to change them, cancel it, change it and schedule it again. Unticking, delisting or removing a photo in it asks whether to take the post off Facebook.
 5. Once posted, the card links to it with **View on Facebook**.
 
 How it works: the button sends the post to a small program on the database's servers, the Supabase edge function `facebook-post`. The key that lets it post to the Page lives only in that function's secrets (Supabase → **Edge Functions** → **Secrets**), never in The Current's code, which is public. The function checks again that you have an office account, that every photo is in its album and signed off, and that the post is not on Facebook already. A post of an event names its photos by their code in the event (p0001); a post with no event names them by their record's id, as two albums can both have a p0001.
@@ -264,7 +264,7 @@ The staff cards on the website's About page are made by a script in the website 
 - **The Current's private storage** (the bucket adm-event-photos) holds only photos still under review. An event of 20 photos with four looks takes about 48 MB; the Mid-Autumn package was 111 MB. The database plan's storage is small (see [Behind the scenes](#/handbook/behind)), so:
   - **Finish event** on the Website view's storage card keeps the chosen look of each photo and deletes the other looks. Uploading the event again brings them back.
   - **Free the storage** after the website is live deletes the private copies of the photos that moved.
-  - **Remove event** deletes the event, its photos and its posts from The Current. It refuses while any photo is on the website. A post still scheduled on Facebook is taken off Facebook first (the confirm box says how many); if Facebook refuses, nothing is removed (since 3 November 2026).
+  - **Remove event** deletes the event, its photos and its posts from The Current. It refuses while any photo is on the website. A post still scheduled on Facebook is taken off Facebook first, also a post with no event that uses one of its photos (the confirm box says how many); if Facebook refuses, nothing is removed (since 3 November 2026).
 - **The database** holds the events, photos and posts tables: scores, tags, captions, sign-offs, website state, Facebook results.
 - **The shared drive** keeps every original.
 
@@ -295,6 +295,7 @@ What it teaches:
 | **Post to Facebook…** is greyed out | A photo in the post is not checked against the no-photo list | Look at each locked photo full size and press **Mark as checked** under it, or sign them off in the Photos view |
 | Photos in a post are red | They were delisted or removed after the post was written | **Take them out**, or **Put back** a delisted one |
 | The upload stopped partway | The page was closed or the connection dropped | Upload again: it adds what is missing and keeps everything else |
+| The upload says photos have the same numbers as other photos | The album has photos added in the tab before 22 December 2026, numbered like the laptop's | Remove those photos from the album first, or ask Claude to package the event under another name |
 | A photo or an event cannot be removed | It is on the website or chosen for it | Delist it, download the list again, run it, push the website, then remove |
 | The website shows grey boxes where photos should be | On the laptop's preview: the preview was started before the photos were built | Stop the preview and start it again |
 | The live website shows no photos after approval | The website was not pushed | Ask Claude to check the website folder and push |

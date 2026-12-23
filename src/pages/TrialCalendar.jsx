@@ -14,6 +14,7 @@ import { isPending } from '../lib/studentRecords'
 import { callName } from '../lib/supplyCheck'
 import { db } from '../lib/db'
 import { monthOf, shiftMonth, addDays, monthWeeks, shortName, toneOf, calendarEntries, byClass, comingText } from '../lib/trialCalendar'
+import { flagDaysOf, useTrialTemplate } from '../lib/trialMail'
 import { TrialMailChip } from '../components/students/TrialEmail'
 import { Card, Checkbox, Empty, Field, Modal, PageHeader, Spinner, TextInput } from '../components/ui'
 
@@ -88,13 +89,14 @@ function TrialCard({ s, closed, onClose }) {
   const marksText = marks && (marks.marked
     ? t('trialMarksLine', { list: ['present', 'late', 'absent'].filter((k) => marks[k]).map((k) => `${marks[k]} ${t(k).toLowerCase()}`).join(', ') })
     : t('trialMarksNone'))
-  const mail = isOffice ? trialMailState(s, { today }) : null
+  const flagDays = flagDaysOf(useTrialTemplate(isOffice))
+  const mail = isOffice ? trialMailState(s, { today, flagDays }) : null
 
   // The dates being typed: moving the first day keeps the trial's length, as in the student window.
   const formTr = form.from ? { from: form.from, to: form.to && form.to >= form.from ? form.to : form.from } : null
   const formBad = !!form.from && !!form.to && form.to < form.from
   const formClosed = []
-  if (formTr) for (let d = formTr.from; d <= formTr.to; d = addDays(d, 1)) if (closed.has(d)) formClosed.push(d)
+  if (formTr) for (let d = formTr.from; d <= formTr.to; d = addDays(d, 1)) if (closed.has(d) && schoolDays(d, d)) formClosed.push(d) // weekdays only: a holiday's weekend is no trial day
   const setFrom = (v) => { if (v) setForm((f) => ({ ...f, from: v, to: addSchoolDays(v, schoolDays(f.from, f.to && f.to >= f.from ? f.to : f.from)) })) }
 
   const write = async (fields, message) => {

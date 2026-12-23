@@ -6,21 +6,21 @@ import { useT } from '../lib/i18n'
 import { useAuth } from '../lib/AuthContext'
 import { useData } from '../lib/DataContext'
 import { useToast } from '../lib/toast'
-import { fmtMoment } from '../lib/leads'
+import { fmtMoment, searchText } from '../lib/leads'
 import { placeOf, byReceived, birthdayLine, flagsOf, enrollmentError } from '../lib/enrollment'
 import { useOnboardingSources } from '../lib/useOnboardingSources'
 import { Card, Checkbox, Chip, Empty, PageHeader, SearchInput, Spinner } from '../components/ui'
 import EnrollmentModal from '../components/enrollments/EnrollmentModal'
-
-const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 
 async function fetchForms() {
   try { return { forms: await db.enrollments.list(), error: '' } } catch (e) { return { forms: [], error: enrollmentError(e) } }
 }
 
 // Enrollment forms parents have sent from pra.edu.vn. Each one arrives by
-// itself (the website calls adm_enroll_submit) and adds the child as a pending
-// student; here the office reads the answers and marks the form checked.
+// itself (the website calls adm_enroll_submit). A family The Current does not
+// know yet gets a pending student straight away; for a family already here the
+// office presses Add pending student. The office reads the answers and marks
+// the form checked.
 export default function Enrollments() {
   const { t, lang } = useT()
   const toast = useToast()
@@ -46,11 +46,11 @@ export default function Enrollments() {
   const studentById = useMemo(() => Object.fromEntries((students || []).map((s) => [s.id, s])), [students])
   const put = (row) => setState((st) => ({ ...st, forms: st.forms.map((f) => (f.id === row.id ? row : f)) }))
 
-  const needle = norm(q)
+  const needle = searchText(q)
   const waiting = (forms || []).filter((f) => !f.checked_at).length
   const rows = (forms || [])
     .filter((f) => (!toCheck || !f.checked_at)
-      && (!needle || [f.student_name, f.parent_name, f.parent_email, f.parent_phone, f.applying_for].some((v) => norm(v).includes(needle))))
+      && (!needle || [f.student_name, f.parent_name, f.parent_email, f.parent_phone, f.applying_for].some((v) => searchText(v).includes(needle))))
     .sort(byReceived)
   const open = (forms || []).find((f) => f.id === openId) || null
 
@@ -63,9 +63,12 @@ export default function Enrollments() {
   const makeStudent = async (f) => {
     try {
       await db.enrollments.makeStudent(f.id)
-      setState(await fetchForms())
+      const next = await fetchForms()
+      setState(next)
       await refresh?.()
-      toast(t('enMade', { name: f.student_name }))
+      // The database links the form to a child already on the list when exactly one fits: then nobody was added.
+      const placed = next.forms.find((x) => x.id === f.id)
+      toast(placed && placeOf(placed) === 'linked' ? `${f.student_name}: ${t('enLinked')}` : t('enMade', { name: f.student_name }))
     } catch (e) { toast.error(enrollmentError(e)) }
   }
   const remove = async (f) => {

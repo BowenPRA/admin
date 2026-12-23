@@ -51,6 +51,15 @@ export const defaultPeriod = (periods, key) => periods.find((p) => p.key === key
 /** Year groups with enrolled students, youngest first. */
 export const yearGroupsOf = (students) => [...new Set(students.filter(isEnrolled).map((s) => s.level).filter(Boolean))].sort((a, b) => levelIndex(a) - levelIndex(b))
 
+/**
+ * The year groups a summary covers: those with enrolled students, and those of anyone else marked in
+ * the period, so a year group whose students have all left since keeps its absences in the totals.
+ */
+export function summaryGroups(students, rows) {
+  const marked = new Set((rows || []).map((r) => r.student_id))
+  return [...new Set(students.filter((s) => isEnrolled(s) || marked.has(s.id)).map((s) => s.level).filter(Boolean))].sort((a, b) => levelIndex(a) - levelIndex(b))
+}
+
 const weekdaysBetween = (from, to) => {
   const out = []
   if (!from || !to) return out
@@ -79,7 +88,8 @@ const withRate = (c) => ({ ...c, absences: c.absent + c.travel, attended: c.pres
  * the months they came). Days before a student's start date, days after their
  * expected end date (`until`, kept when they are set to Past), and for a student who
  * is not enrolled now, days after their last mark, are not counted as unmarked.
- * A mark on any of those days still shows and counts.
+ * A mark on any of those days still shows and counts. A trip before the start date or
+ * after the end date does not.
  *
  * `trips` are the students' trips (lib/travel.js). A class day inside a trip
  * counts as 'travel' unless the student was marked Present or Late on it; an
@@ -114,10 +124,11 @@ export function summarizeAttendance({ rows, students, groups, period, calendar, 
     // is not expected, so a trip does not turn an unmarked day into A(T). A mark still counts.
     // It stays in force once the office sets the student to Past.
     const until = endDateOf(s)
+    const start = s.start_date && s.start_date > first ? s.start_date : null
     const away = tripsOf(trips, s.id)
     if (away.length) {
       classDays.forEach((d) => {
-        if (until && d > until && !mine[d]) return
+        if (((until && d > until) || (start && d < start)) && !mine[d]) return
         const trip = away.find((x) => x.from_date <= d && d <= x.to_date)
         if (trip && statusOn(mine[d], trip) === TRAVEL) mine[d] = { ...(mine[d] || { student_id: s.id, date: d }), status: TRAVEL, trip }
       })
@@ -125,7 +136,6 @@ export function summarizeAttendance({ rows, students, groups, period, calendar, 
     const c = tally()
     const perMonth = Object.fromEntries(months.map((k) => [k, tally()]))
     Object.values(mine).forEach((r) => { add(c, r.status); if (perMonth[r.date.slice(0, 7)]) add(perMonth[r.date.slice(0, 7)], r.status) })
-    const start = s.start_date && s.start_date > first ? s.start_date : null
     // An enrolled student is expected up to their expected end date, if they have one. The
     // register lists enrolled students only, so nobody can mark a student who is not enrolled:
     // they are expected up to their last mark, or their end date if that comes first.
@@ -147,8 +157,10 @@ export function summarizeAttendance({ rows, students, groups, period, calendar, 
     list.forEach((x) => sumInto(c, x))
     const daily = Object.fromEntries(days.map((d) => [d.date, tally()]))
     list.forEach((x) => Object.values(x.marks).forEach((r) => daily[r.date] && add(daily[r.date], r.status)))
-    // Class days on which this year group was expected but nobody in it was marked.
-    const notTaken = classDays.filter((d) => !daily[d]?.marked && list.some((x) => x.expected(d)))
+    // Class days on which this year group was expected but nobody in it was marked. A(T) from a trip
+    // is not a mark: one student away does not make the register taken.
+    const taken = new Set(list.flatMap((x) => Object.keys(byStudent.get(x.s.id) || {})))
+    const notTaken = classDays.filter((d) => !taken.has(d) && list.some((x) => x.expected(d) && !x.marks[d]))
     const notes = list.flatMap((x) => Object.values(x.marks).filter((r) => (r.note || '').trim()).map((r) => ({ s: x.s, date: r.date, status: r.status, note: r.note.trim() })))
       .sort((a, b) => a.date.localeCompare(b.date) || byName(a.s, b.s))
     const monthRates = Object.fromEntries(months.map((k) => {

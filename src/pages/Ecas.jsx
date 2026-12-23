@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, CalendarDays, CalendarRange, Check, CheckCheck, Clock, GraduationCap, Info, MapPin, MessageSquare,
@@ -15,10 +15,13 @@ import { LEVELS } from '../lib/fees'
 import { hasLogin } from '../data/staff'
 import {
   WEEKDAYS, weekdayName, weekdayShort, weekdayEvery, dayStyle, blankTerm, blankActivity, sortTerms, currentTerm, useOffDays, sessionDates,
-  defaultSession, nextSession, termCalendar, termProgress, weekNumber, sessionState, yearGroupsText, levelsBetween, startText, timeText, activityName,
+  defaultSession, nextSession, termCalendar, termProgress, weekNumber, registerState, heldSessions, dueOn, yearGroupsText, levelsBetween, startText, timeText, activityName,
   teacherName, sameEmail, activitiesOf, membersOf, memberFlags, otherActivities, candidates, todayLocal, awayFromPra,
 } from '../lib/eca'
 import { Avatar, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, Spinner, TextArea, TextInput } from '../components/ui'
+import { markQueue } from '../components/attendance/markQueue'
+import { Unread } from '../components/attendance/Unread'
+import { useToday } from '../components/attendance/useToday'
 
 // ECAs, the after-class activities. The page opens on the term: a card with its dates and
 // where it stands, the week from Monday to Friday with each day's activities in that day's
@@ -46,43 +49,59 @@ const dayLabel = (iso, lang, opts = { weekday: 'short', day: 'numeric', month: '
 const shortDate = (iso, lang) => dayLabel(iso, lang, { day: 'numeric', month: 'short' })
 const rangeText = (term, lang) => (term ? `${dayLabel(term.from_date, lang)} – ${dayLabel(term.to_date, lang)}` : '')
 
-/** The day register for some dates, as { 'studentId|date': status }; null while it loads. */
-function useDayRegister(dates) {
+/** Goes up each time the page is looked at again, so marks made on another phone show; `again()` moves it on by hand. */
+function useLooks() {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [])
+  return [tick, () => setTick((n) => n + 1)]
+}
+
+/**
+ * The day register for some dates, as { 'studentId|date': status }; null while it loads, or when it
+ * cannot be read (`failed`). What is on screen stays when a later reading fails.
+ */
+function useDayRegister(dates, tick) {
   const key = dates.join(',')
   const [state, setState] = useState({ key: null, map: null })
   useEffect(() => {
     let alive = true
     const wanted = key ? key.split(',') : []
     ;(wanted.length ? db.attendance.list({ date: wanted }) : Promise.resolve([]))
-      .catch(() => [])
       .then((rows) => alive && setState({ key, map: Object.fromEntries(rows.map((r) => [`${r.student_id}|${r.date}`, r.status])) }))
-    return () => { alive = false }
-  }, [key])
-  return state.key === key ? state.map : null
-}
-
-/** ECA marks for some activities; null while they load. `reload` reads them again. */
-function useEcaMarks(ids) {
-  const key = ids.join(',')
-  const [state, setState] = useState({ key: null, rows: null })
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    let alive = true
-    const wanted = key ? key.split(',') : []
-    ;(wanted.length ? db.eca.attendance.list({ activity_id: wanted }) : Promise.resolve([]))
-      .catch(() => [])
-      .then((rows) => alive && setState({ key, rows }))
+      .catch(() => alive && setState((cur) => (cur.key === key && cur.map ? cur : { key, map: null, failed: true })))
     return () => { alive = false }
   }, [key, tick])
-  // Marks made on another phone show when this one is looked at again.
+  return state.key === key ? state : { map: null }
+}
+
+/**
+ * ECA marks for some activities: { rows, failed, setRows, queue, read }. `rows` is null while they
+ * load, or when they cannot be read. Changes go through `queue` (components/attendance/markQueue.js);
+ * `read()` reads the marks again and answers { rows, kept } as the queue does.
+ */
+function useEcaMarks(ids, tick) {
+  const key = ids.join(',')
+  const [state, setState] = useState({ key: null, rows: null })
+  const [queue] = useState(() => markQueue(db.eca.attendance))
+  const read = async (show) => {
+    const take = queue.reading()
+    const wanted = key ? key.split(',') : []
+    const now = take(wanted.length ? await db.eca.attendance.list({ activity_id: wanted }) : [])
+    show((cur) => ({ key, rows: cur.key === key && cur.rows ? [...now.rows.filter((r) => !now.kept(r)), ...cur.rows.filter(now.kept)] : now.rows }))
+    return now
+  }
   useEffect(() => {
-    const onShow = () => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }
-    document.addEventListener('visibilitychange', onShow)
-    return () => document.removeEventListener('visibilitychange', onShow)
-  }, [])
-  const rows = state.key === key ? state.rows : null
-  const setRows = (fn) => setState((cur) => (cur.key === key ? { ...cur, rows: fn(cur.rows || []) } : cur))
-  return [rows, setRows]
+    let alive = true
+    read((fn) => alive && setState(fn)).catch(() => alive && setState((cur) => (cur.key === key && cur.rows ? cur : { key, rows: null, failed: true })))
+    return () => { alive = false }
+  }, [key, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = state.key === key
+  const setRows = (fn) => setState((cur) => (cur.key === key && cur.rows ? { ...cur, rows: fn(cur.rows) } : cur))
+  return { rows: mine ? state.rows : null, failed: mine && !!state.failed, setRows, queue, read: () => read(setState) }
 }
 
 export default function Ecas() {
@@ -126,11 +145,12 @@ function Overview() {
   const [termModal, setTermModal] = useState(null) // a term row being edited, or a blank one
   const [activityModal, setActivityModal] = useState(null)
   const today = todayLocal()
+  const [tick] = useLooks()
   const list = term ? activitiesOf(eca, term.id) : []
-  const [marks] = useEcaMarks(list.map((a) => a.id))
+  const { rows: marks } = useEcaMarks(list.map((a) => a.id), tick)
   const sessions = Object.fromEntries(list.map((a) => [a.id, offDays ? sessionDates(a, term, offDays) : []]))
   const held = [...new Set(Object.values(sessions).flat().filter((d) => d <= today))].sort()
-  const daily = useDayRegister(held)
+  const { map: daily } = useDayRegister(held, tick)
 
   // What the office should look at: Nursery, the wrong year group, half day, two activities, left.
   // One line per student, with every activity they are on.
@@ -148,10 +168,9 @@ function Overview() {
 
   // How each session's register stands: marks made, plus students away from PRA that day.
   const stateOf = (a, date) => {
-    const joined = membersOf(eca, a.id, students).filter((x) => x.m.status === 'joined')
+    const joined = membersOf(eca, a.id, students).filter((x) => x.m.status === 'joined').map((x) => x.s)
     const marked = new Set((marks || []).filter((r) => r.activity_id === a.id && r.date === date).map((r) => r.student_id))
-    const covered = joined.filter(({ s }) => marked.has(s.id) || (date <= today && awayFromPra(daily, trips, s.id, date))).length
-    return { state: sessionState(date, covered, joined.length, today), covered, size: joined.length }
+    return registerState(date, joined, { marked: (s) => marked.has(s.id), away: (s) => awayFromPra(daily, trips, s.id, date) }, today)
   }
 
   return (
@@ -401,6 +420,7 @@ function TermModal({ term, terms, onClose, onSaved }) {
   const [f, setF] = useState(term)
   const [copyFrom, setCopyFrom] = useState(() => (isNew ? terms[0]?.id || '' : ''))
   const [busy, setBusy] = useState(false)
+  const made = useRef({ term: null, copied: [] }) // a new term is several saves: when one fails, Save goes on from there instead of making a second term
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
   const count = isNew ? 0 : activitiesOf(eca, term.id).length
   const ok = f.name.trim() && f.from_date && f.to_date && f.to_date >= f.from_date && f.start_time && f.end_time
@@ -408,20 +428,23 @@ function TermModal({ term, terms, onClose, onSaved }) {
   const save = async () => {
     setBusy(true)
     try {
-      const row = await db.eca.terms.save({ ...f, name: f.name.trim(), note: (f.note || '').trim() || null })
+      const row = await db.eca.terms.save({ ...f, ...(made.current.term && { id: made.current.term }), name: f.name.trim(), note: (f.note || '').trim() || null })
+      made.current.term = row.id
       // A new term can start with the last one's activities (not their students).
       if (isNew && copyFrom) {
         for (const a of activitiesOf(eca, copyFrom)) {
+          if (made.current.copied.includes(a.id)) continue
           const copy = { ...a, term_id: row.id }
           delete copy.id; delete copy.created_at; delete copy.updated_at
           await db.eca.activities.save(copy)
+          made.current.copied.push(a.id)
         }
       }
       await refreshEca()
       toast(t('ecaSaved'))
       onSaved?.(row.id)
       onClose()
-    } catch (e) { toast.error(e.message) } finally { setBusy(false) }
+    } catch (e) { if (made.current.term) refreshEca(); toast.error(e.message) } finally { setBusy(false) }
   }
   const remove = async () => {
     if (!confirm(t('ecaDeleteTermConfirm', { name: term.name, n: count }))) return
@@ -549,10 +572,14 @@ function ActivityView({ activity, startDate }) {
   const term = eca.terms.find((x) => x.id === activity.term_id)
   const offDays = useOffDays()
   const sessions = offDays ? sessionDates(activity, term, offDays) : null
-  const today = todayLocal()
-  const held = (sessions || []).filter((d) => d <= today)
-  const [rows, setRows] = useEcaMarks([activity.id])
-  const daily = useDayRegister(held)
+  const today = useToday()
+  const [opened] = useState(today)
+  const [tick, again] = useLooks()
+  const marks = useEcaMarks([activity.id], tick)
+  const { rows } = marks
+  const day = useDayRegister((sessions || []).filter((d) => d <= today), tick)
+  const daily = day.map
+  const held = heldSessions(sessions || [], rows, today)
   const list = membersOf(eca, activity.id, students)
   const joined = list.filter((x) => x.m.status === 'joined')
   const waiting = list.length - joined.length
@@ -609,12 +636,13 @@ function ActivityView({ activity, startDate }) {
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {stat(<Users size={19} />, t('ecaStatOnList'), joined.length, waiting ? t('ecaWaitingN', { n: waiting }) : term?.note || '')}
         {stat(<CalendarRange size={19} />, t('ecaStatWeeksHeld'), sessions ? `${held.length}/${sessions.length}` : '…', sessions ? (nextSession(sessions, today) === today ? t('ecaNextToday') : nextSession(sessions, today) ? t('ecaNext', { date: dayLabel(nextSession(sessions, today), lang) }) : t('ecaFinished')) : '')}
-        {stat(<Check size={19} />, t('ecaStatCame'), ready && possible ? `${Math.round((came / possible) * 100)}%` : '—', ready && possible ? t('ecaCameOf', { n: came, total: possible }) : t('ecaNoneYet'))}
+        {stat(<Check size={19} />, t('ecaStatCame'), ready && possible ? `${Math.round((came / possible) * 100)}%` : '—', ready && possible ? t('ecaCameOf', { n: came, total: possible }) : ready ? t('ecaNoneYet') : '')}
       </div>
 
       <Segmented className="flex w-full sm:inline-flex sm:w-auto [&>button]:flex-1 [&>button]:whitespace-nowrap [&>button]:py-2 sm:[&>button]:py-1" value={tab} onChange={setTab} options={tabs} />
-      {!ready ? <Spinner /> : tab === 'register'
-        ? <Register activity={activity} term={term} joined={joined.map((x) => x.s)} sessions={sessions} rows={rows} setRows={setRows} awayOn={awayOn} canRun={canRun} teacher={teacher} startDate={startDate} />
+      {tab !== 'students' && (marks.failed || day.failed) ? <Card className="!p-0"><Unread onRetry={again} /></Card> : !ready ? <Spinner /> : tab === 'register'
+        // A new day opens the register afresh: a tab left open since last week must not take this week's marks for it.
+        ? <Register key={today} activity={activity} term={term} joined={joined.map((x) => x.s)} sessions={sessions} marksOf={marks} awayOn={awayOn} canRun={canRun} teacher={teacher} startDate={today === opened ? startDate : null} />
         : tab === 'students' ? <StudentList activity={activity} list={list} canRun={canRun} />
         : <Summary term={term} joined={joined.map((x) => x.s)} sessions={sessions} rows={rows} awayOn={awayOn} />}
       {edit && <ActivityModal activity={activity} onClose={() => setEdit(false)} />}
@@ -622,7 +650,7 @@ function ActivityView({ activity, startDate }) {
   )
 }
 
-function Register({ activity, term, joined: kids, sessions, rows, setRows, awayOn, canRun, teacher, startDate }) {
+function Register({ activity, term, joined, sessions, marksOf: { rows, setRows, queue, read }, awayOn, canRun, teacher, startDate }) {
   const { t, lang } = useT()
   const toast = useToast()
   const { displayName } = useAuth()
@@ -630,6 +658,7 @@ function Register({ activity, term, joined: kids, sessions, rows, setRows, awayO
   const [day, setDayState] = useState(() => (sessions.includes(startDate) ? startDate : defaultSession(sessions, today)))
   const [noteOpen, setNoteOpen] = useState({})
   const [noteDraft, setNoteDraft] = useState({})
+  const [bulk, setBulk] = useState(false) // "Mark everyone else present" is at work
   // Notes belong to one session: a note typed for one week must not show, or be saved, on another.
   const setDay = (d) => {
     if (d === day) return
@@ -639,32 +668,34 @@ function Register({ activity, term, joined: kids, sessions, rows, setRows, awayO
 
   if (!sessions.length) return <Empty text={t('ecaNoSessions')} />
   const marks = Object.fromEntries(rows.filter((r) => r.date === day).map((r) => [r.student_id, r]))
+  // A student who has left PRA stays on the list until someone takes them off, but is not waited for here.
+  const kids = joined.filter((s) => marks[s.id] || dueOn(s, day))
   const away = (s) => awayOn(s.id, day)
   // What a student counts as at this session: their mark, else absent when away from PRA.
   const stateOf = (s) => marks[s.id]?.status || (away(s) ? 'away' : null)
-  const put = (list) => setRows((all) => {
-    const n = all.filter((r) => !list.some((x) => x.student_id === r.student_id && x.date === r.date))
-    return [...n, ...list]
-  })
-
+  // [{ student_id, date, row }]: each student's row on screen, or none.
+  const put = (list) => setRows((all) => [...all.filter((r) => !list.some((x) => x.student_id === r.student_id && x.date === r.date)), ...list.map((x) => x.row).filter(Boolean)])
+  // Shows a change at once, then what the database holds once it is done (or has failed).
+  const change = async (list, saving) => {
+    put(list)
+    const res = await saving
+    put(res.settled)
+    if (!res.ok) toast.error(res.error.message)
+    return res.ok
+  }
   const save = async (changes) => {
-    const before = changes.map((r) => marks[r.student_id]).filter(Boolean)
     const full = changes.map((r) => ({ activity_id: activity.id, date: day, taken_by: displayName, ...r }))
-    put(full.map((r) => ({ ...(marks[r.student_id] || {}), ...r })))
-    try {
-      put(await db.eca.attendance.mark(full))
-      return true
-    } catch (e) {
-      setRows((all) => [...all.filter((r) => !(r.date === day && changes.some((x) => x.student_id === r.student_id))), ...before])
-      toast.error(e.message)
-      return false
-    }
+    const ok = await change(full.map((r) => ({ student_id: r.student_id, date: day, row: { ...(marks[r.student_id] || {}), ...r } })), queue.mark(full))
+    // A saved note is no longer a draft: kept as one, it would hide, and later save over, a colleague's change to it.
+    if (ok) changes.filter((r) => 'note' in r).forEach((r) => setNoteDraft((d) => { if ((d[r.student_id] ?? '').trim() !== (r.note || '')) return d; const n = { ...d }; delete n[r.student_id]; return n }))
+    return ok
   }
   // Tapping the lit mark again takes it off.
-  const clear = async (s) => {
-    const row = marks[s.id]
-    setRows((all) => all.filter((r) => !(r.date === day && r.student_id === s.id)))
-    try { if (row?.id) await db.eca.attendance.clear(row.id) } catch (e) { put([row]); toast.error(e.message) }
+  const clear = (s) => {
+    if (marks[s.id].note && !confirm(t('clearMarkConfirm', { name: nameOf(s) }))) return
+    const at = { activity_id: activity.id, date: day, student_id: s.id }
+    setNoteDraft((d) => { const n = { ...d }; delete n[s.id]; return n })
+    change([{ ...at, row: null }], queue.clear(at))
   }
   const setStatus = (s, status) => {
     if (marks[s.id]?.status === status) return clear(s)
@@ -679,19 +710,23 @@ function Register({ activity, term, joined: kids, sessions, rows, setRows, awayO
     if (note === (marks[s.id].note || '')) return
     save([{ student_id: s.id, status: marks[s.id].status, note: note || null }])
   }
-  // Students away from PRA are already counted absent, so they are left as they are.
+  // Students away from PRA are already counted absent, so they are left as they are. The marks are read
+  // again first, so one made on another phone stays; when they cannot be read, nobody is marked.
   const markRest = async () => {
-    const rest = kids.filter((s) => !stateOf(s))
-    if (rest.length && await save(rest.map((s) => ({ student_id: s.id, status: 'present' })))) toast(t('ecaSaved'))
+    if (bulk) return
+    setBulk(true)
+    try {
+      const now = await read()
+      const at = (s) => ({ activity_id: activity.id, date: day, student_id: s.id })
+      const rest = kids.filter((s) => !away(s) && !now.kept(at(s)) && !now.rows.some((r) => r.student_id === s.id && r.date === day))
+      if (rest.length && await save(rest.map((s) => ({ student_id: s.id, status: 'present' })))) toast(t('ecaSaved'))
+    } catch (e) { toast.error(e.message) } finally { setBulk(false) }
   }
 
   const counts = { present: 0, late: 0, absent: 0 }
   kids.forEach((s) => { const st = stateOf(s); if (st) counts[st === 'away' ? 'absent' : st]++ })
   const unmarked = kids.filter((s) => !stateOf(s)).length
-  const sessionInfo = (d) => {
-    const n = kids.filter((s) => rows.some((r) => r.date === d && r.student_id === s.id) || awayOn(s.id, d)).length
-    return sessionState(d, n, kids.length, today)
-  }
+  const sessionInfo = (d) => registerState(d, joined, { marked: (s) => rows.some((r) => r.date === d && r.student_id === s.id), away: (s) => awayOn(s.id, d) }, today).state
 
   return (
     <div className="space-y-3 pb-24 sm:space-y-4 sm:pb-0">
@@ -716,7 +751,7 @@ function Register({ activity, term, joined: kids, sessions, rows, setRows, awayO
         <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-3 py-3 sm:gap-2 sm:px-4">
           {STATUSES.map((st) => <span key={st.key} className={`chip ${st.soft} ${counts[st.key] ? '' : 'opacity-60'}`}>{t(st.key)} · {counts[st.key]}</span>)}
           {unmarked > 0 && <span className="chip bg-slate-100 text-slate-600">{t('notMarked')} · {unmarked}</span>}
-          {canRun && <button className="btn-green ml-auto hidden !py-1.5 text-xs sm:inline-flex" disabled={!unmarked} onClick={markRest}><CheckCheck size={15} /> {t('markAllPresent')}</button>}
+          {canRun && <button className="btn-green ml-auto hidden !py-1.5 text-xs sm:inline-flex" disabled={!unmarked || bulk} onClick={markRest}><CheckCheck size={15} /> {t('markAllPresent')}</button>}
         </div>
         {!kids.length ? <div className="p-4"><Empty text={t('ecaEmptyList')} /></div> : (
           <ul className="divide-y divide-slate-100">
@@ -779,7 +814,7 @@ function Register({ activity, term, joined: kids, sessions, rows, setRows, awayO
       {canRun && kids.length > 0 && (
         <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur sm:hidden">
           {unmarked > 0
-            ? <button type="button" className="btn-green h-12 w-full justify-center text-sm" onClick={markRest}><CheckCheck size={18} /> {t('markAllPresent')}</button>
+            ? <button type="button" className="btn-green h-12 w-full justify-center text-sm" disabled={bulk} onClick={markRest}><CheckCheck size={18} /> {t('markAllPresent')}</button>
             : <div className="flex h-12 items-center justify-center gap-2 rounded-lg bg-green-50 text-sm font-bold text-green-800"><Check size={18} /> {t('allMarked', { total: kids.length })}</div>}
         </div>
       )}
@@ -933,7 +968,7 @@ function Summary({ term, joined: onList, sessions, rows, awayOn }) {
   const { t, lang } = useT()
   const { students } = useData()
   const today = todayLocal()
-  const held = sessions.filter((d) => d <= today)
+  const held = heldSessions(sessions, rows, today)
   const markOf = (sid, d) => rows.find((r) => r.student_id === sid && r.date === d)
   // Everyone on the list, and anyone marked who has since come off it.
   const gone = [...new Set(rows.map((r) => r.student_id))].filter((id) => !onList.some((s) => s.id === id)).map((id) => students.find((s) => s.id === id)).filter(Boolean)

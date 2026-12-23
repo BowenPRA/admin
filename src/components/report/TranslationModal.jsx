@@ -33,6 +33,7 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
   const [group, setGroup] = useState(defaultGroup || '')
   const [onlyMissing, setOnlyMissing] = useState(true)
   const [data, setData] = useState(null)
+  const [saves, setSaves] = useState(0) // counts the files filled in: step 1 is then read again, or it would offer the same parts
   const [copied, setCopied] = useState(false)
   const [upload, setUpload] = useState(null) // { file, plan, name }
   const [replace, setReplace] = useState(false)
@@ -44,7 +45,7 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
     let alive = true
     loadPeriod(settings, period).then((d) => alive && setData(d)).catch((e) => alive && setError(e.message))
     return () => { alive = false }
-  }, [settings, period])
+  }, [settings, period, saves])
 
   const groups = useMemo(() => [...new Set((data?.reports || []).filter((r) => r.lang === 'bi').map((r) => r.year_group))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true })), [data])
   // The list page's year group may have no English and Vietnamese reports; fall back to all.
@@ -70,7 +71,7 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
       const parsed = parseTranslationFile(await f.text())
       if (parsed.academic_year !== settings.schoolYear) throw new Error(`This file is for ${parsed.academic_year}, not ${settings.schoolYear}.`)
       const current = await loadPeriod(settings, parsed.period)
-      const plan = planTranslationImport(parsed, { ...current, students, settings })
+      const plan = planTranslationImport(parsed, { ...current, students, settings, teachers })
       setUpload({ file: parsed, plan, name: f.name })
       setReplace(false)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
@@ -90,11 +91,9 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
   const apply = async () => {
     setBusy(true); setError('')
     try {
-      const rows = await applyTranslationImport(chosen, db, { period: upload.file.period, schoolYear: upload.file.academic_year })
+      const rows = await applyTranslationImport(chosen, db)
       setDone(`Saved Vietnamese for ${chosen.length} part${chosen.length === 1 ? '' : 's'} (${rows} record${rows === 1 ? '' : 's'}). Open the reports' Tiếng Việt pages to read them through before publishing.`)
-      setUpload(null)
-      onDone?.()
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
+    } catch (e) { setError(e.message) } finally { setUpload(null); setSaves((n) => n + 1); onDone?.(); setBusy(false) }
   }
 
   return (

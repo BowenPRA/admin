@@ -8,6 +8,8 @@ newsletter, emails, the To-Do list and teachers' lesson requests.
 
 ## Read first
 
+- **`npm run status`**: what is live, what is committed or changed but not live, and which
+  database files have not run. Run it instead of trusting a written list or a note.
 - **`FEATURES.md`**: one line per feature, with its file and handbook chapter. Read it
   before saying something is new or missing, and before building.
 - **`src/handbook/`**: the documentation, 20 chapters, shown in the app under Setup >
@@ -21,7 +23,8 @@ newsletter, emails, the To-Do list and teachers' lesson requests.
 - **Other sessions leave unfinished work in this folder.** Touch only the files your
   task owns. Never stage, revert, format or commit someone else's changes.
 - **Commit and push only when Bowen asks.** SQL files in `supabase/` are run by Bowen in
-  the Supabase editor; a file being here does not mean it has run.
+  the Supabase editor; a file being here does not mean it has run
+  (`node scripts/check-live-sql.mjs` says). Never run an older file after later ones.
 - **Deploy from a clean copy** while this folder holds other sessions' work: the recipe
   is in `C:\Users\sbowe\Desktop\Admin Email\deploy-kit\`. A build without `.env` puts
   the live site in offline mode; `vite.config.js` refuses it. `public/CNAME` and
@@ -44,5 +47,16 @@ chapter 20). Read it before changing any of those.
 
 ## Testing
 
+`npm test` runs the tests in `tests/` (made-up data, no connection to the real database). A fix to
+a rule comes with a test that fails without it. Made-up names only: the repo is public.
 Offline mode keeps everything in the browser: `npx vite --mode offline --port <port>`.
-`npm run lint` and `npm run build` before calling anything done.
+`npm test`, `npm run lint` and `npm run build` before calling anything done.
+
+## How the app is put together
+
+- Each page is its own file, fetched when it is opened (`src/pages/index.js`, `src/lib/lazyPage.jsx`):
+  a new page is added there and in `src/App.jsx`. Big libraries (pdfmake, exceljs, xlsx, heic-to) are
+  imported where they are used, never at the top of a shared file.
+- Several people have the app open all day. Save only what was changed (`db.<table>.patch`), never a
+  whole row from an old page, and read again before a bulk change.
+- A read that failed is shown as failed, never as an empty list.

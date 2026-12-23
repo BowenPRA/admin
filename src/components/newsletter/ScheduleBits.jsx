@@ -10,25 +10,29 @@ const LIVE = ['waiting', 'ready', 'sending']
 export const isLiveJob = (job) => !!job && LIVE.includes(job.status)
 
 const pad = (n) => String(n).padStart(2, '0')
-/** 'yyyy-mm-ddThh:mm' in this computer's time, for the date and time boxes. */
-export const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+// Every time here is Hội An's (UTC+7 all year), whatever clock the computer is set to: 16:30 is when families get it.
+/** A moment moved so that its getUTC… parts read as the clock in Hội An. */
+const hoiAn = (d) => new Date(new Date(d).getTime() + 7 * 3600e3)
+/** 'yyyy-mm-ddThh:mm' in Hội An time, for the date and time boxes. */
+export const toLocalInput = (d) => hoiAn(d).toISOString().slice(0, 16)
+/** The moment that such a value means. */
+export const fromInput = (s) => new Date(`${String(s).slice(0, 16)}:00+07:00`)
 
 /** The issue's Friday at 16:30, or the next half hour when that has passed. */
 export function defaultSendTime(issue) {
-  const [y, m, d] = String(issue.issue_date || '').split('-').map(Number)
-  const friday = y ? new Date(y, m - 1, d, 16, 30) : null
+  const friday = issue.issue_date ? fromInput(`${String(issue.issue_date).slice(0, 10)}T16:30`) : null
   if (friday && friday.getTime() > Date.now() + 5 * 60000) return toLocalInput(friday)
   const next = new Date(Math.ceil((Date.now() + 5 * 60000) / 1800000) * 1800000)
   return toLocalInput(next)
 }
 
-/** 'Fri 30 Oct, 16:30' / 'T6, 30/10, 16:30' */
+/** 'Fri 30 Oct, 16:30' / 'T6, 30/10, 16:30', from a saved time or the value of a date and time box. */
 export function fmtWhen(iso, L) {
   if (!iso) return ''
-  const d = new Date(iso)
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  const en = `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`
-  const vi = `${['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}, ${time}`
+  const d = hoiAn(/T\d\d:\d\d$/.test(iso) ? fromInput(iso) : iso)
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+  const en = `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${time}`
+  const vi = `${['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][d.getUTCDay()]}, ${d.getUTCDate()}/${d.getUTCMonth() + 1}, ${time}`
   return L(en, vi)
 }
 const who = (email) => { const n = String(email || '').split('@')[0].split('.')[0]; return n ? n[0].toUpperCase() + n.slice(1) : '' }
@@ -49,7 +53,7 @@ export function ScheduleForm({ issue, when, setWhen, me, L }) {
   const approver = isApprover(me)
   const [now] = useState(() => Date.now())
   const [friday] = useState(() => defaultSendTime(issue))
-  const past = when && new Date(when).getTime() < now
+  const past = when && fromInput(when).getTime() < now
   return (
     <div className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/50 p-4 text-sm">
       <div className="flex flex-wrap items-end gap-3">

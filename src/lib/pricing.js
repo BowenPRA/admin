@@ -94,13 +94,27 @@ export function defaultQ4Full(student) {
 // The student as priced on this invoice: the per-invoice Q4 choice wins over the record.
 const pricedStudent = (student, opts) => ({ ...student, q4_full: opts?.q4Full ?? defaultQ4Full(student) })
 
+const isUpper = (s) => hasProgram(s) && (bandFor(s.level) === 'upper' || ['hybrid', 'independent'].includes(s.program))
+const mealRateOf = (s, fees) => mealRateFor(s.level, s.program, fees)
+function weeklyRateOf(s, fees) {
+  if (isUpper(s)) return fees.weekly.summerUpper
+  const band = bandFor(s.level)
+  return band === 'y7_9' ? fees.weekly.vocationalY7_9 : band === 'nursery' ? fees.weekly.globalNursery : fees.weekly.vocationalY1_6
+}
+
+/** Is the admission fee ticked to begin with? For a new student; the Global Program has none (Bowen, 8 October 2026). */
+export const defaultNewStudentFee = (student) => !!student.is_new && student.program !== 'global'
+
 /**
  * Change a student's level and/or program on an invoice entry, refreshing the
  * options that depend on them (Upper Secondary fees, meal rate, weekly rate).
+ * A rate the fee schedule does not change stays as it is on the invoice, so one
+ * agreed with the family and typed by hand is kept.
  */
 export function withStudentChoice(entry, patch, fees) {
   const s = { ...entry.student, ...patch }
-  const upper = hasProgram(s) && (bandFor(s.level) === 'upper' || ['hybrid', 'independent'].includes(s.program))
+  const upper = isUpper(s)
+  const rate = (rateOf, now) => (now != null && rateOf(entry.student, fees) === rateOf(s, fees) ? now : rateOf(s, fees))
   return {
     ...entry,
     student: s,
@@ -110,8 +124,8 @@ export function withStudentChoice(entry, patch, fees) {
       // becoming Upper Secondary switches the online fee on; otherwise keep the current choice
       includeAcellus: upper && !entry.opts.upper ? true : upper && entry.opts.includeAcellus,
       includePathway: entry.opts.includePathway ?? true,
-      mealRate: mealRateFor(s.level, s.program, fees),
-      weeklyRate: upper ? fees.weekly.summerUpper : (bandFor(s.level) === 'y7_9' ? fees.weekly.vocationalY7_9 : bandFor(s.level) === 'nursery' ? fees.weekly.globalNursery : fees.weekly.vocationalY1_6),
+      mealRate: rate(mealRateOf, entry.opts.mealRate),
+      weeklyRate: rate(weeklyRateOf, entry.opts.weeklyRate),
     },
   }
 }
@@ -153,7 +167,7 @@ export const PLAN_OPTIONS = [
 /** Default per-student options when a student is added to the builder. */
 export function defaultStudentOptions(student, fees, calendar, ctx) {
   const period = periodInfo(ctx.periodId, calendar)
-  const upper = hasProgram(student) && (bandFor(student.level) === 'upper' || ['hybrid', 'independent'].includes(student.program))
+  const upper = isUpper(student)
   return {
     tuitionOverride: '', // blank = use schedule
     q4Full: defaultQ4Full(student),
@@ -162,14 +176,14 @@ export function defaultStudentOptions(student, fees, calendar, ctx) {
     extraDiscountPct: 0,
     meals: student.meals !== false, // off for a student marked as not having meals at PRA
     mealDays: period.days,
-    mealRate: mealRateFor(student.level, student.program, fees),
+    mealRate: mealRateOf(student, fees),
     transport: false,
     transportMonths: period.months,
     transportRate: fees.transport.hoiAn,
-    newStudentFee: !!student.is_new,
+    newStudentFee: defaultNewStudentFee(student),
     trialDays: 0,
     weeks: 4,
-    weeklyRate: upper ? fees.weekly.summerUpper : (bandFor(student.level) === 'y7_9' ? fees.weekly.vocationalY7_9 : bandFor(student.level) === 'nursery' ? fees.weekly.globalNursery : fees.weekly.vocationalY1_6),
+    weeklyRate: weeklyRateOf(student, fees),
     staffMonths: 3,
     upper,
   }
@@ -234,19 +248,23 @@ function dueLabel(lang, iso) {
 
 // ---------- Order of the students on an invoice ----------
 
+/** Is the main tuition on this invoice? An Upper Secondary student can be billed for the Acellus fee alone. */
+const hasMainTuition = ({ opts }, plan) => plan === 'weekly' || !opts.upper || !!opts.includePathway
+
+/** The main tuition the discounts are taken from: the weeks billed on a weekly invoice, else the full-year price. */
+function mainTuition({ student, opts }, inputs, fees) {
+  if (inputs.plan === 'weekly') return (Number(opts.weeks) || 0) * (Number(opts.weeklyRate) || 0)
+  return overrideOf(opts) ?? annualTuition(student, inputs.plan === 'split' ? (inputs.splitBase || 'earlyBird') : inputs.plan, fees)
+}
+
 /** Tuition for one student over the whole year, before the sibling discount. */
 function tuitionValue(entry, inputs, fees) {
   const opts = entry.opts || {}
   const student = pricedStudent(entry.student, opts)
   const plan = inputs.plan
   if (['staff', 'trial', 'none'].includes(plan) || !hasProgram(student)) return 0
-  if (plan === 'weekly') return (Number(opts.weeks) || 0) * (Number(opts.weeklyRate) || 0)
-  const basePlan = plan === 'split' ? (inputs.splitBase || 'earlyBird') : plan
-  let v = 0
-  if (!opts.upper || opts.includePathway) {
-    v += overrideOf(opts) ?? annualTuition(student, basePlan, fees)
-  }
-  if (opts.upper && opts.includeAcellus) v += annualTuition(student, basePlan, fees, 'acellus')
+  let v = hasMainTuition({ opts }, plan) ? mainTuition({ student, opts }, inputs, fees) : 0
+  if (plan !== 'weekly' && opts.upper && opts.includeAcellus) v += annualTuition(student, plan, fees, 'acellus')
   return v
 }
 
@@ -257,7 +275,7 @@ export function studentCost(entry, inputs, fees) {
   if (inputs.plan === 'staff') v += (Number(opts.staffMonths) || 0) * fees.staff.materialsPerMonth + fees.staff.developmentFee
   if (opts.meals) v += (Number(opts.mealDays) || 0) * (Number(opts.mealRate) || 0)
   if (opts.transport) v += (Number(opts.transportMonths) || 0) * (Number(opts.transportRate) || 0)
-  if (opts.newStudentFee) v += fees.newStudentFee
+  if (opts.newStudentFee && inputs.plan !== 'staff') v += fees.newStudentFee
   v += (Number(opts.trialDays) || (inputs.plan === 'trial' ? 1 : 0)) * fees.trialDay
   return v
 }
@@ -325,17 +343,23 @@ export function buildDocument(inputs, fees, calendar) {
   const periodLabelEn = period.en
   const periodLabelVi = period.vi
   const periodPhraseEn = /^the /.test(periodLabelEn) ? periodLabelEn : `the ${periodLabelEn}`
+  // A custom period may have no description yet: then there is nothing to put in brackets.
+  const range = L(lang, period.rangeEn, period.rangeVi)
+  const rangeInBrackets = range ? `(${range})` : ''
 
   // ---------- Sibling discount: pick the cheapest tuition among 2+ students ----------
   const sibPct = siblingPct(fees)
   let discountId = null
-  if (inputs.siblingDiscount && sibPct > 0 && tuitionEntries.length >= 2 && !['staff', 'trial', 'none'].includes(plan)) {
-    if (inputs.siblingStudentId && tuitionEntries.some((e) => e.student.id === inputs.siblingStudentId)) {
+  // A child billed for the Acellus fee alone counts as one of the two, but has no main tuition to take
+  // the discount from: it goes to the cheapest of the others.
+  const discountable = tuitionEntries.filter((e) => hasMainTuition(e, plan))
+  if (inputs.siblingDiscount && sibPct > 0 && tuitionEntries.length >= 2 && discountable.length > 0 && !['staff', 'trial', 'none'].includes(plan)) {
+    if (inputs.siblingStudentId && discountable.some((e) => e.student.id === inputs.siblingStudentId)) {
       discountId = inputs.siblingStudentId
     } else {
       let best = null
-      tuitionEntries.forEach((e) => {
-        const base = overrideOf(e.opts) ?? annualTuition(e.student, plan === 'split' ? (inputs.splitBase || 'earlyBird') : plan, fees)
+      discountable.forEach((e) => {
+        const base = mainTuition(e, inputs, fees)
         // `<=` so that on a tie the discount goes to the child listed last (the younger sibling).
         if (best === null || base <= best.amount) best = { id: e.student.id, amount: base }
       })
@@ -384,7 +408,7 @@ export function buildDocument(inputs, fees, calendar) {
     } else if (plan === 'weekly') {
       heading = L(lang, `TUITION FEE FOR ${(tuitionEntries[0]?.student.program === 'global' ? 'GLOBAL' : tuitionEntries[0]?.student.program === 'vocational' ? 'VOCATIONAL' : 'SHORT-TERM')} PROGRAM, YEAR ${sy}`,
         `HỌC PHÍ CHƯƠNG TRÌNH NGẮN HẠN, NĂM HỌC ${sy}`)
-      cols.push({ key: 'weeks', label: L(lang, `Number of weeks\n(${period.rangeEn})`, `Số tuần\n(${period.rangeVi})`), type: 'number' })
+      cols.push({ key: 'weeks', label: [L(lang, 'Number of weeks', 'Số tuần'), rangeInBrackets].filter(Boolean).join('\n'), type: 'number' })
       cols.push({ key: 'rate', label: L(lang, 'Price per week', 'Mức phí/tuần'), type: 'money' })
       cols.push({ key: 'total', label: L(lang, 'Total', 'Tổng cộng'), type: 'money' })
       billedKeys = ['total']
@@ -409,7 +433,8 @@ export function buildDocument(inputs, fees, calendar) {
       items.forEach((item, idx) => {
         const isDisc = student.id === discountId && item.id === 'main'
         // Discounts never touch the Acellus fee: PRA pays it in full on the family's behalf.
-        const dPct = item.id === 'main' ? (isDisc ? sibPct : 0) + Number(opts.extraDiscountPct || 0) : 0
+        // The two discounts add up, to no more than the whole price.
+        const dPct = item.id === 'main' ? Math.min(100, (isDisc ? sibPct : 0) + Number(opts.extraDiscountPct || 0)) : 0
         const cells = { name: idx === 0 ? studentDisplayName(student) + (isDisc && !showDiscountCol ? '' : '') : '', curriculum: curriculumLabel(student, lang), item: item.label }
         const override = item.id === 'main' ? overrideOf(opts) : null
         const annual = override ?? annualTuition(student, plan, fees, item.id)
@@ -452,7 +477,7 @@ export function buildDocument(inputs, fees, calendar) {
             acc += v
             cells[`p${i + 1}`] = v
           })
-          cells.total = base
+          cells.total = showDiscountCol ? splitAnnual : base
           if (showDiscountCol) cells.disc = base
         } else if (plan === 'weekly') {
           cells.weeks = Number(opts.weeks || 0)
@@ -491,7 +516,7 @@ export function buildDocument(inputs, fees, calendar) {
     sections.push({
       id: uid('s'), kind: 'fees',
       heading: L(lang, `TUITION FEE FOR TRIAL DAY, YEAR ${sy}`, `PHÍ NGÀY HỌC THỬ, NĂM HỌC ${sy}`),
-      subheading: period.rangeEn && inputs.periodId === 'custom' ? `(${L(lang, period.rangeEn, period.rangeVi)})` : '',
+      subheading: inputs.periodId === 'custom' ? rangeInBrackets : '',
       columns: [
         { key: 'name', label: L(lang, "Student's Name", 'Tên học viên'), type: 'text' },
         { key: 'curriculum', label: L(lang, 'Curriculum', 'Chương trình'), type: 'text' },
@@ -512,7 +537,7 @@ export function buildDocument(inputs, fees, calendar) {
     sections.push({
       id: uid('s'), kind: 'fees',
       heading: L(lang, `LEARNING MATERIALS FEE, ${periodPhraseEn.toUpperCase()} ${sy}`, `PHÍ HỌC LIỆU, ${periodLabelVi.toUpperCase()} ${sy}`),
-      subheading: `(${L(lang, period.rangeEn, period.rangeVi)})`,
+      subheading: rangeInBrackets,
       columns: [
         { key: 'name', label: L(lang, "Student's Name", 'Họ và tên'), type: 'text' },
         { key: 'curriculum', label: L(lang, 'Curriculum', 'Chương trình học'), type: 'text' },
@@ -530,7 +555,7 @@ export function buildDocument(inputs, fees, calendar) {
     sections.push({
       id: uid('s'), kind: 'meals',
       heading: L(lang, `MEAL FEE FOR ${periodPhraseEn.toUpperCase()}, YEAR ${sy}`, `PHÍ TIỀN ĂN CHO ${periodLabelVi.toUpperCase()}, NĂM HỌC ${sy}`),
-      subheading: `(${L(lang, period.rangeEn, period.rangeVi)})`,
+      subheading: rangeInBrackets,
       columns: [
         { key: 'name', label: L(lang, "Student's Name", 'Tên học viên'), type: 'text' },
         { key: 'days', label: L(lang, 'Number of days', 'Số bữa ăn'), type: 'number' },
@@ -551,7 +576,7 @@ export function buildDocument(inputs, fees, calendar) {
     sections.push({
       id: uid('s'), kind: 'transport',
       heading: L(lang, `TRANSPORTATION FEE FOR ${periodPhraseEn.toUpperCase()}, YEAR ${sy}`, `PHÍ XE ĐƯA ĐÓN CHO ${periodLabelVi.toUpperCase()}, NĂM HỌC ${sy}`),
-      subheading: `(${L(lang, period.rangeEn, period.rangeVi)})`,
+      subheading: rangeInBrackets,
       columns: [
         { key: 'name', label: L(lang, "Student's Name", 'Tên học viên'), type: 'text' },
         { key: 'months', label: L(lang, 'Number of months', 'Số tháng'), type: 'number' },
@@ -569,7 +594,8 @@ export function buildDocument(inputs, fees, calendar) {
   // ---------- Other fees: new student admission, development fee, extra trial days ----------
   const feeRows = []
   entries.forEach(({ student, opts }) => {
-    if (opts.newStudentFee) {
+    // Not for a staff child: their plan has the development fee instead, and the builder shows no box for it.
+    if (opts.newStudentFee && plan !== 'staff') {
       feeRows.push({ id: uid(), cells: { name: studentDisplayName(student), desc: L(lang, 'New student admission fee (one-time)', 'Phí nhập học (một lần)'), total: fees.newStudentFee }, meta: { studentId: student.id } })
     }
     if (plan === 'staff') {
@@ -627,19 +653,50 @@ export function docTotals(doc) {
   return { lines, subtotal, deducted, total: subtotal - deducted }
 }
 
-// Recompute a row's derived `total` cell after a quantity / rate edit.
-export function recomputeRow(section, row) {
+/**
+ * The columns to bill in a table that is made again (`fresh`) from its options: the ones billed
+ * before, none when it was set to bill nothing, and its own when it has gained or lost the column
+ * after the sibling discount.
+ */
+export function keepBilled(old, fresh) {
+  if (!old.billedKeys.length) return []
+  const has = (s, k) => s.columns.some((c) => c.key === k)
+  const sameTotals = has(old, 'disc') === has(fresh, 'disc')
+  const kept = old.billedKeys.filter((k) => has(fresh, k) && (sameTotals || /^(q\d|p\d)$/.test(k)))
+  return kept.length ? kept : fresh.billedKeys
+}
+
+/**
+ * Bring a row's worked-out cells in step after its cell `key` was changed by hand: the total, and in
+ * a tuition table the column after the discount too, which is the billed one when it is there. The
+ * row's own discount (meta.discountPct) is kept. A total typed by hand stays as typed.
+ */
+export function recomputeRow(section, row, key) {
   const c = row.cells
+  if (section.kind === 'tuition') {
+    const d = Math.min(100, Number(row.meta?.discountPct) || 0)
+    const hasDisc = section.columns.some((x) => x.key === 'disc')
+    const partKeys = section.columns.map((x) => x.key).filter((k) => /^(q\d|p\d)$/.test(k))
+    if (key === 'total') {
+      if (hasDisc && !partKeys.length) c.disc = pct(c.total, 100 - d)
+    } else if ('weeks' in c && 'rate' in c) {
+      const full = (Number(c.weeks) || 0) * (Number(c.rate) || 0)
+      c.total = hasDisc ? full : pct(full, 100 - d)
+      if (hasDisc) c.disc = pct(full, 100 - d)
+    } else if (partKeys.length) {
+      // The quarters or payments carry the discount already; the year before it is worked back from them.
+      const sum = partKeys.reduce((s, k) => s + (Number(c[k]) || 0), 0)
+      if (!hasDisc) c.total = sum
+      else {
+        c.disc = sum
+        if (d < 100) c.total = Math.round(sum * 100 / (100 - d))
+      }
+    }
+    return row
+  }
+  if (key === 'total') return row
   if (section.kind === 'meals') c.total = (Number(c.days) || 0) * (Number(c.rate) || 0)
   else if (section.kind === 'transport') c.total = (Number(c.months) || 0) * (Number(c.rate) || 0)
   else if (section.kind === 'fees' && 'rate' in c && ('days' in c || 'months' in c)) c.total = (Number(c.days ?? c.months) || 0) * (Number(c.rate) || 0)
-  else if (section.kind === 'tuition') {
-    const has = (k) => k in c
-    if (has('weeks') && has('rate')) c.total = (Number(c.weeks) || 0) * (Number(c.rate) || 0)
-    else {
-      const partKeys = section.columns.map((x) => x.key).filter((k) => /^(q\d|p\d)$/.test(k))
-      if (partKeys.length) c.total = partKeys.reduce((s, k) => s + (Number(c[k]) || 0), 0)
-    }
-  }
   return row
 }

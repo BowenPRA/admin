@@ -251,7 +251,7 @@ export default function Preview({ payload, families, L, onFull }) {
         {kind === 'email' && <EmailPreview p={families} />}
         {kind === 'pdf' && <PdfPreview p={payload} lang={lang} L={L} />}
       </div>
-      <p className="text-xs text-slate-400">{kind === 'web' ? L('The page on pra.edu.vn as a phone shows it. "Full page" opens it full size in a new tab.', 'Trang trên pra.edu.vn như trên điện thoại. "Toàn trang" mở cỡ lớn trong thẻ mới.') : kind === 'email' ? L('The email families get: Need to know in full, the rest one tap away.', 'Email gia đình nhận: phần Cần biết đầy đủ, phần còn lại bấm để xem.') : L('The PDF attached to the email and linked on the page.', 'PDF đính kèm email và có trên trang web.')}</p>
+      <p className="text-xs text-slate-400">{kind === 'web' ? L('The page on pra.edu.vn as a phone shows it. "Full page" opens it full size in a new tab.', 'Trang trên pra.edu.vn như trên điện thoại. "Toàn trang" mở cỡ lớn trong thẻ mới.') : kind === 'email' ? L('The email families get: the whole issue, in English and then in Vietnamese.', 'Email gia đình nhận: toàn bộ số báo, tiếng Anh rồi đến tiếng Việt.') : L('The PDF attached to the email and linked on the page.', 'PDF đính kèm email và có trên trang web.')}</p>
     </div>
   )
 }

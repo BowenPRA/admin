@@ -57,6 +57,8 @@ Click a task to read it. **Edit** opens the form.
 
 > **Careful:** a task can be given to a teacher, but teachers cannot open the To-Do tab. A teacher's task is a reminder for the office to pass on; the triage's emails go only to four office addresses, so they do not reach the teacher either.
 
+The list is read again when you come back to the tab after two minutes, so what colleagues and Claude changed shows.
+
 ### Adding a task
 
 1. **To-Do** → **Add a task**.

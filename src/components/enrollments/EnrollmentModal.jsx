@@ -5,7 +5,7 @@ import { db } from '../../lib/db'
 import { fmtDay, fmtMoment, personName } from '../../lib/leads'
 import {
   STUDENT_FIELDS, PARENT_FIELDS, PERSON_FIELDS, SCHOOL_FIELDS, DOC_KINDS, BACKGROUND_QUESTIONS, HEALTH_QUESTIONS, CONSENT, ID_FIELDS,
-  showValue, birthdayLine, yesNo, isYes, placeOf,
+  showValue, birthdayLine, yesNo, isYes, placeOf, enrollmentError,
 } from '../../lib/enrollment'
 import { Chip, Modal } from '../ui'
 import MailLine from '../mail/MailLine'
@@ -80,10 +80,12 @@ function PrivatePart({ id, studentName, t, lang }) {
     db.enrollments.private(id)
       .then(async (row) => ({ row, urls: await db.enrollments.fileUrls((row?.files || []).map((f) => f.path).filter(Boolean)).catch(() => ({})) }))
       .then((s) => on && setState(s))
-      .catch(() => on && setState({ row: null, urls: {} }))
+      .catch((err) => on && setState({ row: null, urls: {}, error: enrollmentError(err) }))
     return () => { on = false }
   }, [id])
   if (!state) return <p className="text-sm text-slate-400">…</p>
+  // Not read is not the same as nothing sent: nobody should ask a family for documents that are here.
+  if (state.error) return <p className="text-sm text-red-600">{state.error}</p>
   const p = state.row
   if (!p) return <p className="text-sm text-slate-500">{t('enPrivateNone')}</p>
   const i = lang === 'vi' ? 1 : 0
@@ -143,7 +145,9 @@ function PrivatePart({ id, studentName, t, lang }) {
  */
 export default function EnrollmentModal({ value: e, student, isSuper, onClose, onCheck, onMakeStudent, onDelete, checklist, t, lang }) {
   const [busy, setBusy] = useState(false)
-  const run = async (fn) => { setBusy(true); try { await fn() } finally { setBusy(false) } }
+  // One at a time: "Add pending student" is on this window twice (at the foot and on the checklist), and
+  // two at once would each find no student yet and add the child twice.
+  const run = async (fn) => { if (busy) return; setBusy(true); try { await fn() } finally { setBusy(false) } }
   const d = e.data || {}
   const i = lang === 'vi' ? 1 : 0
   const place = placeOf(e)

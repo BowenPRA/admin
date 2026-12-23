@@ -4,7 +4,7 @@ import { useT } from '../../lib/i18n'
 import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
 import { Card, Chip, Field, NumberInput, Select, TextArea, TextInput } from '../ui'
-import { FACEBOOK_PAGE, SHAPES, cropBox, fileKey, fileUrl, postZip, saveBlob } from '../../lib/eventPhotos'
+import { FACEBOOK_PAGE, SHAPES, cropBox, fileKey, fileUrl, freshPhotos, postZip, saveBlob } from '../../lib/eventPhotos'
 import { cancelScheduled, isScheduled } from '../../lib/facebook'
 import { isLoose, photoRef } from '../../lib/posts'
 import { isoDate } from '../../lib/money'
@@ -12,6 +12,12 @@ import FacebookPost from './FacebookPost'
 
 const KIND = { recap: 'phPostRecap', spotlight: 'phPostSpotlight', thanks: 'phPostThanks', office: 'phPostOffice' }
 const STATUS = { draft: ['phPostDraft', 'slate'], posted: ['phPostPosted', 'green'], dropped: ['phPostDropped', 'amber'] }
+
+/** One of a post's results. Saved when the box is left: a save for every key could land in the wrong order. */
+function Result({ label, value, onSave }) {
+  const [v, setV] = useState(value ?? '')
+  return <Field label={label}><NumberInput value={v} onChange={setV} onBlur={() => { if (v !== (value ?? '')) onSave(v) }} min={0} /></Field>
+}
 
 /** A thumbnail shown the way the post's shape will cut it. */
 function Cut({ photo, shape }) {
@@ -29,8 +35,11 @@ function Cut({ photo, shape }) {
 // A post of an event names its photos by code and picks more from the event. A post that
 // belongs to no one event (lib/posts.js, 8 December 2026) names them by id and picks them
 // from any album with onChoosePhotos. onCheck marks a locked photo as checked from here.
+// While a post waits on Facebook its text and photos are closed: changing them here would
+// change only this record, and a photo "taken out" would still go out.
 export default function PostCard({ event, post, photos, onPatch, onChanged, onOpenPhoto, onRelist, onCheck, onChoosePhotos, onDelete }) {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const L = (en, vi) => (lang === 'vi' ? vi : en)
   const toast = useToast()
   const { displayName } = useAuth()
   const [text, setText] = useState(post.caption || '')
@@ -71,15 +80,19 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
   const download = async () => {
     setBusy(true)
     try {
-      const { blob, name } = await postZip(event || { slug: `facebook-post-${post.seq || 1}` }, { ...post, caption: text.trim() }, used)
+      // For posting by hand, so nothing checks these photos again after this: ask the database, not the page.
+      const now = await freshPhotos(used)
+      if (now.length < used.length || now.some((p) => p.listed === false || !p.cleared)) throw new Error(L('A photo in this post has been unchecked, delisted or removed since this page was opened. Reload the page.', 'Một ảnh trong bài đã bị bỏ dấu kiểm, bị ẩn hoặc bị xoá sau khi trang này được mở. Hãy tải lại trang.'))
+      const { blob, name } = await postZip(event || { slug: `facebook-post-${post.seq || 1}` }, { ...post, caption: text.trim() }, now)
       saveBlob(blob, name)
       toast(t('phDownloaded', { n: used.length }))
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
-  // The function posts the caption saved in the database, so the box is saved first.
-  // If that save fails nothing is sent: Facebook would get the older caption.
+  // The function posts the caption saved in the database, so the box is saved first, even when it
+  // looks saved: the save made on leaving the box may still be on its way, or about to fail.
+  // If this save fails nothing is sent: Facebook would get the older caption.
   const saveBeforeSend = async () => {
-    if (text.trim() !== (post.caption || '').trim() && !(await onPatch({ caption: text.trim() }))) throw new Error(t('fbCaptionNotSaved'))
+    if (!(await onPatch({ caption: text.trim() }))) throw new Error(t('fbCaptionNotSaved'))
   }
   const onSent = async (row) => {
     const { saved, save_error: saveError, ...fields } = row
@@ -108,7 +121,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
   const check = (p) => { if (window.confirm(t('fpCheckConfirm', { title: p.title || p.code }))) onCheck(p) }
 
   return (
-    <Card title={<>{post.title || t(KIND[post.kind] || 'phPostRecap')} <Chip tone={tone}>{t(label)}</Chip></>}
+    <Card title={<>{post.title || t(KIND[post.kind] || 'phPostRecap')} {scheduled ? <Chip tone="sky">{t('fpScheduledFor', { date: when(fb.scheduled_for) })}</Chip> : <Chip tone={tone}>{t(label)}</Chip>}</>}
       subtitle={`${loose ? t('fpLoose') : t(KIND[post.kind] || 'phPostRecap')}${post.suggested_time ? ` · ${t('phPostTime')}: ${post.suggested_time}` : ''}`}
       actions={(
         <div className="flex flex-wrap justify-end gap-2">
@@ -119,18 +132,19 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
           <button className="btn-ghost text-red-600 hover:bg-red-50" onClick={onDelete}><Trash2 size={16} /> {t('phPostDelete')}</button>
         </div>
       )}>
+      {scheduled && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><CalendarClock size={15} className="mt-0.5 flex-none" /> {L('This post is waiting on Facebook, which has its own copy of the text and photos. To change them, press Cancel on Facebook, change them here, and schedule it again.', 'Bài này đang chờ đăng trên Facebook, và Facebook đã giữ bản riêng của nội dung và ảnh. Muốn sửa, hãy bấm Huỷ trên Facebook, sửa ở đây rồi hẹn giờ lại.')}</p>}
       {unchecked > 0 && <p className="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900"><Lock size={15} className="mt-0.5 flex-none" /> {t('phLocked', { n: unchecked })}</p>}
       {gone > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           <span className="flex-1">{t('phPostDelisted', { n: gone })}</span>
-          <button className="btn-danger !py-1 text-xs" onClick={() => setCodes(codes.filter((c) => !goneCodes.includes(c)))}><X size={14} /> {t('phTakeOutGone')}</button>
+          <button className="btn-danger !py-1 text-xs" disabled={scheduled} onClick={() => setCodes(codes.filter((c) => !goneCodes.includes(c)))}><X size={14} /> {t('phTakeOutGone')}</button>
         </div>
       )}
       <div className="grid gap-5 lg:grid-cols-5">
         <div className="space-y-3 lg:col-span-2">
           <Field label={t('phPostName')}><TextInput value={name} onChange={setName} onBlur={saveName} maxLength={80} /></Field>
           <Field label={t('phPostCaption')} right={t('phPostWords', { n: words })}>
-            <TextArea rows={10} value={text} onChange={setText} onBlur={saveText} />
+            <TextArea rows={10} value={text} onChange={setText} onBlur={saveText} readOnly={scheduled} />
           </Field>
           {!!post.other_first_lines?.length && (
             <div>
@@ -139,7 +153,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
                 {post.other_first_lines.map((line) => (
                   <li key={line} className="flex items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm text-slate-700">
                     <span className="flex-1">{line}</span>
-                    <button className="btn-ghost !px-2 !py-0.5 text-xs" onClick={() => swapLine(line)}>{t('phUseLine')}</button>
+                    <button className="btn-ghost !px-2 !py-0.5 text-xs" disabled={scheduled} onClick={() => swapLine(line)}>{t('phUseLine')}</button>
                   </li>
                 ))}
               </ul>
@@ -152,7 +166,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
             <div className="label !mb-0">{t('phPostPhotos')} ({used.length})</div>
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-500">{t('phPostShape')}</span>
-              <div className="w-24"><Select value={post.shape || '4:5'} onChange={(shape) => onPatch({ shape })} options={Object.keys(SHAPES).map((s) => ({ value: s, label: s }))} /></div>
+              <div className="w-24"><Select value={post.shape || '4:5'} disabled={scheduled} onChange={(shape) => onPatch({ shape })} options={Object.keys(SHAPES).map((s) => ({ value: s, label: s }))} /></div>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -181,17 +195,17 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
                     <span className={`truncate text-[11px] ${p && !off ? 'text-slate-500' : 'font-semibold text-red-700'}`}>{p?.title || p?.code || (loose ? '' : code)}</span>
                     <span className="flex flex-none">
                       {off && onRelist && <button className="btn-ghost !p-1 text-slate-600" title={t('phRelist')} onClick={() => onRelist(p)}><Eye size={13} /></button>}
-                      <button className="btn-ghost !p-1" disabled={i === 0} title={t('phMoveUp')} onClick={() => move(i, -1)}><ArrowUp size={13} /></button>
-                      <button className="btn-ghost !p-1" disabled={i === codes.length - 1} title={t('phMoveDown')} onClick={() => move(i, 1)}><ArrowDown size={13} /></button>
-                      <button className="btn-ghost !p-1" title={t('phTakeOut')} onClick={() => setCodes(codes.filter((c) => c !== code))}><X size={13} /></button>
+                      <button className="btn-ghost !p-1" disabled={i === 0 || scheduled} title={t('phMoveUp')} onClick={() => move(i, -1)}><ArrowUp size={13} /></button>
+                      <button className="btn-ghost !p-1" disabled={i === codes.length - 1 || scheduled} title={t('phMoveDown')} onClick={() => move(i, 1)}><ArrowDown size={13} /></button>
+                      <button className="btn-ghost !p-1" disabled={scheduled} title={t('phTakeOut')} onClick={() => setCodes(codes.filter((c) => c !== code))}><X size={13} /></button>
                     </span>
                   </div>
                 </div>
               )
             })}
           </div>
-          {loose && onChoosePhotos && <button type="button" className={codes.length ? 'btn-secondary' : 'btn-primary'} onClick={onChoosePhotos}><ImagePlus size={16} /> {t('fpChoosePhotos')}</button>}
-          {!!spare.length && (
+          {loose && onChoosePhotos && !scheduled && <button type="button" className={codes.length ? 'btn-secondary' : 'btn-primary'} onClick={onChoosePhotos}><ImagePlus size={16} /> {t('fpChoosePhotos')}</button>}
+          {!!spare.length && !scheduled && (
             <div className="w-64">
               <Select value="" onChange={(code) => code && setCodes([...codes, code])}
                 options={[{ value: '', label: t('phAddPhoto') }, ...spare.map((p) => ({ value: p.code, label: `${p.score} · ${p.title}${p.cleared ? '' : ' 🔒'}` }))]} />
@@ -212,7 +226,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
               <div className="label">{t('phResults')}</div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[['reach', 'phReach'], ['reactions', 'phReactions'], ['comments', 'phComments'], ['shares', 'phShares']].map(([k, l]) => (
-                  <Field key={k} label={t(l)}><NumberInput value={post.results?.[k] ?? ''} onChange={(v) => setResult(k, v)} min={0} /></Field>
+                  <Result key={k} label={t(l)} value={post.results?.[k]} onSave={(v) => setResult(k, v)} />
                 ))}
               </div>
             </div>

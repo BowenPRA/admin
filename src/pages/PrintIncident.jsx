@@ -115,7 +115,7 @@ export default function PrintIncident() {
             <h2 className="mb-[2mm] text-[9pt] font-bold uppercase tracking-wider text-pra-navy">{T('incPictures')}</h2>
             <div className="grid grid-cols-2 gap-[3mm]">
               {pictures.map((p, i) => (
-                <div key={i} className="flex h-[62mm] items-center justify-center overflow-hidden rounded-[1.5mm] border border-slate-200 bg-slate-50">
+                <div key={i} className="flex h-[62mm] break-inside-avoid items-center justify-center overflow-hidden rounded-[1.5mm] border border-slate-200 bg-slate-50">
                   {p.url ? <img src={p.url} alt={p.f.name} className="max-h-full max-w-full object-contain" /> : <span className="text-[8pt] text-slate-400">{p.f.name}</span>}
                 </div>
               ))}

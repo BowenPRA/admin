@@ -36,7 +36,7 @@ const TABLES = {
   leads: 'adm_leads',
   // What families send from the form on pra.edu.vn (office only)
   webMessages: 'adm_web_messages',
-  // Enrollment forms from the website (office); the private part is for the super admin only
+  // Enrollment forms from the website (office); the private part is for office accounts
   enrollments: 'adm_enrollments',
   enrollmentPrivate: 'adm_enrollment_private',
   // To-Do: tasks for staff and for Claude (office only)
@@ -82,7 +82,8 @@ const cleanRow = (table, row) => {
 }
 // The column that tells rows apart when a list is read page by page.
 const ROW_KEY = { [TABLES.enrollmentPrivate]: 'enrollment_id' }
-const matches = (row, filter) => Object.entries(filter || {}).every(([k, v]) => (Array.isArray(v) ? v.includes(row[k]) : row[k] === v))
+// In a filter a list means any of these, and null means empty.
+const matches = (row, filter) => Object.entries(filter || {}).every(([k, v]) => (Array.isArray(v) ? v.includes(row[k]) : v === null ? row[k] == null : row[k] === v))
 
 /** A number that was handed out twice: the database refused the second one. */
 export const isDuplicate = (e) => /duplicate key|unique constraint/i.test(e?.message || '')
@@ -106,6 +107,7 @@ const localAdapter = {
     const d = lsRead()
     return (d[table] || []).filter((r) => r[col] >= from && r[col] <= to)
   },
+  async column(table, col) { return (await this.list(table)).map((r) => r[col]) },
   async get(table, id) {
     const d = lsRead()
     return (d[table] || []).find((r) => r.id === id) || null
@@ -196,7 +198,7 @@ const supaAdapter = {
     const out = []
     for (let start = 0; ; start += 1000) {
       let q = supabase.from(table).select('*')
-      for (const [k, v] of Object.entries(filter || {})) q = Array.isArray(v) ? q.in(k, v) : q.eq(k, v)
+      for (const [k, v] of Object.entries(filter || {})) q = Array.isArray(v) ? q.in(k, v) : v === null ? q.is(k, null) : q.eq(k, v)
       const { data, error } = await q.order('created_at', { ascending: true }).order(key, { ascending: true }).range(start, start + 999)
       throwIf(error)
       out.push(...(data || []))
@@ -210,6 +212,16 @@ const supaAdapter = {
       const { data, error } = await supabase.from(table).select('*').gte(col, from).lte(col, to).order(col).order('id').range(start, start + 999)
       throwIf(error)
       out.push(...(data || []))
+      if (!data || data.length < 1000) return out
+    }
+  },
+  // One column of every row: an invoice list carries each whole document, which a number does not need.
+  async column(table, col) {
+    const out = []
+    for (let start = 0; ; start += 1000) {
+      const { data, error } = await supabase.from(table).select(col).order('id').range(start, start + 999)
+      throwIf(error)
+      out.push(...(data || []).map((r) => r[col]))
       if (!data || data.length < 1000) return out
     }
   },
@@ -376,6 +388,7 @@ export const db = {
   travel: {
     list: () => A.list(TABLES.travel),
     save: (row) => A.upsert(TABLES.travel, row),
+    patch: (id, fields) => A.patch(TABLES.travel, id, fields),
     remove: (id) => A.removeStrict(TABLES.travel, id),
   },
   // Room bookings (supabase/updates-2026-12-16-room-bookings.sql): one-off use of a room on a date.
@@ -485,7 +498,7 @@ export const db = {
   },
   // The website writes these itself (adm_web_submit); the office only reads them and marks them done.
   webMessages: {
-    list: () => A.list(TABLES.webMessages),
+    list: (filter) => A.list(TABLES.webMessages, filter),
     patch: (id, fields) => A.patch(TABLES.webMessages, id, fields),
     remove: (id) => A.removeStrict(TABLES.webMessages, id),
   },
@@ -646,11 +659,10 @@ export const db = {
   async nextNumber(kind, schoolYear) {
     const yy = String(schoolYear || DEFAULT_FEES.schoolYear).replace(/(\d\d)(\d\d)-(\d\d)(\d\d)/, '$2$4')
     const prefix = kind === 'receipt' ? `PT-${yy}-` : `PRA-${yy}-`
-    const rows = kind === 'receipt' ? await A.list(TABLES.payments) : await A.list(TABLES.invoices)
-    const field = kind === 'receipt' ? 'receipt_number' : 'number'
+    const numbers = kind === 'receipt' ? await A.column(TABLES.payments, 'receipt_number') : await A.column(TABLES.invoices, 'number')
     let max = 0
-    rows.forEach((r) => {
-      const n = String(r[field] || '')
+    numbers.forEach((v) => {
+      const n = String(v || '')
       if (n.startsWith(prefix)) max = Math.max(max, Number(n.slice(prefix.length)) || 0)
     })
     return `${prefix}${String(max + 1).padStart(4, '0')}`
@@ -667,7 +679,7 @@ export const auth = {
   },
   onChange(cb) {
     if (!hasSupabase) return () => {}
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => cb(session))
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => { cb(session) }) // not returned: Supabase would wait for it before letting other requests on
     return () => data.subscription.unsubscribe()
   },
   async signIn(identifier, password) {

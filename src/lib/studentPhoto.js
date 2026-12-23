@@ -129,11 +129,12 @@ export function fillFormPhotos(students) {
       const file = forms.filter((f) => f.student_id === s.id).map((f) => formPhotoFile(privates.get(f.id)?.files)).find(Boolean)
       if (!file || failed.has(file.path)) continue
       try {
-        const now = await db.students.get(s.id)
-        if (!now || now.photo || now.photo_from) continue // someone was quicker
+        const open = async () => { const now = await db.students.get(s.id); return !!now && !now.photo && !now.photo_from }
+        if (!(await open())) continue // someone was quicker
         const picture = await loadPicture(await db.enrollments.fileBlob(file.path))
         const photo = cropToDataUrl(picture, defaultFrame(picture.width, picture.height))
         picture.close?.()
+        if (!(await open())) continue // reading a HEIC picture takes seconds: a photo put on (or taken off) meanwhile stays
         await db.students.patch(s.id, { photo, photo_from: `auto:${file.path}` })
         added++
       } catch (e) {

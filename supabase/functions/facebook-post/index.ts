@@ -33,6 +33,7 @@ const cors = {
 
 class Problem extends Error {
   status: number
+  unsure = false // Facebook gave no clear yes or no: what was asked for may have been done
   constructor(message: string, status = 400) { super(message); this.status = status }
 }
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -52,15 +53,21 @@ function fbError(e: { code?: number, error_subcode?: number, message?: string } 
 
 async function graph(path: string, params: Record<string, string | Blob>, method = 'POST') {
   let res: Response
-  if (method === 'GET' || method === 'DELETE') {
-    res = await fetch(`${GRAPH}/${path}?${new URLSearchParams(params as Record<string, string>)}`, { method })
-  } else {
-    const form = new FormData()
-    for (const [k, v] of Object.entries(params)) form.append(k, v)
-    res = await fetch(`${GRAPH}/${path}`, { method, body: form })
+  try {
+    if (method === 'GET' || method === 'DELETE') {
+      res = await fetch(`${GRAPH}/${path}?${new URLSearchParams(params as Record<string, string>)}`, { method })
+    } else {
+      const form = new FormData()
+      for (const [k, v] of Object.entries(params)) form.append(k, v)
+      res = await fetch(`${GRAPH}/${path}`, { method, body: form })
+    }
+  } catch {
+    // The error's own words can hold the address, and with it the key.
+    throw Object.assign(new Problem('Facebook could not be reached, or the connection dropped.', 502), { unsure: true })
   }
   const data = await res.json().catch(() => ({}))
-  if (!res.ok || data.error) throw fbError(data.error)
+  // Codes 1 and 2 are Facebook's "something went wrong here"; a server error or no readable answer is the same.
+  if (!res.ok || data.error) throw Object.assign(fbError(data.error), { unsure: res.status >= 500 || !data.error || [1, 2].includes(data.error.code) })
   return data
 }
 
@@ -101,6 +108,7 @@ const sendingNow = (post: Post) => {
 function assertOpen(post: Post) {
   if (post.facebook?.post_id) throw new Problem('This post is already on Facebook.', 409)
   if (post.status === 'dropped') throw new Problem('This post has been deleted. Restore it first.', 409)
+  if (post.status === 'posted') throw new Problem('This post is marked as posted already. Reload the page; if it has not gone out, press Back to draft first.', 409)
   if (sendingNow(post)) throw new Problem('This post is being sent to Facebook already. Wait a few minutes and reload.', 409)
 }
 
@@ -179,7 +187,15 @@ async function publish(sb: Db, body: { post_id: string, media: { code: string, i
   media.forEach((m, i) => { params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: m.id }) })
   if (at) { params.published = 'false'; params.scheduled_publish_time = String(at) }
   let d
-  try { d = await graph(`${pg.id}/feed`, params) } catch (e) {
+  try {
+    d = await graph(`${pg.id}/feed`, params)
+    if (!d.id) throw Object.assign(new Problem('Facebook gave no answer that could be read.', 502), { unsure: true })
+  } catch (e) {
+    // No clear answer: the post may be out. It stays claimed for a few minutes, so that nobody
+    // sends it a second time before looking.
+    if (e instanceof Problem && e.unsure) {
+      throw new Problem(`${e.message} The post may be on Facebook all the same: look at the Page${at ? ' and its scheduled posts in Meta Business Suite' : ''} before trying again. If it is not there, it can be sent again in five minutes.`, 502)
+    }
     await sb.from('adm_event_posts').update({ facebook: null }).eq('id', post.id)
     throw e
   }

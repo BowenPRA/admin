@@ -57,7 +57,8 @@ export default function RequestForm({ value, classes, teachers, sources, profile
   const toast = useToast()
   const [s, setS] = useState(() => ({ ...value, details: { ...value.details } }))
   const [kind, setKind] = useState(() => kindOf(value.wants))
-  const [picks, setPicks] = useState(() => picksFrom(value.source, sources))
+  // "Next lesson" after the last section of a book names only the book: the picker opens on it (startBook), but it is not yet pages to build from.
+  const [picks, setPicks] = useState(() => picksFrom(value.source, sources).filter((p) => value.id || p.unit || p.section || p.pages.length))
   const [topic, setTopic] = useState(value.source?.topic || '')
   const [linksText, setLinksText] = useState((value.source?.links || []).join('\n'))
   const [locked, setLocked] = useState(classLocked && !!value.class_key)
@@ -65,6 +66,8 @@ export default function RequestForm({ value, classes, teachers, sources, profile
   const [tried, setTried] = useState(false)
   const bookRef = useRef(null)
   const isNew = !value.id
+  // Kept from one try to the next: a save that went through but whose answer was lost is not added a second time.
+  const [id] = useState(() => value.id || genId())
   const files = s.files || []
   const det = s.details || {}
   const setDet = (k, v) => setS((cur) => ({ ...cur, details: { ...cur.details, [k]: v } }))
@@ -92,8 +95,10 @@ export default function RequestForm({ value, classes, teachers, sources, profile
 
   const pickClass = (k) => {
     setS((cur) => {
-      const mine = (me?.subjects || []).includes(k)
-      const teacher = manager && !mine ? teachersOf(k, teachers)[0]?.email?.toLowerCase() || cur.teacher_email : cur.teacher_email
+      if (!manager) return { ...cur, class_key: k }
+      // The teacher already named when it is their class too, else me when it is mine, else the class's first teacher.
+      const of = teachersOf(k, teachers).map((t) => t.email.toLowerCase())
+      const teacher = of.includes(cur.teacher_email) ? cur.teacher_email : (me?.subjects || []).includes(k) ? me.email : of[0] || cur.teacher_email
       return { ...cur, class_key: k, teacher_email: teacher }
     })
     // Pages from a book this class is not offered are taken off.
@@ -120,7 +125,6 @@ export default function RequestForm({ value, classes, teachers, sources, profile
     // A draft may be saved without a source; a request that has been sent keeps one.
     if (!sourced && (send || !draftish)) { showMissing(); return }
     return run(async () => {
-      const id = s.id || genId()
       const stored = []
       const uploaded = []
       // Names already in the folder, including files taken off in this change (removed only after the save).
@@ -203,7 +207,8 @@ export default function RequestForm({ value, classes, teachers, sources, profile
               <Field label={L('Class', 'Lớp')}>
                 <select className="input" value={s.class_key} onChange={(e) => pickClass(e.target.value)} autoFocus={isNew && !s.class_key}>
                   {!s.class_key && <option value="">{L('Pick a class…', 'Chọn lớp…')}</option>}
-                  {classes.map((k) => <option key={k} value={k}>{className(k, lang)}</option>)}
+                  {/* A class no longer in the list still shows as itself, not as the first one in it. */}
+                  {[...(!s.class_key || classes.includes(s.class_key) ? [] : [s.class_key]), ...classes].map((k) => <option key={k} value={k}>{className(k, lang)}</option>)}
                 </select>
               </Field>
             )}
@@ -257,7 +262,7 @@ export default function RequestForm({ value, classes, teachers, sources, profile
         {/* 2. The book pages. */}
         <Part innerRef={bookRef} icon={BookOpen} title={L('Book pages', 'Trang sách')}
           hint={L('Pick the book, the unit and the section. Untick any page you will not use; click a page to see it large.', 'Chọn sách, chương và bài. Bỏ chọn trang không dùng; bấm vào trang để xem lớn.')}>
-          <BookPicker classKey={s.class_key} sources={sources} kind={kind} picks={picks} onChange={setPicks} starred={profileBooks} />
+          <BookPicker classKey={s.class_key} sources={sources} kind={kind} picks={picks} onChange={setPicks} starred={profileBooks} startBook={value.source?.book_id} />
           {tried && !sourced && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{L('Pick the book pages, or use "No book for it?" to add a file, a link or the topic.', 'Thầy cô chọn trang sách, hoặc dùng mục "Không có sách?" để thêm tệp, đường dẫn hay chủ đề.')}</p>}
 
           {/* 3. No book for it? */}

@@ -27,7 +27,8 @@ export default function Invoices() {
   const [selected, setSelected] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { db.invoices.list().then(setInvoices).catch(() => setInvoices([])); prepareGmail() }, [])
+  // A list that could not be read says so: on its own it would look like there are no invoices.
+  useEffect(() => { db.invoices.list().then(setInvoices).catch((e) => { setInvoices([]); toast.error(e.message || String(e)) }); prepareGmail() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const removeOne = async (i) => {
     if (!confirm(`${i.number} · ${i.student_names}\n\n${t('confirmDeleteInvoice')}`)) return
@@ -113,7 +114,7 @@ export default function Invoices() {
   }
 
   const doExport = async () => {
-    try { exportWorkbook({ invoices: invoices || [], payments: await db.payments.list(), students, families, calendar }) }
+    try { await exportWorkbook({ invoices: invoices || [], payments: await db.payments.list(), students, families, calendar }) }
     catch (e) { toast.error(e.message || String(e)) }
   }
 

@@ -5,7 +5,7 @@ import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useT, tFor } from '../lib/i18n'
 import { many } from '../lib/printFormat'
-import { useOffDays, sessionDates, activitiesOf, membersOf, weekdayName, timeText, yearGroupsText, activityName, teacherName, todayLocal, awayFromPra } from '../lib/eca'
+import { useOffDays, sessionDates, heldSessions, activitiesOf, membersOf, weekdayName, timeText, yearGroupsText, activityName, teacherName, todayLocal, awayFromPra } from '../lib/eca'
 import { PrintShell, Masthead, layout, usePrintLang, H, mm, bodyWidth } from '../components/print/Sheets'
 
 // ECA registers on paper: one A4 portrait sheet per activity, its students down the side
@@ -35,20 +35,23 @@ export default function PrintEca() {
   // held (a student absent from PRA that day is counted absent on the ECA register too).
   const [marks, setMarks] = useState(null)
   const [daily, setDaily] = useState(null)
+  const [error, setError] = useState('') // the boxes would print empty as if nobody had been marked
   const ids = activities.map((a) => a.id).join(',')
   const today = todayLocal()
   const heldKey = offDays && term ? [...new Set(activities.flatMap((a) => sessionDates(a, term, offDays)).filter((d) => d <= today))].sort().join(',') : null
   useEffect(() => {
     let alive = true
-    Promise.all(activities.map((a) => db.eca.attendance.list({ activity_id: a.id }).catch(() => [])))
+    Promise.all(activities.map((a) => db.eca.attendance.list({ activity_id: a.id })))
       .then((lists) => alive && setMarks(lists.flat()))
+      .catch((e) => { if (alive) { setMarks([]); setError(e.message || String(e)) } })
     return () => { alive = false }
   }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (heldKey === null) return
     let alive = true
-    ;(heldKey ? db.attendance.list({ date: heldKey.split(',') }) : Promise.resolve([])).catch(() => [])
+    ;(heldKey ? db.attendance.list({ date: heldKey.split(',') }) : Promise.resolve([]))
       .then((rows) => alive && setDaily(Object.fromEntries(rows.map((r) => [`${r.student_id}|${r.date}`, r.status]))))
+      .catch((e) => { if (alive) { setDaily({}); setError(e.message || String(e)) } })
     return () => { alive = false }
   }, [heldKey])
 
@@ -77,7 +80,7 @@ export default function PrintEca() {
 
   return (
     <PrintShell T={T} lang={lang} setLang={setLang} orientation={ORIENT} back={back} by={displayName}
-      loading={loading || (!!term && (!marks || !daily || !offDays))} sheets={sheets} empty={t('ecaNoActivities')}
+      loading={loading || (!!term && (!marks || !daily || !offDays))} sheets={sheets} error={error && `${t('errorLoad')} ${error}`} empty={t('ecaNoActivities')}
       docTitle={`${T('ecaPrintTitle')} - ${title}`}
       running={<><span className="font-bold text-pra-navy">{T('ecaPrintTitle')}</span>  ·  {title}</>}
       footLeft={() => <span>{[term?.note, T('ecaPrintKey')].filter(Boolean).join('  ·  ')}</span>}
@@ -101,7 +104,7 @@ function RegisterBlock({ b, T, lang, term, teachers, marks, away }) {
   const glyph = { present: '✓', late: lang === 'vi' ? 'T' : 'L', absent: lang === 'vi' ? 'V' : 'A' }
   const tone = { present: 'text-green-700', late: 'text-amber-600', absent: 'font-bold text-red-700' }
   const markOf = (sid, d) => marks.find((r) => r.activity_id === a.id && r.student_id === sid && r.date === d)?.status
-  const held = sessions.filter((d) => d <= today)
+  const held = heldSessions(sessions, marks.filter((r) => r.activity_id === a.id), today)
   const first = b.first !== false
   return (
     <div style={{ height: mm(b.h - H.gap), marginBottom: mm(H.gap) }}>

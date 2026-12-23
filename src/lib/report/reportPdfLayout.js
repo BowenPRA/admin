@@ -349,7 +349,6 @@ async function measure(pdfMake, missing, cache) {
     },
   }).getStream()
   const markH = pos.c1 && pos.c0 ? pos.c1.top - pos.c0.top : 1.171875
-  if (cache.size > 6000) cache.clear()
   list.forEach(([key, r], i) => {
     if (r.kind === 'w') {
       if (pos[`m${i}`]) cache.set(key, pos[`m${i}`].left)
@@ -1573,6 +1572,9 @@ const measured = new Map()
  */
 export async function reportPdfDefinition(pdfMake, items, { images = {}, icons = {}, proof = false, headFont = 'Roboto', signatures = [], title = '' } = {}) {
   let pages = []
+  // Emptied between documents only: emptied half way through a long one (18 pages or so), its
+  // measurements never came together and the pages were laid out from guesses.
+  if (measured.size > 6000) measured.clear()
   for (let pass = 0; pass < 8; pass++) {
     const M = measurer(measured)
     pages = items.map((item) => buildPage(item, M, { proof, icons, headFont, signatures }))

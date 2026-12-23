@@ -266,7 +266,8 @@ export function buildPayload(issue, parts0, { audience = 'public', photo = () =>
     week: issue.week,
     label: { en: issueLabel(issue, 'en'), vi: issueLabel(issue, 'vi') },
     day: { en: longDay(issue.issue_date, 'en'), vi: longDay(issue.issue_date, 'vi') },
-    subject: str(issue.settings?.subject) || suggestSubject(issue, parts),
+    // Built from the headings when none is typed: the public one never from a families-only section's.
+    subject: str(issue.settings?.subject) || suggestSubject(issue, audience === 'public' ? parts.filter((p) => !familiesOnly(p)) : parts),
     preheader: { en: lead.en || firstSentence(opening?.data?.en?.body), vi: lead.vi || firstSentence(opening?.data?.vi?.body) },
     url: pageUrls(slug),
     cover: photoOut(issue.settings?.cover || null),

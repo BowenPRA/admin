@@ -7,8 +7,10 @@ import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
 import { PageHeader, Spinner } from '../../components/ui'
 import { allKeys, photoError, prepareFiles } from '../../lib/eventPhotos'
-import { cancelScheduled, isScheduled } from '../../lib/facebook'
+import { pullScheduled, takeOffFacebook } from '../../lib/facebook'
+import { restored } from '../../lib/posts'
 import { todayISO as today } from '../../lib/money'
+import { askTakeOff } from '../../components/photos/askTakeOff'
 import PostCard from '../../components/photos/PostCard'
 import PhotoPicker from '../../components/photos/PhotoPicker'
 import PhotoViewer from '../../components/photos/PhotoViewer'
@@ -18,7 +20,7 @@ import PhotoViewer from '../../components/photos/PhotoViewer'
 // A post of an event opened here is sent on to that event.
 export default function PhotoPost() {
   const { id } = useParams()
-  const { t } = useT()
+  const { t, lang } = useT()
   const toast = useToast()
   const navigate = useNavigate()
   const { displayName } = useAuth()
@@ -57,23 +59,28 @@ export default function PhotoPost() {
   }, [post, toast])
   const patchPhoto = async (photo, fields) => {
     setPhotos((ps) => ps.map((p) => (p.id === photo.id ? { ...p, ...fields } : p)))
-    try { await db.eventPhotos.patch(photo.id, fields) } catch (e) {
+    try { await db.eventPhotos.patch(photo.id, fields); return true } catch (e) {
       setPhotos((ps) => ps.map((p) => (p.id === photo.id ? photo : p)))
       toast.error(photoError(e).message)
+      return false
     }
   }
-  const setChecked = (photo, on) => patchPhoto(photo, on
-    ? { cleared: true, cleared_by: displayName || '', cleared_on: today() }
-    : { cleared: false, cleared_by: null, cleared_on: null, ...(photo.website?.want ? { website: { ...photo.website, want: false } } : {}) })
+  const setChecked = async (photo, on) => {
+    if (on) return patchPhoto(photo, { cleared: true, cleared_by: displayName || '', cleared_on: today() })
+    if (!(await patchPhoto(photo, { cleared: false, cleared_by: null, cleared_on: null, ...(photo.website?.want ? { website: { ...photo.website, want: false } } : {}) }))) return
+    // A post already waiting on Facebook, this one or another, would still go out with it: offer to take it off there.
+    try {
+      await pullScheduled([photo], (waiting) => askTakeOff(lang, photo, waiting), (p, fields) => setPost((x) => (x.id === p.id ? { ...x, ...fields } : x)))
+    } catch (e) { toast.error(photoError(e).message) }
+  }
 
   // Deleting marks it "not used"; it is under Deleted posts in the Facebook posts view.
   // A post still waiting on Facebook is taken off there first, or Facebook would publish it anyway.
   const remove = async () => {
-    if (isScheduled(post)) {
-      if (!window.confirm(t('fbDeleteScheduledConfirm'))) return
-      try { await cancelScheduled(post) } catch (e) { toast.error(t('fbDeleteStopped', { error: e.message })); return }
-    }
-    if (await patchPost({ status: 'dropped', ...(isScheduled(post) ? { facebook: null, posted_at: null, posted_by: null } : {}) })) {
+    let done
+    try { done = await takeOffFacebook(post, () => window.confirm(t('fbDeleteScheduledConfirm'))) } catch (e) { toast.error(t('fbDeleteStopped', { error: e.message })); return }
+    if (!done) return
+    if (await patchPost({ status: 'dropped', ...(done.off ? { facebook: null, posted_at: null, posted_by: null } : {}) })) {
       toast(t('fpDeleted'))
       navigate('/photos')
     }
@@ -101,7 +108,7 @@ export default function PhotoPost() {
       {post.status === 'dropped' && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <span className="mr-auto">{t('fpIsDeleted')}</span>
-          <button className="btn-secondary !py-1 text-xs" onClick={() => patchPost({ status: 'draft', posted_at: null, posted_by: null })}><RotateCcw size={14} /> {t('phPostRestore')}</button>
+          <button className="btn-secondary !py-1 text-xs" onClick={() => patchPost(restored(post))}><RotateCcw size={14} /> {t('phPostRestore')}</button>
         </div>
       )}
       <PostCard event={null} post={post} photos={photos} onPatch={patchPost} onChanged={(fields) => setPost((p) => ({ ...p, ...fields }))}

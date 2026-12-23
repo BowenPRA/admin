@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, Eye, LoaderCircle, Mail, RefreshCw, RotateCcw, Save } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
-import { listTemplates, saveTemplate, listMail, mailerStatus, withAge, retryMail, openMail, gmailLink, DEFAULT_TEMPLATES, MAIL_KINDS, MAIL_STATUS } from '../lib/mail'
+import { listTemplates, mergeWording, saveTemplate, listMail, mailerStatus, withAge, retryMail, openMail, gmailLink, DEFAULT_TEMPLATES, MAIL_KINDS, MAIL_STATUS } from '../lib/mail'
 import { fmtMoment } from '../lib/leads'
 import { useL } from '../components/newsletter/bits'
 import { FamilyTab, OfficeTab, TrialTab, MailerLine } from '../components/mail/MailParts'
@@ -58,9 +58,10 @@ export default function Emails() {
   const save = async () => {
     setSaving(true)
     try {
-      const out = { ...tpls }
+      // Read again first: a colleague may have saved another box of the same wording since this page opened.
+      const out = await listTemplates()
       for (const k of WORDING) {
-        if (JSON.stringify(strip(draft[k])) !== JSON.stringify(strip(tpls[k]))) out[k] = await saveTemplate(k, draft[k])
+        if (JSON.stringify(strip(draft[k])) !== JSON.stringify(strip(tpls[k]))) out[k] = await saveTemplate(k, mergeWording(strip(tpls[k]), strip(draft[k]), strip(out[k])))
       }
       setTpls(out); setDraft(structuredClone(out))
       toast(tab === 'trial_family' ? L('Saved. Trial emails written from now on use the new wording.', 'Đã lưu. Email học thử soạn từ bây giờ dùng nội dung mới.')

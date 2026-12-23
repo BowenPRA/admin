@@ -29,7 +29,7 @@ export default function AddPhotos({ event, photos, incoming, startTab, onClose, 
   const [drops, setDrops] = useState(() => (incoming?.files?.length ? { files: incoming.files, n: 1 } : null))
   // Files dropped anywhere on the page while the window is open join the device tab.
   const dragging = useFileDrop((files) => { setTab('device'); setDrops((d) => ({ files, n: (d?.n || 0) + 1 })) }, !busy)
-  // Closing the page half way would leave some pictures sent and no records; ask first.
+  // Closing the page half way leaves the rest out (what is in stays in); ask first.
   useEffect(() => {
     if (!busy) return
     const warn = (e) => { e.preventDefault(); e.returnValue = '' }

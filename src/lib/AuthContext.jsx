@@ -25,15 +25,18 @@ export function AuthProvider({ children }) {
   const [state, setState] = useState({ loading: true, session: null, me: null })
   const [viewAs, setViewAsState] = useState(readViewAs)
   const lastRow = useRef(null) // { email, row } from the last lookup that worked
+  const turn = useRef(0) // the newest lookup: an older one that answers late is dropped
 
   const resolve = useCallback(async (session) => {
+    const mine = ++turn.current
     if (!session) { setState({ loading: false, session: null, me: null }); return }
     const local = dbMode === 'local'
     // Offline mode can preview the app as any teacher on the list.
     const email = (local && viewAs ? viewAs : session.user?.email || '').toLowerCase()
     let row = null
     try {
-      const rows = await db.teachers.list()
+      // Once more after a moment: a connection that dropped at sign-in would leave a teacher with no classes.
+      const rows = await db.teachers.list().catch(() => new Promise((done) => { setTimeout(done, 1200) }).then(() => db.teachers.list()))
       // A row with no login ("no-login:chien") is never anyone's own row.
       row = rows.find((t) => hasLogin(t) && (t.email || '').toLowerCase() === email && t.active !== false) || null
       lastRow.current = { email, row }
@@ -42,6 +45,8 @@ export function AuthProvider({ children }) {
       // looked at again) keeps the classes the person had, rather than leaving them with none.
       if (lastRow.current?.email === email) row = lastRow.current.row
     }
+    // Someone signed out, or another account signed in, while the list was being read.
+    if (mine !== turn.current) return
     const metaRole = local ? (viewAs ? '' : 'super_admin') : session.user?.app_metadata?.role
     let access = KNOWN.includes(metaRole) ? metaRole : ADMIN_EMAILS.includes(email) ? 'super_admin' : row ? 'teacher' : 'viewer'
     if (local && viewAs && row?.role === 'head') access = 'head'
@@ -56,12 +61,13 @@ export function AuthProvider({ children }) {
       homeroom_groups: row?.homeroom_groups || [],
       linked: !!row,
     }
-    setState({ loading: false, session, me })
+    // This runs each time the tab is looked at again: with nothing changed, the pages are not drawn again.
+    setState((s) => (!s.loading && s.session && JSON.stringify(s.me) === JSON.stringify(me) ? s : { loading: false, session, me }))
   }, [viewAs])
 
   useEffect(() => {
     let alive = true
-    auth.session().then((s) => alive && resolve(s))
+    auth.session().catch(() => null).then((s) => alive && resolve(s))
     const off = auth.onChange((s) => alive && resolve(s))
     return () => { alive = false; off() }
   }, [resolve])

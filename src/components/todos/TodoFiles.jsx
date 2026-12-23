@@ -61,6 +61,8 @@ export default function TodoFiles({ items, onAdd, onRemove, busy = false, readOn
     const onPaste = (e) => {
       const files = [...(e.clipboardData?.files || [])]
       if (!files.length) return
+      // Cells copied from Excel arrive as text and a picture of them: in a text box, the words are what was meant.
+      if (e.target?.closest?.('textarea, input') && e.clipboardData.getData('text/plain')) return
       e.preventDefault()
       addRef.current(files)
     }

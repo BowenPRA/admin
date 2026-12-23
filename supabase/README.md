@@ -1,22 +1,40 @@
 # Database files
 
 Each `.sql` file here is a change to The Current's database. Bowen runs them by hand
-in Supabase > SQL Editor: paste the whole file, press Run. Every file is safe to run
-again, and its first lines say what it does and what it must run after.
+in Supabase > SQL Editor: paste the whole file, press Run. Each file is safe to run twice in a row, and its first lines
+say what it does and what it must run after.
+
+**Never run an older file again after later ones: it puts its old rules back.** Tested on
+22 December 2026 against the live structure:
+
+| Run again today | What it would undo |
+|---|---|
+| `schema.sql` | teachers could read invoices; Seth and Bowen would be shut out |
+| `reports.sql` | every office account would count as head; the Teachers list would open to every login; sent reports would unlock |
+| `updates-2026-09-15.sql`, `updates-2026-09-17.sql` | the lock on sent reports |
+| `updates-2026-09-30-enrollments.sql`, `updates-2026-10-02-student-dates-onboarding.sql` | the enrollment guard: website forms would change real records again |
+| `updates-2026-11-05-enrollment-guard.sql` | Add pending student would move the lead to Enrolled again |
+| `updates-2026-10-23-report-send.sql` | the draft notes on report emails (run `-report-drafts` after it) |
+
+## Which files have run
+
+`node scripts/check-live-sql.mjs` answers this from the newest database backup on the laptop: it looks for
+the tables, columns, functions and rules each file creates. `--open` lists only the files that have not run.
+Do not rely on a "NOT RUN" line in a file's header or in a note: on 22 December 2026 two documents still said
+the trial-history file had not run, three weeks after it had. (Four files only change data or an existing rule,
+so there is nothing to look for: the script says "cannot tell" for them.)
 
 ## Order
 
-A new database runs them in this order. On the live database a new file is run once,
-after the ones before it; files not yet run there are noted on the To-Do tab.
+A new database runs `schema.sql`, then `reports.sql`, then the `updates-…` files in date order (the date is in
+the name). On the live database a new file is run once, after the ones before it. Within one day:
 
-1. `schema.sql`, then `reports.sql`
-2. The `updates-…` files in date order (the date is in the name):
-   - 14 Sep, then 15 Sep (`updates-2026-09-15.sql` first, then `-legal-names`, `-report-tiers`), 16 Sep, 17 Sep
-   - 21 Sep (`-early-years`, `-receipt-proof`), 22 Sep (`-no-excused`, `-partial-day`, `-private-photos`)
-   - 28 Sep (`-event-photos`, then `-event-photos-website`), 29 Sep (`-facebook`)
-   - 30 Sep (`-leads` first, then `-website-forms` and `-enrollments`)
-   - 1 Oct (`-enrollment-fix`, then `-enrollment-schools-documents`; `-receipt-numbers`; `-todos`, then `-todo-delete`; `-travel`)
-   - 2 Oct (`-master-minds-movement`, `-student-dates-onboarding`)
+- 15 Sep: `updates-2026-09-15.sql`, then `-legal-names`, `-report-tiers`
+- 28 Sep: `-event-photos`, then `-event-photos-website`
+- 30 Sep: `-leads`, then `-website-forms` and `-enrollments`
+- 1 Oct: `-enrollment-fix`, then `-enrollment-schools-documents`; `-todos`, then `-todo-delete`
+- 23 Oct: `-report-send`, then `-report-drafts`
+- 5 Nov: `-lessons`, then `-lessons-mail`; `-enrollment-guard`
 
 When one file needs another first, its header says so ("after updates-2026-09-30-leads.sql").
 

@@ -15,12 +15,16 @@ import { LANG_NAMES } from '../../lib/report/strings'
 export default function PrintBatch() {
   const [params, setParams] = useSearchParams()
   const { reportSettings: settings, teachers, schedule } = useData()
-  const [bundles, setBundles] = useState(null)
+  const [loaded, setLoaded] = useState(null)
   const [pdf, setPdf] = useState(null)
   const [err, setErr] = useState('')
   const year = params.get('year'), period = params.get('period'), group = params.get('group')
   const lang = params.get('lang') === 'vi' ? 'vi' : 'en'
   const name = `${group || 'All year groups'} – ${period} ${year} (${LANG_NAMES[lang]})`
+  // Which reports this page is for. The reports and the PDF each remember theirs, so when only
+  // the address changes, the last class's PDF is never shown or saved under this one's name.
+  const batch = `${year}|${period}|${group || ''}`
+  const bundles = loaded?.batch === batch ? loaded.list : null
 
   useEffect(() => {
     let alive = true
@@ -28,12 +32,13 @@ export default function PrintBatch() {
       const filter = { school_year: year, period_label: period }
       if (group) filter.year_group = group
       const reports = await db.reports.list(filter)
-      const out = await Promise.all(reports.map((r) => loadReportBundle(r.id, settings)))
+      const shared = new Map() // what the reports of a year group read alike is read once
+      const out = await Promise.all(reports.map((r) => loadReportBundle(r.id, settings, shared)))
       out.sort((a, b) => (a.student?.full_name || '').localeCompare(b.student?.full_name || ''))
-      if (alive) setBundles(out)
+      if (alive) setLoaded({ batch, list: out })
     })().catch((e) => { if (alive) setErr(e.message || String(e)) })
     return () => { alive = false }
-  }, [year, period, group]) // eslint-disable-line react-hooks/exhaustive-deps -- settings only pick the sections shown
+  }, [batch]) // eslint-disable-line react-hooks/exhaustive-deps -- settings only pick the sections shown
   useEffect(() => { document.title = name }, [name])
 
   const shown = bundles && (lang === 'vi' ? bundles.filter((b) => b.report.lang === 'bi') : bundles)
@@ -45,7 +50,7 @@ export default function PrintBatch() {
       .then(({ blob, checks }) => {
         if (!alive) return
         url = URL.createObjectURL(blob)
-        setPdf({ blob, url, lang, checks })
+        setPdf({ blob, url, lang, batch, checks })
       })
       .catch((e) => { if (alive) setErr(e.message || String(e)) })
     return () => { alive = false; if (url) URL.revokeObjectURL(url) }
@@ -55,7 +60,8 @@ export default function PrintBatch() {
   if (!bundles || !settings) return <Spinner />
   const setLang = (l) => setParams((p) => { const n = new URLSearchParams(p); if (l === 'vi') n.set('lang', 'vi'); else n.delete('lang'); return n }, { replace: true })
   const who = (i) => shown[i].student?.full_name || shown[i].report.student_name
-  const checks = pdf?.lang === lang ? pdf.checks : []
+  const ready = pdf?.batch === batch && pdf.lang === lang
+  const checks = ready ? pdf.checks : []
   const tooFull = checks.map((c, i) => (c.overflow ? who(i) : null)).filter(Boolean)
   const untranslated = lang === 'vi' ? checks.filter((c) => c.untranslated).length : 0
 
@@ -70,7 +76,7 @@ export default function PrintBatch() {
           <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>English</button>
           <button type="button" aria-pressed={lang === 'vi'} onClick={() => setLang('vi')}>Tiếng Việt</button>
         </div>
-        <button className="btn-primary" disabled={pdf?.lang !== lang} onClick={() => downloadBlob(pdf.blob, `${name}.pdf`)}><Download size={16} /> Download PDF</button>
+        <button className="btn-primary" disabled={!ready} onClick={() => downloadBlob(pdf.blob, `${name}.pdf`)}><Download size={16} /> Download PDF</button>
       </div>
       {(tooFull.length > 0 || untranslated > 0) && (
         <div className="space-y-0.5 border-b border-slate-300 bg-white px-4 py-1.5 text-xs font-semibold">
@@ -80,7 +86,7 @@ export default function PrintBatch() {
       )}
       {!shown.length ? (
         <div className="mx-auto max-w-xl py-10"><Empty text="No reports in this group are set to English and Vietnamese. Choose that under Reports in a report's Overview." /></div>
-      ) : pdf ? (
+      ) : pdf?.batch === batch ? (
         <iframe key={pdf.url} title="Learning Progress Reports" src={pdf.url} className="w-full flex-1 border-0" />
       ) : <Spinner />}
     </div>

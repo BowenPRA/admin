@@ -42,6 +42,7 @@ This chapter follows a child from the first enquiry to a complete student record
 - The tiles at the top (**Active families**, **Need a first reply**, **Follow-ups due**, **Tours / calls booked**, **Trial or enrolled**) filter the list when clicked.
 - Each row has the family and email, the children, the program and timing, first contact and source, the stage (a dropdown that saves at once), the next step with **Who has the next step**, and the **Follow up by** date, red when it has passed.
 - **Follow-up due** shows only the families whose date has come. **Archive** moves a family off the active list; **Move back to active** brings it back.
+- If someone else, or the triage, has changed the same box while you had the family open, **Save** shows what it says now and asks before writing over it. The list is read again when you come back to the tab after two minutes.
 - **More** → **Download as Excel** writes every family, active and archived, on two sheets. **Print summary** prints the admissions summary. **More** → **Import tracker spreadsheet…** was for the old spreadsheet and adds only families not already there.
 - An office account can be picked as the owner only if it is in the code's office list; on 15 October 2026 Nga was missing from it.
 
@@ -51,7 +52,7 @@ This chapter follows a child from the first enquiry to a complete student record
 2. Press **Make the student records**. Check each child's name, birthday and year group, the family's language and email, and the stage the lead should have afterwards.
 3. Press **Make 1 pending student** (or **Make n pending students**).
 
-The children start as Pending, in a family, linked to this lead. A lead marked Trial or Enrolled with no student record shows a warning until the records are made. **Link** joins a lead to a student who already has a record.
+The children start as Pending, in a family, linked to this lead. A lead marked Trial or Enrolled with no student record shows a warning until the records are made. **Link** joins a lead to a student who already has a record. **Add another child** offers only the children on the lead who have no record yet, in the family the others are in.
 
 ## Enrollment forms
 
@@ -107,7 +108,7 @@ When a family sends the enrollment form or the contact / book-a-tour form, The C
 - **The wording.** **Office** → [Emails](#/emails), the tabs **Enrollment thank-you** and **Tour and contact thank-you** (the **Emails** buttons on Enrollments and on the Leads panel open them). One tab for each form, English and Vietnamese, with a preview filled in with a made-up family. Words in braces such as `{child}` are filled in for each family; the window lists them. A blank line starts a new paragraph. **Save**, and every form from then on uses it.
 - **Switching off.** Untick the box at the top of a form's tab to stop its thank-yous. The office alert still goes. The alerts are switched off, or sent elsewhere, on the **Office alerts** tab.
 - **Did it go?** Each form and each website message shows a line for its two emails: sent (with a link to it in admin@'s Sent), waiting, or not sent and why. [Emails](#/emails) → **Outbox** lists the latest emails of every kind and says when the mailer last checked in.
-- **Send again.** An email that failed, or was not sent, has **Send again** in the Outbox.
+- **Send again.** An email that failed, or was not sent, has **Send again** in the Outbox. One that was never written has none (thank-yous switched off, no address, or one already sent to that address that day).
 - **One a day.** An address gets at most one thank-you in 24 hours, so nobody can type a stranger's address into the contact form and flood them. Siblings' enrollment forms sent the same day each get their own. The office alert goes every time, and says when a thank-you was held back.
 - **Late forms.** A thank-you or an alert more than two days late (the mailer was stopped) is marked "not sent" rather than arriving days after the form.
 - The Vietnamese wording was written by Claude and has not been read by Vietnamese staff yet. The emails promise no response time; add one in the wording if the office wants to.
@@ -169,7 +170,7 @@ When the trial ends:
 
 Before 30 November the **Status** menu had **Trial (Pending)** beside **Pending**, and choosing **Pending** wiped the trial days. That is how one child's trial days were taken off on 30 November.
 
-**Earlier bookings.** Moving a trial writes over its days. Once the database file dated 2026-11-30 with "trial-history" in its name has run, the database keeps every earlier booking when trial days are moved or cancelled (the days, when, and who), and the student window shows them under the trial box: "Earlier trial bookings: Wed 25 Nov (moved 25 Nov)". Until it has run there is no such line.
+**Earlier bookings.** Moving a trial writes over its days. Since 1 December 2026 the database keeps every earlier booking when trial days are moved or cancelled (the days, when, and who), and the student window shows them under the trial box: "Earlier trial bookings: Wed 25 Nov (moved 25 Nov)".
 
 Trial days need a database update: the file in `supabase/` dated 2026-10-26 with "trial-students" in its name, run once in Supabase. Until then, saving trial days shows a message that names the file, and everything else saves as before. The **Time or note** box and the trial day email need a second one, dated 2026-11-18 with "trial-email" in its name.
 
@@ -198,7 +199,7 @@ Built on 18 November 2026 for Yvonne. Each family with a trial booked gets one e
 1. **Where it is flagged.** On the office's Home, the **Trial students** card has a chip on each child ("email to send", "email not sent yet", "email sent") and, under the cards, **Trial day emails**: one row per family. When a first trial day is 7 days away or less and the email has not gone, the greeting band says "Trial email to send". The Students list has the same chip, and the child's new-student checklist has a **Trial day email** line.
 2. **Write the email.** Press **Write the email** on the family's row (or on the checklist line). It opens filled in for that family: one email for all the children on trial, with a line for each child's class, days and time or note, then each child's timetable for the trial days. **To** holds the parents' addresses from the family.
 3. **Change anything.** The changes are for this family only. **What the family gets** shows the email as it will look. Words in [square brackets] are a gap to fill: the email cannot go to the family until it is filled in or taken out.
-4. **Send a test to me** sends it to your own address first, marked as a test. **Send to the family** puts it in the outbox; it leaves admin@ within five minutes, and each child's checklist line turns green with the date and the address.
+4. **Send a test to me** sends it to your own address first, marked as a test. **Send to the family** puts it in the outbox; it leaves admin@ within five minutes, and each child's checklist line turns green with the date and the address. If a colleague has sent the email, or moved the trial, since you opened the window, **Send** stops and says so: close the window and open it again.
 
 - **The timetable** (1 December 2026, Bowen: the email gives the child's own schedule). It comes from the [Schedule](#/schedule) page, the class the child's year group follows, so a change there shows in the next email written. Each block starts with the child's name, the trial days and the homeroom teacher, then one line per period: "8:45–9:35 English". A period that differs from day to day names the days: "12:25–13:15 Wed and Fri: Boredom; Thu: Movement & Exercise". Periods that run on (Learning time, then Learning time) are one line, closed days are left out, and the teachers' own time after pick-up is not listed. When the time or note gives hours ("8:30 to 9:00"), only those hours are shown. Brothers and sisters in the same class on the same days share one block. The **Timetable** tick box in the window takes it out or puts it back; once the timetable or the trial lines above it have been changed by hand, the box says to edit the text instead.
 - **The dates changed after it went?** The chip says "dates moved: email again" and the checklist line asks to send it again. The email window says when the first one went.
@@ -294,7 +295,7 @@ Built 20 October 2026, after a new student's passport pictures, named IMG_7091.J
 ### Putting a wrong guess right
 
 1. On the student window, click **Correct the list** under the documents.
-2. Use the drop-down beside a file to say what it is (for example **Student's ID papers** instead of **Other files**), or the cross to mark it **Not this student's**.
+2. Use the drop-down beside a file to say what it is (for example **Student's ID papers** instead of **Other files**), or the cross to mark it **Not this student's** (this counts for every copy of the same file).
 3. To add a file the matching missed, type part of its name or its folder in **Add a file from the folder** and click it.
 4. Click **Done**.
 
@@ -369,7 +370,7 @@ Lines a person ticks with **Mark done** (each tick records who and when):
 The student list was first filled in September 2026 from the office's student workbook (an Excel file) through a roster file. Day-to-day changes are made in the student window; the roster file is for a whole new list.
 
 1. On the laptop that holds the code, `python scripts/build_roster.py "<workbook.xlsx>"` in `C:/Users/sbowe/admin` reads the workbook and writes `private/roster.json`.
-2. **Students** → **More** → **Load roster file…** and pick that file. It adds anyone missing, as Enrolled, and fills in blank details on existing records.
+2. **Students** → **More** → **Load roster file…** and pick that file. It adds anyone missing, as Enrolled, and fills in blank details on existing records. It never changes the status of a student who is already there.
 
 - The same script also writes `src/data/rosterIndex.js`: only student IDs and one-way fingerprints of the names, no names. That list is how the app knows who was on the 2026-2027 roster, and so who pays the reduced Quarter 4. Running the script again with a newer workbook changes who counts as on the roster.
 - **Settings** → **Import roster (Excel)** is an older, simpler import. It matches by name only and puts unknown year groups in Year 1. Avoid it.
@@ -397,7 +398,9 @@ The student list was first filled in September 2026 from the office's student wo
 
 ## Incident reports
 
-The **Incidents** page (in the menu, above To-Do) holds injury and incident reports. It takes over from the Word reports in the shared drive (Palm River Administration Drive → HEALTH & SAFETY → NURSE'S ROOM → INJURY REPORT, one folder per year), written from the template in HEALTH PROCEDURES → Injury Report Procedures. Those folders stay as the record of the years before. Added 3 November 2026, the day after Hien emailed the office an injury report.
+**Not switched on yet** (23 December 2026): until the database file for it has run, the page is not in the menu, and the Word reports are still used.
+
+The **Incidents** page (above To-Do in the menu, once it is switched on) holds injury and incident reports. It takes over from the Word reports in the shared drive (Palm River Administration Drive → HEALTH & SAFETY → NURSE'S ROOM → INJURY REPORT, one folder per year), written from the template in HEALTH PROCEDURES → Injury Report Procedures. Those folders stay as the record of the years before. Added 3 November 2026, the day after Hien emailed the office an injury report.
 
 ### Two kinds
 

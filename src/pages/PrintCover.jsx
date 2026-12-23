@@ -10,7 +10,13 @@ import { useW, today, longDay, staffError } from '../lib/staffLog'
 // The day's cover on paper (A4 portrait): for each person away, every lesson,
 // homeroom and duty with who covers it, for the staff room wall.
 
-const MM = { title: 8, note: 6, head: 6.5, row: 8, gap: 6 }
+const MM = { title: 8, note: 6, noteLine: 4, head: 6.5, row: 8, rowLine: 2.6, gap: 6 }
+// A long note takes more lines, not "…": the people covering read this sheet on the wall.
+const noteLines = (c) => (c.note ? Math.min(6, Math.ceil((c.note.length + 10) / 110)) : 0)
+const noteH = (c) => (c.note ? MM.note + (noteLines(c) - 1) * MM.noteLine : 0)
+const slotNote = (s, w) => [s.knock && w(`for ${s.usual}`, `thay ${s.usual}`), s.note].filter(Boolean).join(' · ')
+const rowLines = (s) => Math.min(4, Math.max(1, Math.ceil(slotNote(s, (en) => en).length / 46)))
+const rowH = (s) => MM.row + (rowLines(s) - 1) * MM.rowLine
 const COLS = '22mm 1fr 30mm 22mm 46mm'
 
 export default function PrintCover() {
@@ -34,8 +40,8 @@ export default function PrintCover() {
     if (!covers?.length) return []
     const blocks = [{ type: 'masthead', h: H.masthead }]
     covers.forEach((c) => blocks.push({
-      type: 'cover', c, rows: sortSlots(c.slots || []), keep: true, min: 3, row: MM.row,
-      head: (first) => (first ? MM.title + (c.note ? MM.note : 0) : 0) + MM.head, tail: () => MM.gap,
+      type: 'cover', c, rows: sortSlots(c.slots || []), keep: true, min: 3, row: rowH,
+      head: (first) => (first ? MM.title + noteH(c) : 0) + MM.head, tail: () => MM.gap,
     }))
     return layout(blocks, 'portrait')
   }, [covers])
@@ -51,18 +57,18 @@ export default function PrintCover() {
         {b.first && (
           <>
             <div className="flex items-end text-[11pt] font-black text-pra-navy" style={{ height: mm(MM.title) }}>{coverHeading(c, L2, lang)}</div>
-            {c.note && <div className="truncate text-[8.5pt] text-slate-600" style={{ height: mm(MM.note) }}>{w('Note', 'Ghi chú')}: {c.note}</div>}
+            {c.note && <div className="overflow-hidden text-[8.5pt] text-slate-600" style={{ height: mm(noteH(c)), lineHeight: mm(MM.noteLine) }}>{w('Note', 'Ghi chú')}: {c.note}</div>}
           </>
         )}
         <div className="ps-thead grid items-end" style={{ gridTemplateColumns: COLS, height: mm(MM.head) }}>
           <span>{w('Time', 'Giờ')}</span><span>{w('Lesson', 'Tiết')}</span><span>{w('Class', 'Lớp')}</span><span>{w('Room', 'Phòng')}</span><span>{w('Covered by', 'Người dạy thay')}</span>
         </div>
         {b.rows.map((s) => (
-          <div key={s.id} className="ps-row grid items-center" style={{ gridTemplateColumns: COLS, height: mm(MM.row), background: s.knock ? '#f8fafc' : undefined }}>
+          <div key={s.id} className="ps-row grid items-center" style={{ gridTemplateColumns: COLS, height: mm(rowH(s)), background: s.knock ? '#f8fafc' : undefined }}>
             <span className="tabular-nums text-slate-600">{s.time}</span>
             <span className="min-w-0">
               <span className="block truncate font-semibold">{s.knock ? '↳ ' : ''}{slotTitle(s, L2)}</span>
-              {(s.knock || s.note) && <span className="block truncate text-[6.5pt] text-slate-500">{[s.knock && w(`for ${s.usual}`, `thay ${s.usual}`), s.note].filter(Boolean).join(' · ')}</span>}
+              {(s.knock || s.note) && <span className="block overflow-hidden text-[6.5pt] text-slate-500" style={{ maxHeight: mm(rowLines(s) * MM.rowLine), lineHeight: mm(MM.rowLine) }}>{slotNote(s, w)}</span>}
             </span>
             <span className="truncate">{(s.classes || []).join(', ')}</span>
             <span className="truncate">{s.room}</span>

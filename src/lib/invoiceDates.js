@@ -15,7 +15,8 @@
 // quarters billed instead: every quarter still prints its price (Bowen, 20 October 2026).
 
 import { classDaysBetween, noClassDays, quartersOf } from './studentDates'
-import { quarterDays } from './pricing'
+import { billedDays, quarterDays } from './pricing'
+import { periodInfo, periodQuarters } from './fees'
 import { isoOf, weekday, fullDate, shortDate } from './printFormat'
 
 const at = (iso) => new Date(`${iso}T00:00:00`)
@@ -100,6 +101,23 @@ export function withDates(opts, patch, calendar) {
   now.filter((c) => c.cut).forEach((c) => { prorate[c.id] = c.days })
   const attend = Object.fromEntries(now.filter((c) => !c.away && c.attended < c.full).map((c) => [c.id, c.attended]))
   return { ...next, prorate, attend }
+}
+
+/** A custom period's class days and weeks, from the calendar. Null until both dates are picked, the right way round. */
+export function customPeriod({ customFrom, customTo }, calendar) {
+  if (!customFrom || !customTo || customTo < customFrom) return null
+  return { days: classDaysBetween(calendar, customFrom, customTo), weeks: classWeeksBetween(calendar, customFrom, customTo) }
+}
+
+/**
+ * A student's meal days when the plan or the period of the invoice changes to those of `inputs`.
+ * By quarter: the quarters billed, less the days a prorated student is not here. A custom period:
+ * its two dates (the days stay as they are until both are picked). Otherwise the period's days.
+ */
+export function mealDaysFor(inputs, opts, calendar) {
+  if (inputs.periodId === 'custom') return customPeriod(inputs, calendar)?.days ?? opts.mealDays
+  if (inputs.plan === 'quarterly' && periodQuarters(inputs.periodId).length) return billedDays(inputs.billQuarters, opts, calendar)
+  return periodInfo(inputs.periodId, calendar).days
 }
 
 /**

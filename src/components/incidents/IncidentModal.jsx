@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, MapPin, Pencil, Printer, Siren, Trash2, UserRound } from 'lucide-react'
-import { genId } from '../../lib/db'
+import { db, genId } from '../../lib/db'
 import { fmtDay } from '../../lib/leads'
 import { whoName } from '../../lib/todos'
-import { prepareTodoFile } from '../../lib/todoFiles'
+import { mergeFiles, prepareTodoFile } from '../../lib/todoFiles'
 import { incidentFileUrl, removeIncidentFiles, uploadIncidentFile } from '../../lib/incidentFiles'
 import {
   INCIDENT_FIELDS, INCIDENT_STATUSES, SEVERITIES, TYPES, classesOf, incidentProblem, label, severityOf, staffPeople, studentsOf, timeText, typeLabel, whoLine,
@@ -144,10 +144,16 @@ function IncidentView({ value: x, students, teachers, canDelete, saving, onClose
   )
 }
 
-function IncidentForm({ value, students, teachers, places, onClose, onCancel, onSave, onSaved, t, lang }) {
+function IncidentForm({ value: live, students, teachers, places, onClose, onCancel, onSave, onSaved, t, lang }) {
   const toast = useToast()
+  // The incident as it was when the form opened: what is saved is what differs from it, so a
+  // change that comes in from someone else while the form is open is not undone.
+  const [value] = useState(live)
   const [s, setS] = useState(value)
   const [busy, setBusy] = useState(false)
+  // Kept for a second try after a failed one: a new incident's id, and the files already stored.
+  const newId = useRef(null)
+  const uploaded = useRef(new Map())
   // The class follows the students picked until someone types in it.
   const [classTyped, setClassTyped] = useState(!!value.id && value.class_label !== classesOf(studentsOf(value, students)))
   const set = (k) => (v) => setS((cur) => ({ ...cur, [k]: v }))
@@ -179,13 +185,16 @@ function IncidentForm({ value, students, teachers, places, onClose, onCancel, on
     if (problem) return toast.error(t(problem))
     if (!isNew && !Object.keys(changed).length && !filesChanged) return onCancel()
     return run(async () => {
-      const id = s.id || genId()
+      const id = s.id || (newId.current ||= genId())
       // Files picked in this form are stored now; the ones already saved are kept as they are.
       const stored = []
-      for (const f of files) stored.push(f.blob ? await uploadIncidentFile(id, f) : f)
-      const gone = (value.files || []).filter((f) => f.path && !stored.some((x) => x.path === f.path))
+      for (const f of files) {
+        if (f.blob && !uploaded.current.has(f)) uploaded.current.set(f, await uploadIncidentFile(id, f))
+        stored.push(f.blob ? uploaded.current.get(f) : f)
+      }
+      const gone = [...(value.files || []), ...uploaded.current.values()].filter((f) => f.path && !stored.some((x) => x.path === f.path))
       const trimmed = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v === 'string' && k !== 'happened_at' ? v.trim() : v]))
-      const saved = await onSave(isNew ? { ...trimmed, id, files: stored } : { id, ...changed, ...(filesChanged ? { files: stored } : {}) })
+      const saved = await onSave(isNew ? { ...trimmed, id, files: stored } : { id, ...changed, ...(filesChanged ? { files: mergeFiles((await db.incidents.get(id))?.files, value.files, stored) } : {}) })
       if (saved && gone.length) removeIncidentFiles(gone).catch((err) => console.warn('Incident files not removed:', err.message))
       if (saved && !isNew) onSaved()
     })

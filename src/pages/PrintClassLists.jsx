@@ -49,9 +49,11 @@ export default function PrintClassLists() {
 
   // Enrollment forms are for office accounts; a teacher's list goes without them.
   const [enrollments, setEnrollments] = useState(null)
+  const [error, setError] = useState('') // without the forms the list prints with allergies and pick-up missing: say so
   useEffect(() => {
     let alive = true
-    ;(isOffice ? db.enrollments.list() : Promise.resolve([])).catch(() => []).then((rows) => alive && setEnrollments(rows))
+    ;(isOffice ? db.enrollments.list() : Promise.resolve([])).then((rows) => { if (alive) { setEnrollments(rows); setError('') } })
+      .catch((e) => { if (alive) { setEnrollments([]); setError(e.message || String(e)) } })
     return () => { alive = false }
   }, [isOffice])
 
@@ -91,7 +93,7 @@ export default function PrintClassLists() {
 
   return (
     <PrintShell T={T} lang={lang} setLang={setLang} orientation={ORIENT} back="/students" by={displayName}
-      loading={loading || !enrollments} sheets={sheets}
+      loading={loading || !enrollments} sheets={sheets} error={error && `${t('errorLoad')} (${t('enrollmentForms')}) ${error}`}
       docTitle={`${T('classList')} - ${groupLabel}`}
       running={<><span className="font-bold text-pra-navy">{T('classList')}</span>  ·  {groupLabel}</>}
       footLeft={() => <span className="font-semibold text-slate-600">{T('confidentialNote')}</span>}

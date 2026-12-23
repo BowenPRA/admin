@@ -94,7 +94,8 @@ export default function PrintEnrollment() {
       const e = await db.enrollments.get(id)
       if (!e) return { e: null, error: '' }
       // ID details, documents and signature: office accounts get the row, anyone else gets nothing.
-      const priv = await db.enrollments.private(id).catch(() => null)
+      // A failed read is an error, not a form printed without its signature.
+      const priv = await db.enrollments.private(id)
       const urls = await db.enrollments.fileUrls((priv?.files || []).map((f) => f.path).filter(Boolean)).catch(() => ({}))
       return { e, priv, urls, error: '' }
     }

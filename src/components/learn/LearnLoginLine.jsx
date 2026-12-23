@@ -44,7 +44,11 @@ export default function LearnLoginLine({ student, framed = false }) {
     if (!cls) throw new Error(L('No class to make the login through.', 'Không có lớp để tạo tài khoản.'))
     const res = await makeLogins(cls, [student.id])
     const m = res.made?.find((x) => x.student_id === student.id)
-    if (!m) throw new Error(res.failed?.[0]?.reason || L('No login was made.', 'Chưa tạo được tài khoản.'))
+    if (!m) {
+      // Neither made nor refused: the login is there already (made from the class list a moment ago).
+      if (!res.failed?.length) { const now = await studentLogin(student.id); if (now) { setAcc(now); return } }
+      throw new Error(res.failed?.[0]?.reason || L('No login was made.', 'Chưa tạo được tài khoản.'))
+    }
     showCard(m.username, m.pin)
     setAcc(await studentLogin(student.id))
   })

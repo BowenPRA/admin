@@ -172,7 +172,9 @@ function SettingsForm({ initial }) {
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
                   For students whose Program on the Students page is {PROGRAM_NAMES[t.forProgram] || t.forProgram}, whatever their year group.{t.layout === 'global'
-                    ? <> The report has a page of its own: the stay's dates and length, the homeroom comment, {reportTitle(t, 'skills', 'en')} (the ratings below; Nursery and Kindergarten rate their own report's learner skills under {reportTitle(t, 'skillsEarly', 'en')} unless a list is set below), Subjects (for each area that takes a comment on the year group's report: a level, a comment and next steps, sharing that area's characters, {t.nextSteps} of them for next steps), and {reportTitle(t, 'alsoJoined', 'en')} (a level for the other areas). No review scores and no course descriptions.</>
+                    ? <> The report has a page of its own: the stay's dates and length, the homeroom comment, {reportTitle(t, 'skills', 'en')} (the ratings below; Nursery and Kindergarten rate their own report's learner skills under {reportTitle(t, 'skillsEarly', 'en')} unless a list is set below), {t.byTeacher
+                      ? <>{reportTitle(t, 'subjects', 'en')} (a row for each teacher: a level for each of their classes, then one comment and next steps for all of them, {t.nextSteps} characters of the limit for next steps)</>
+                      : <>Subjects (for each area that takes a comment on the year group's report: a level, a comment and next steps, sharing that area's characters, {t.nextSteps} of them for next steps)</>}, and {reportTitle(t, 'alsoJoined', 'en')} (a level only{t.byTeacher ? ': Movement and Presentation & Play' : ' for the other areas'}). No review scores and no course descriptions.</>
                     : <> Each report has the learning areas, learner skills and character limits of the student's year-group template: one comment on each area that takes a comment, a level on the others, no review scores and no course descriptions.</>}
                   {(t.optional || []).length > 0 && ` The ${(t.optional || []).map((p) => ({ homeroom: 'homeroom comment', skills: t.layout === 'global' ? 'ratings' : 'learner skills' })[p] || p).join(' and the ')} ${(t.optional || []).length > 1 ? 'are' : 'is'} optional: left empty, ${(t.optional || []).length > 1 ? 'they are' : 'it is'} left off the page.`}
                 </p>
@@ -297,11 +299,20 @@ function SettingsForm({ initial }) {
 
       <Card title="Helping teachers" subtitle="Teachers who help in a class another teacher leads. On a card they share, the printed report names only the other teacher (Technology in Year 3 prints “Mr. Caleb”, not “Mr. Caleb & Ms. Thắm V”). Where a helping teacher is the only one, they still print.">
         <Field label="Emails or names, as on the Teachers page, separated by commas">
-          <TextInput value={(s.assistants || []).join(', ')} onChange={(v) => set('assistants', v.split(',').map((x) => x.trim()))} />
+          <NamesInput value={s.assistants || []} onChange={(v) => set('assistants', v)} />
         </Field>
       </Card>
     </div>
   )
+}
+
+const namesIn = (text) => text.split(',').map((x) => x.trim()).filter(Boolean)
+/** Names separated by commas. The text stays as typed: put back together from the names at every key, it lost the space in "Thắm V" and would not let a comma go. */
+function NamesInput({ value, onChange }) {
+  const [text, setText] = useState(value.join(', '))
+  const [prev, setPrev] = useState(value)
+  if (value !== prev) { setPrev(value); if (namesIn(text).join() !== value.join()) setText(value.join(', ')) }
+  return <TextInput value={text} onChange={(v) => { setText(v); onChange(namesIn(v)) }} />
 }
 
 /** Learner skill groups at `path` (the shared list, or a template's own). */

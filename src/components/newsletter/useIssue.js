@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as data from '../../lib/newsletter/data'
 import { applyEdit } from '../../lib/newsletter/data'
 import { preparePhotoLinks } from '../../lib/newsletter/photos'
-import { sortParts, stable } from '../../lib/newsletter/payload'
+import { shownParts, sortParts, stable } from '../../lib/newsletter/payload'
 
 const POLL_MS = 15000
 const SAVE_MS = 700
@@ -50,6 +50,8 @@ export function useIssue(id, { onError = () => {} } = {}) {
   const pendingSettings = useRef({})
   const settingsTimer = useRef(null)
   const settingsChain = useRef(Promise.resolve())
+  const settingsSaved = useRef(0) // how many saves of a setting have landed
+  const gone = useRef(new Set()) // parts removed here, so a slower read cannot bring one back
   const stateRef = useRef(state)
   stateRef.current = state
 
@@ -141,6 +143,7 @@ export function useIssue(id, { onError = () => {} } = {}) {
         let saved = null
         for (const k of keys) {
           saved = await data.setIssueSetting(id, k, patch[k])
+          settingsSaved.current++
           if (pendingSettings.current[k] === patch[k]) delete pendingSettings.current[k]
         }
         if (saved && alive.current) setState((s) => ({ ...s, issue: s.issue && { ...s.issue, settings: { ...saved, ...pendingSettings.current } } }))
@@ -181,6 +184,21 @@ export function useIssue(id, { onError = () => {} } = {}) {
     window.addEventListener('offline', gone)
     return () => { window.removeEventListener('online', back); window.removeEventListener('offline', gone) }
   }, [retryNow])
+
+  // Changes that could not be saved: a link inside The Current asks first too (as on the Upper Secondary page).
+  useEffect(() => {
+    if (save !== 'error' && save !== 'offline') return undefined
+    const leaving = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = e.target.closest?.('a[href]')
+      if (!a || a.target === '_blank' || !a.getAttribute('href').startsWith('#/') || a.getAttribute('href') === window.location.hash) return
+      if (confirm('Some changes are not saved yet. Leave this page and lose them?')) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    document.addEventListener('click', leaving, true)
+    return () => document.removeEventListener('click', leaving, true)
+  }, [save])
 
   // Leaving the page (closing the tab, reloading) with unsaved changes asks first.
   useEffect(() => {
@@ -239,24 +257,29 @@ export function useIssue(id, { onError = () => {} } = {}) {
   // ---- what other people changed ----
   const refresh = useCallback(async () => {
     if (!id || !alive.current) return
+    const saves = settingsSaved.current
+    const shown = new Set(stateRef.current.parts.map((p) => p.id))
     try {
       // A minute of overlap: a save that started before the last one seen but finished after it is still picked up.
       const since = lastSync.current ? new Date(Date.parse(lastSync.current) - OVERLAP_MS).toISOString() : '1970-01-01T00:00:00Z'
       const [changed, ids, iss0] = await Promise.all([data.partsChangedSince(id, since), data.partIds(id), data.getIssue(id)])
       if (!alive.current) return
       note(changed)
+      // The row was read before a setting saved here, or before Publish changed it: too old to show. The next round has it.
+      const old = saves !== settingsSaved.current || iss0?.updated_at < stateRef.current.issue?.updated_at
       // Settings being typed here win over what the database had a moment ago.
-      const iss = iss0 && { ...iss0, settings: { ...(iss0.settings || {}), ...pendingSettings.current } }
+      const iss = iss0 && !old && { ...iss0, settings: { ...(iss0.settings || {}), ...pendingSettings.current } }
       setState((s) => {
         if (!s.issue) return s
         // Nothing new: keep the same objects, so the previews are not made again for nothing.
         const issueSame = !iss || (iss.updated_at === s.issue.updated_at && stable(iss.settings) === stable(s.issue.settings) && iss.status === s.issue.status)
-        let next = s.parts.filter((p) => ids.includes(p.id))
+        // A part added here since this read began is not in it, and stays.
+        let next = s.parts.filter((p) => ids.includes(p.id) || !shown.has(p.id))
         let partsSame = next.length === s.parts.length
         const mineNow = [...pending.current.values(), ...flying.current.values(), ...[...failed.current.values()].filter((j) => j.partId)]
         for (const row of changed) {
           const mine = savedAt.current.get(row.id)
-          if (mine && row.updated_at < mine) continue
+          if ((mine && row.updated_at < mine) || gone.current.has(row.id)) continue
           const busy = mineNow.filter((j) => j.partId === row.id)
           const merged = { ...row, data: busy.reduce((d, j) => applyEdit(d, j.path, j.value, j.del), row.data) }
           const had = next.find((p) => p.id === row.id)
@@ -298,8 +321,9 @@ export function useIssue(id, { onError = () => {} } = {}) {
     return () => clearInterval(t)
   }, [])
 
-  // Unsaved boxes are saved when the page is left inside the app.
+  // Unsaved boxes are saved when the page is left inside the app; one that failed gets a last try.
   useEffect(() => () => {
+    if (failed.current.size) retryRef.current()
     for (const key of [...pending.current.keys()]) flushRef.current(key)
     if (Object.keys(pendingSettings.current).length) saveSettings()
     clearTimeout(retryTimer.current)
@@ -320,23 +344,32 @@ export function useIssue(id, { onError = () => {} } = {}) {
   }), [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchPart = useCallback((partId, fields) => run(async () => {
-    setState((s) => ({ ...s, parts: sortParts(s.parts.map((p) => (p.id === partId ? { ...p, ...fields } : p))) }))
-    const row = await data.patchPart(partId, fields)
-    savedAt.current.set(partId, row.updated_at)
-    return row
+    const had = stateRef.current.parts.find((p) => p.id === partId)
+    const show = (f) => setState((s) => ({ ...s, parts: sortParts(s.parts.map((p) => (p.id === partId ? { ...p, ...f } : p))) }))
+    show(fields)
+    try {
+      const row = await data.patchPart(partId, fields)
+      savedAt.current.set(partId, row.updated_at)
+      return row
+    } catch (e) {
+      // Not saved: back to what the database has. "Families only" must never show on a part that is still public.
+      if (had) show(Object.fromEntries(Object.keys(fields).map((k) => [k, had[k]])))
+      throw e
+    }
   }), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const removePart = useCallback((partId) => run(async () => {
     for (const [k, j] of pending.current) if (j.partId === partId) { clearTimeout(j.timer); pending.current.delete(k) }
     for (const [k, j] of failed.current) if (j.partId === partId) failed.current.delete(k)
     await data.removePart(partId)
+    gone.current.add(partId)
     setState((s) => ({ ...s, parts: s.parts.filter((p) => p.id !== partId) }))
     return true
   }), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Moves a part up or down past its neighbour (only among the movable parts). */
   const movePart = useCallback((partId, dir) => {
-    const movable = state.parts.filter((p) => !['opening', 'dates', 'reminders', 'closing'].includes(p.type))
+    const movable = shownParts(state.parts).filter((p) => !['opening', 'dates', 'reminders', 'closing'].includes(p.type))
     const i = movable.findIndex((p) => p.id === partId)
     const j = i + dir
     if (i < 0 || j < 0 || j >= movable.length) return

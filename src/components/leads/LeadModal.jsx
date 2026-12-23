@@ -74,7 +74,10 @@ export default function LeadModal({ value, leads, messages = [], linked = [], ma
   const run = async (fn) => { setBusy(true); try { await fn() } finally { setBusy(false) } }
   const row = { ...s, family: s.family.trim(), email }
   const changed = Object.fromEntries(Object.entries(row).filter(([k, v]) => (v ?? '') !== (value[k] ?? '')))
-  const invalid = !s.family.trim() || !!emailHint
+  // An address nobody touched does not hold up the rest: a family saved with one that is wrong, or
+  // that another family has too, can still get its notes and follow-up date.
+  const sameEmail = !isNew && email === emailsOf(value.email).join(', ')
+  const invalid = !s.family.trim() || (!!emailHint && !sameEmail)
   const save = (e) => {
     e?.preventDefault()
     if (invalid) return
@@ -149,8 +152,9 @@ export default function LeadModal({ value, leads, messages = [], linked = [], ma
 
         {!isNew && onMakeStudents && (
           <Section title={t('ldSecStudents')}>
-            <LeadStudents lead={value} linked={linked} matched={matched} busy={busy} t={t} lang={lang}
-              onMake={() => onMakeStudents(value, changed)} onLink={(st) => run(() => onLinkStudent(st, value))} />
+            {/* What was typed is saved first, so the same rule as Archive: not while a box is wrong. */}
+            <LeadStudents lead={value} linked={linked} matched={matched} busy={busy || (invalid && Object.keys(changed).length > 0)} t={t} lang={lang}
+              onMake={() => run(() => onMakeStudents(value, changed))} onLink={(st) => run(() => onLinkStudent(st, value))} />
           </Section>
         )}
 

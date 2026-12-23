@@ -6,7 +6,7 @@ import { useAuth } from '../lib/AuthContext'
 import { useT, tFor } from '../lib/i18n'
 import { classForYearGroup } from '../lib/schedule'
 import { partialFrom } from '../lib/studentRecords'
-import { attendancePeriods, defaultPeriod, yearGroupsOf, summarizeAttendance, nameOf, parseIso, LOW_RATE } from '../lib/attendanceSummary'
+import { attendancePeriods, defaultPeriod, summaryGroups, summarizeAttendance, nameOf, parseIso, LOW_RATE } from '../lib/attendanceSummary'
 import { dayOf, weekday, shortDate, monthShort, monthLong, dateList, num, many } from '../lib/printFormat'
 import { PrintShell, Masthead, KpiTiles, SectionTitle, ColumnChart, ListBlock, listBlock, layout, usePrintLang, H, mm, GREEN, AMBER, RED, BLUE } from '../components/print/Sheets'
 
@@ -30,12 +30,6 @@ export default function PrintAttendance() {
   const menuPeriods = useMemo(() => attendancePeriods(calendar, appLang), [calendar, appLang])
   const periods = useMemo(() => attendancePeriods(calendar, lang), [calendar, lang])
   const period = defaultPeriod(periods, params.get('period'))
-  const allowed = useMemo(() => yearGroupsOf(students).filter(canAttendance), [students, canAttendance])
-  const group = allowed.includes(params.get('group')) ? params.get('group') : ''
-  const groups = useMemo(() => (group ? [group] : allowed), [group, allowed])
-  const scoped = !isOffice && !!myYearGroups
-  const groupLabel = group || (scoped ? allowed.join(', ') : T('allYearGroups'))
-
   const rangeKey = period ? `${period.from}|${period.to}` : ''
   const [loaded, setLoaded] = useState({ key: null, rows: [], error: '' })
   useEffect(() => {
@@ -48,6 +42,12 @@ export default function PrintAttendance() {
     return () => { alive = false }
   }, [rangeKey])
   const rows = loaded.key === rangeKey ? loaded.rows : null
+
+  const allowed = useMemo(() => summaryGroups(students, rows).filter(canAttendance), [students, rows, canAttendance])
+  const group = allowed.includes(params.get('group')) ? params.get('group') : ''
+  const groups = useMemo(() => (group ? [group] : allowed), [group, allowed])
+  const scoped = !isOffice && !!myYearGroups
+  const groupLabel = group || (scoped ? allowed.join(', ') : T('allYearGroups'))
 
   const sum = useMemo(() => (rows && period ? summarizeAttendance({ rows, students, groups, period, calendar, trips }) : null), [rows, students, groups, period, calendar, trips])
   const homeroomOf = (g) => (schedule ? classForYearGroup(schedule, g)?.homeroom || '' : '')

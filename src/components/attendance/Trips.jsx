@@ -29,9 +29,12 @@ export function TripForm({ trip, onDone }) {
     try { await fn(); await refreshTravel(); if (said) toast(said); onDone?.() } catch (e) { toast.error(travelError(e)) } finally { setBusy(false) }
   }
   const save = () => {
+    if (busy) return // Enter pressed twice would add the trip twice
     const problem = tripProblem(row)
     if (problem) return toast.error(t(problem))
-    return run(() => db.travel.save(row), t('tripSaved'))
+    // Of a saved trip, only what was changed here: a colleague may have moved its other day meanwhile.
+    const changed = Object.fromEntries(['from_date', 'to_date', 'place'].filter((k) => row[k] !== trip[k]).map((k) => [k, row[k]]))
+    return run(() => (!row.id ? db.travel.save(row) : Object.keys(changed).length ? db.travel.patch(row.id, changed) : null), t('tripSaved'))
   }
   const remove = () => { if (confirm(t('tripRemoveConfirm'))) run(() => db.travel.remove(row.id)) }
   const onEnter = (e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }

@@ -12,9 +12,9 @@
 // of 15 December 2026: "Year 5 Math: Seth (Vi to cover TEENS)".
 
 import { teacherDay, teacherDayOn, teachersIn, parseTime, sameTeacher, startOf } from './schedule'
-import { staffName, minutesOf, longDay, isAway } from './staffLog'
+import { staffName, minutesOf, longDay, isAway, jobKey } from './staffLog'
 
-const norm = (s) => String(s || '').replace(/^(mr|ms|mrs|dr)\.?\s+/i, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').trim().toLowerCase().replace(/\s+/g, ' ')
+const norm = (s) => String(s || '').trim().replace(/^(mr|ms|mrs|dr)(\.\s*|\s+)/i, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').trim().toLowerCase().replace(/\s+/g, ' ')
 const overlap = (a, b) => !!(a && b && a.start < b.end && b.start < a.end)
 
 /** Monday = 0 … Friday = 4 for a date, or -1 at the weekend. */
@@ -23,6 +23,8 @@ export const dayIndexOf = (iso) => { const d = new Date(`${iso}T00:00:00`).getDa
 /** The part of the day someone is away, in minutes: the whole day unless times are given. */
 export const awaySpan = (c) => ({ start: minutesOf(c?.from_time) ?? 0, end: minutesOf(c?.to_time) ?? 24 * 60 })
 export const partOfDay = (c) => !!(minutesOf(c?.from_time) != null || minutesOf(c?.to_time) != null)
+/** A part of the day that ends before it starts, as while the times are being typed. */
+export const badPart = (c) => awaySpan(c).end <= awaySpan(c).start
 
 /** 'Duty: Yard' from teacherDay -> 'Yard'. */
 const whatOf = (x) => (x.duty ? String(x.s || '').replace(/^Duty:\s*/i, '') : String(x.s || ''))
@@ -50,21 +52,38 @@ export function slotsFor(schedule, absent, date, { bookings = [], from_time = ''
 }
 
 /**
- * The slots made again from the Schedule, keeping who covers each one that is
- * still there, and the handed-on lessons whose cover is still there.
- * { slots, dropped: slots with a cover that are no longer on the Schedule }.
+ * The slots without the handed-on lessons nobody needs any more: the slot each
+ * came from is gone, or is covered by someone else now. A handed-on lesson can
+ * have one of its own, so this goes on until nothing more comes off.
  */
-export function mergeSlots(fresh, old = []) {
+export function pruneKnocks(slots) {
+  let out = slots
+  for (;;) {
+    const list = out
+    out = list.filter((s) => !s.knock || list.some((p) => p.id === s.knock && sameTeacher(p.cover, s.usual)))
+    if (out.length === list.length) return out
+  }
+}
+
+/**
+ * The slots made again from the Schedule, keeping who covers each one that is
+ * still there, and the handed-on lessons whose cover is still there. With
+ * `on` = { schedule, date }, a handed-on lesson must also still be on the
+ * Schedule that day (another day's, when the cover is copied to it).
+ * { slots, dropped: slots with a cover that are no longer there }.
+ */
+export function mergeSlots(fresh, old = [], on = null) {
   const byId = new Map(old.map((s) => [s.id, s]))
   const slots = fresh.map((s) => { const o = byId.get(s.id); return o ? { ...s, cover: o.cover || '', none: !!o.none, note: o.note || '' } : s })
-  const kept = old.filter((s) => s.knock && slots.some((p) => p.id === s.knock && sameTeacher(p.cover, s.usual)))
-  const dropped = old.filter((s) => !s.knock && (s.cover || s.none) && !slots.some((p) => p.id === s.id))
-  return { slots: sortSlots([...slots, ...kept]), dropped }
+  const there = (s) => !on || teacherDay(on.schedule, s.usual, dayIndexOf(on.date)).some((x) => slotId(x.time, whatOf(x), s.usual) === s.id)
+  const all = pruneKnocks([...slots, ...old.filter((s) => s.knock && there(s))])
+  const dropped = old.filter((s) => (s.cover || s.none) && !all.some((p) => p.id === s.id))
+  return { slots: sortSlots(all), dropped }
 }
 
 export const sortSlots = (slots) => [...slots].sort((a, b) => startOf(a.time) - startOf(b.time) || (a.knock ? 1 : 0) - (b.knock ? 1 : 0))
 
-// Jobs that do not cover classes; anyone can still be typed in.
+// Jobs that do not cover classes (in either language, lib/staffLog.js jobKey); anyone can still be typed in.
 const NOT_COVERING = ['kitchen', 'cleaning', 'security', 'driver', 'maintenance']
 
 /** Everyone who could cover: the names on the Schedule, then the staff log's people (not the kitchen, cleaning…). */
@@ -72,7 +91,7 @@ export function coverPeople(schedule, staff = []) {
   const names = []
   const add = (n) => { if (String(n || '').trim() && !names.some((x) => sameTeacher(x, n))) names.push(String(n).trim()) }
   for (const n of schedule ? teachersIn(schedule) : []) add(n)
-  for (const p of staff) if (p.active !== false && !NOT_COVERING.includes(String(p.job || '').trim().toLowerCase())) add(staffName(p))
+  for (const p of staff) if (p.active !== false && !NOT_COVERING.includes(jobKey(p.job))) add(staffName(p))
   return names.sort((a, b) => norm(a).localeCompare(norm(b)))
 }
 
@@ -95,12 +114,12 @@ export function awayOn(date, { covers = [], staff = [], marks = [] } = {}) {
  * over (`busy`), what else they are covering then (`covering`), whether they
  * are away (`away`), how many slots they cover that day (`load`) and `free`.
  * `cover` is the one being edited ({ id, absent, slots }); `others` the other
- * covers of the same date.
+ * covers of the same date, those not saved yet (no id) included.
  */
 export function personAt(schedule, name, { date, slot, cover, others = [], away = [] }) {
   const day = dayIndexOf(date)
   const span = parseTime(slot.time)
-  const all = [cover, ...others.filter((c) => c.id !== cover.id)]
+  const all = [cover, ...others.filter((c) => c !== cover && !(c.id && c.id === cover.id))]
   const handed = (x) => all.some((c) => (c.slots || []).some((k) => sameTeacher(k.usual, name) && overlap(parseTime(k.time), parseTime(x.time)) && norm(k.what) === norm(whatOf(x)) && (k.cover || k.none)))
   const busy = (schedule && day >= 0 ? teacherDay(schedule, name, day) : []).filter((x) => overlap(parseTime(x.time), span) && !handed(x))
   const covering = all.flatMap((c) => (c.slots || [])
@@ -140,6 +159,11 @@ export function coverIssues(schedule, cover, { others = [], away = [] } = {}) {
 
 /** A lesson of the person covering, handed on to someone else. */
 export const knockSlot = (x, usual, parentId) => makeSlot(x, usual, { knock: parentId })
+/** The lessons (`items` of teacherDay) that the person covering `slot` hands on, each in the room that day's bookings put it in. */
+export function handOnSlots(schedule, slot, items, { date, bookings = [] }) {
+  const day = teacherDayOn(schedule, slot.cover, dayIndexOf(date), { date, bookings })
+  return items.map((x) => knockSlot(day.find((y) => !y.booking && y.time === x.time && y.s === x.s) || x, slot.cover, slot.id))
+}
 
 /** { done, total }: slots with someone (or no cover needed) out of all. */
 export const coverCount = (cover) => {
@@ -212,6 +236,18 @@ export const cleanCover = (c) => ({
   from_time: c.from_time ? String(c.from_time).slice(0, 5) : null, to_time: c.to_time ? String(c.to_time).slice(0, 5) : null,
   note: String(c.note || '').trim() || null, slots: sortSlots(c.slots || []).map((s) => ({ ...s, cover: String(s.cover || '').trim() })),
 })
+
+/**
+ * What someone else did to this cover since it was opened, from that date's
+ * covers as they are now: { why: 'changed' | 'deleted' | 'exists', row } or null.
+ * 'exists': a new cover for someone who has one that day already.
+ */
+export function coverConflict(c, now) {
+  const row = c.id ? now.find((x) => x.id === c.id) : now.find((x) => x.on_date === c.on_date && sameTeacher(x.absent, c.absent))
+  if (!c.id) return row ? { why: 'exists', row } : null
+  if (!row) return { why: 'deleted', row: null }
+  return row.updated_at !== c.updated_at ? { why: 'changed', row } : null
+}
 
 /** Office and head make and change covers; everyone on staff reads them. */
 export const canEditCovers = ({ isOffice, isHead }) => !!(isOffice || isHead)

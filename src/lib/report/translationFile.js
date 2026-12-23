@@ -145,11 +145,12 @@ function collectParts(node, out = []) {
 }
 
 /**
- * Compares the uploaded file with the reports as they are now.
+ * Compares the uploaded file with the reports as they are now. `teachers` (the Teachers page) groups
+ * a Global Program report's classes, as in the file, so its comments are measured against the same limit.
  * Returns { changes, unchanged, emptyParts, notFound } where each change is
  * { kind: 'report'|'section'|'note', rowId, field, index?, vi, current, englishChanged, over, max, issues, where, who, published }.
  */
-export function planTranslationImport(data, { reports, sections, notes, students, settings }) {
+export function planTranslationImport(data, { reports, sections, notes, students, settings, teachers = [] }) {
   const changes = []
   let unchanged = 0, emptyParts = 0, notFound = 0
   const reportById = new Map(reports.map((r) => [r.id, r]))
@@ -171,7 +172,10 @@ export function planTranslationImport(data, { reports, sections, notes, students
     } else if (kind === 'section' && (row = sectionById.get(rowId))) {
       report = reportById.get(row.report_id)
       const tier = subjectByKey(settings, row.subject_key, report?.year_group).kind
-      if (field === 'comment' && writingFor(settings, row.subject_key, report?.year_group, report).comment) { english = row.comment; current = row.comment_vi; max = textLimits(settings, report)[tier === 'academic' ? 'academic_comment' : 'specialist_comment'] }
+      if (field === 'comment' && writingFor(settings, row.subject_key, report?.year_group, report).comment) {
+        const g = byTeacher(settings, report) && teacherGroups(settings, report, sections.filter((s) => s.report_id === report.id), teachers).groups.find((x) => x.sections.some((s) => s.id === row.id))
+        english = row.comment; current = row.comment_vi; max = textLimits(settings, report)[g ? groupCommentKey(g) : tier === 'academic' ? 'academic_comment' : 'specialist_comment']
+      }
       // Next steps print only on a Global Program report; elsewhere they count as not found, as before.
       if (field === 'next_focus' && textLimits(settings, report).next_steps && writingFor(settings, row.subject_key, report?.year_group, report).comment) { english = row.next_focus; current = row.next_focus_vi; max = textLimits(settings, report).next_steps }
     } else if (kind === 'note' && field === 'description' && (row = noteById.get(rowId))) {
@@ -190,22 +194,27 @@ export function planTranslationImport(data, { reports, sections, notes, students
   return { changes, unchanged, emptyParts, notFound }
 }
 
-/** Writes the chosen changes. `db` is the app's data layer; rows are re-read so nothing else is overwritten. */
-export async function applyTranslationImport(changes, db, { period, schoolYear }) {
-  const reports = new Map((await db.reports.list({ school_year: schoolYear, period_label: period })).map((r) => [r.id, r]))
-  const sectionIds = [...new Set(changes.filter((c) => c.kind === 'section').map((c) => c.rowId))]
-  const sections = new Map((sectionIds.length ? await db.sections.list({ id: sectionIds }) : []).map((s) => [s.id, s]))
-  const notes = new Map((await db.courseNotes.list({ school_year: schoolYear, period_label: period })).map((n) => [n.id, n]))
-  const touched = { report: new Map(), section: new Map(), note: new Map() }
-  const source = { report: reports, section: sections, note: notes }
+/**
+ * Writes the chosen changes, each one only its own Vietnamese column: a teacher typing on the same
+ * report meanwhile keeps every word (whole rows were written back until 22 December 2026). `db` is
+ * the app's data layer. Returns how many records were written; throws when some were not, once
+ * the others are saved.
+ */
+export async function applyTranslationImport(changes, db) {
+  const store = { report: db.reports, section: db.sections, note: db.courseNotes }
+  const rows = new Map()
   for (const c of changes) {
-    const base = touched[c.kind].get(c.rowId) || source[c.kind].get(c.rowId)
-    if (!base) continue
-    const row = { ...base, [`${c.field}_vi`]: c.vi }
-    touched[c.kind].set(c.rowId, row)
+    const key = `${c.kind}:${c.rowId}`
+    if (!rows.has(key)) rows.set(key, { kind: c.kind, id: c.rowId, fields: {} })
+    rows.get(key).fields[`${c.field}_vi`] = c.vi
   }
-  if (touched.report.size) await db.reports.saveMany([...touched.report.values()])
-  if (touched.section.size) await db.sections.saveMany([...touched.section.values()])
-  if (touched.note.size) await db.courseNotes.saveMany([...touched.note.values()])
-  return touched.report.size + touched.section.size + touched.note.size
+  const list = [...rows.values()]
+  const problems = []
+  // A few at a time: a whole quarter is some 250 records.
+  for (let i = 0; i < list.length; i += 10) {
+    const done = await Promise.allSettled(list.slice(i, i + 10).map((r) => store[r.kind].patch(r.id, r.fields)))
+    problems.push(...done.filter((d) => d.status === 'rejected').map((d) => d.reason?.message || String(d.reason)))
+  }
+  if (problems.length) throw new Error(`${problems.length} of ${list.length} record${list.length === 1 ? '' : 's'} could not be saved (${problems[0]}). The others are in. Choose the file again to fill in the rest.`)
+  return list.length
 }

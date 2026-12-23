@@ -96,5 +96,5 @@ Nothing about the visitor is stored. The Current shows the counts on each issue.
 ## Where photos live
 
 - **While an issue is written:** in the private bucket `adm-newsletter`, as `<issue id>/<photo id>.jpg`. The longest side is at most 2000 px, and location data is removed.
-- **At Publish:** the issue's photos are copied to the public bucket `newsletter`, as `<slug>/<photo id>-1600.jpg` and `-800.jpg`, and so are the PDFs. The payload's addresses point there.
+- **At Publish (and Schedule):** the issue's photos are copied to the public bucket `newsletter`, as `<slug>/r<round>-<photo id>-1600.jpg` and `-800.jpg` (`round` counts how often the issue has been published), and so are the PDFs, as `<slug>/r<round>-<when made>-<name>.pdf`: a new address each time, so a schedule keeps the PDFs it was approved with. The payload's addresses point there.
 - **Take off the website:** removes that folder.

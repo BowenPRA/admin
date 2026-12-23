@@ -2,7 +2,7 @@ The Assessments library is every assessment paper PRA uses in Mathematics, Scien
 
 ## What is in the library
 
-- About 900 PDFs (902 on 1 October 2026, about 736 MB). The Assessments tab lists 588 assessments; each has its paper and, where there is one, its mark scheme, insert or audio script.
+- About 900 PDFs (902 on 1 October 2026, about 736 MB). The Assessments tab lists 588 assessments; all but about ten have the paper itself, with its mark scheme, insert or audio script where there is one.
 - Only PDFs. Nothing is printed from the tab itself: every file opens on Google Drive.
 
 | Kind | Where it comes from |

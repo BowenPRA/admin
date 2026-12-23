@@ -6,7 +6,7 @@ import { useT } from '../lib/i18n'
 import { useAuth } from '../lib/AuthContext'
 import { useData } from '../lib/DataContext'
 import { useToast } from '../lib/toast'
-import { todayIso } from '../lib/leads'
+import { searchText, todayIso } from '../lib/leads'
 import {
   CLAUDE, DUE_GROUPS, assignable, blankTodo, byUrgency, canDeleteTodo, dueGroup, isOpen, statusOf, summarizeTodos, todosError, whoName,
 } from '../lib/todos'
@@ -14,8 +14,7 @@ import { removeTodoFiles } from '../lib/todoFiles'
 import { Card, Empty, PageHeader, SearchInput, Spinner } from '../components/ui'
 import TodoModal from '../components/todos/TodoModal'
 import { DueText, StatusPill, Who } from '../components/todos/TodoBits'
-
-const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+import useOnReturn from '../components/leads/useOnReturn'
 
 // One task in the list: the task in bold, then one quiet line with its number,
 // who asked, and how many notes and files it has. Who has it, when it is due and
@@ -84,6 +83,8 @@ export default function Todos() {
     db.todos.list().then((todos) => on && setState({ todos, error: '' })).catch((e) => on && setState({ todos: [], error: todosError(e) }))
     return () => { on = false }
   }, [])
+  // Nobody asked for this one: if it fails, what is on screen stays.
+  useOnReturn(() => db.todos.list().then((rows) => setState({ todos: rows, error: '' })).catch(() => {}))
   const todos = state?.todos
   const put = (row) => setState((st) => ({ ...st, todos: st.todos.some((x) => x.id === row.id) ? st.todos.map((x) => (x.id === row.id ? row : x)) : [...st.todos, row] }))
   const myEmail = me?.email || ''
@@ -110,10 +111,10 @@ export default function Todos() {
   const inView = (x) => (view === 'done' ? !isOpen(x)
     : isOpen(x) && (view === 'all' || (view === 'mine' && x.assignee === myEmail) || (view === 'check' && x.status === 'check') || (view === 'claude' && x.assignee === CLAUDE)))
   const pickWho = view === 'all' || view === 'done' || view === 'check'
-  const needle = norm(q)
+  const needle = searchText(q)
   const rows = (todos || []).filter((x) => inView(x)
     && (!pickWho || !who || (who === 'none' ? !x.assignee : x.assignee === who))
-    && (!needle || [x.title, x.details, x.giver, `#${x.number}`, whoName(x.assignee, teachers, lang), ...(x.updates || []).map((u) => u.text)].some((v) => norm(v).includes(needle))))
+    && (!needle || [x.title, x.details, x.giver, `#${x.number}`, whoName(x.assignee, teachers, lang), ...(x.updates || []).map((u) => u.text)].some((v) => searchText(v).includes(needle))))
     .sort(byUrgency)
   const groups = view === 'done'
     ? [{ id: 'done', rows }]

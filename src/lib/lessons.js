@@ -368,8 +368,11 @@ export const hasSource = (x) => {
   return !!(s.book_id || (s.book_pages || []).length || String(s.topic || '').trim() || (s.links || []).some((l) => String(l).trim()) || (x?.files || []).length)
 }
 
+/** A link as the browser needs it: one typed without https:// would open a page of The Current instead. */
+export const linkHref = (l) => { const s = String(l || '').trim(); return /^https?:\/\//i.test(s) ? s : `https://${s}` }
+
 export const isOpen = (x) => !['done', 'cancelled'].includes(x?.status)
-/** Teachers can change a request until it is done; the office any time. */
+/** Teachers can change a request until someone starts it (and a cancelled one); the office any time. */
 export const canEditRequest = (x, manager) => manager || ['draft', 'sent', 'cancelled'].includes(x?.status)
 /** The person who added it, while it is a draft or sent; Bowen and Seth any. Same rule as the database. */
 export function canDeleteRequest(x, me) {
@@ -426,14 +429,22 @@ export const blankRequest = (classKey = '', teacherEmail = '') => ({
   source: {}, details: {}, files: [], outputs: {}, updates: [], previous_id: null,
 })
 
+/** Of several sections from one book (a game often has more than one), the one furthest on in it. */
+function furthestPick(picks, book) {
+  const steps = bookSteps(book)
+  // A whole unit counts to its last section.
+  const at = (p) => steps.reduce((n, s, i) => (s.unit === p.unit && (!p.section || s.section === p.section) ? i : n), -1)
+  return picks.filter((p) => p.book_id === picks[0].book_id).reduce((a, p) => (at(p) > at(a) ? p : a))
+}
+
 /**
  * "Next lesson": the form filled from the teacher's last request for this class: the same
  * book and what they asked for, the next section and its pages, previous_id set.
  */
 export function nextRequest(last, sources = []) {
   const picks = bookPagesOf(last.source)
-  const main = picks[0]
-  const book = main && sources.find((b) => b.id === main.book_id)
+  const book = picks[0] && sources.find((b) => b.id === picks[0].book_id)
+  const main = book ? furthestPick(picks, book) : picks[0]
   const step = book ? nextStep(book, main.unit, main.section) : null
   const game = kindOf(last.wants) === 'game'
   const keep = ['length_min', ...(game ? ['game_type'] : [])].reduce((o, k) => (last.details?.[k] ? { ...o, [k]: last.details[k] } : o), {})
@@ -442,7 +453,7 @@ export function nextRequest(last, sources = []) {
     const at = (b, unit, section) => { const p = pagesOf(b, unit, section); return p ? pageRange(p[0], p[1]) : [] }
     const next = [{ book_id: book.id, unit: step.unit, section: step.section, pages: at(book, step.unit, step.section) }]
     // The other book went with the last section (Workbook and Learner's Book): it goes with the next one too.
-    for (const p of picks.slice(1)) {
+    for (const p of picks) {
       const other = sources.find((b) => b.id === p.book_id)
       if (!other || other.id === book.id || next.some((x) => x.book_id === other.id) || String(p.section) !== String(main.section)) continue
       const unit = step.section ? unitOfSection(other, step.section) : (unitOf(other, step.unit) ? step.unit : '')
@@ -478,6 +489,19 @@ export const DEVICES = [
   { id: 'all', en: 'All', vi: 'Tất cả' }, { id: 'most', en: 'Most', vi: 'Phần lớn' },
   { id: 'some', en: 'Some', vi: 'Một số' }, { id: 'few', en: 'Few', vi: 'Rất ít' },
 ]
+/**
+ * What changed between `before` and `after`, put on `now`: a save from a page opened a while
+ * ago keeps what someone else has filled in since.
+ */
+export function mergeFields(before, after, now) {
+  const out = { ...(now || {}) }
+  for (const k of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
+    if (JSON.stringify(before?.[k] ?? null) === JSON.stringify(after?.[k] ?? null)) continue
+    if (after?.[k] === undefined) delete out[k]
+    else out[k] = after[k]
+  }
+  return out
+}
 export const profileFilled = (p) => !!p && Object.values(p.profile || {}).some((v) => (Array.isArray(v) ? v.length : v !== '' && v != null))
 
 const setupHint = 'Lessons are not set up in the database yet. Run supabase/updates-2026-11-05-lessons.sql in Supabase, then reload.'

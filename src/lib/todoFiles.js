@@ -53,6 +53,24 @@ export async function todoFileUrl(entry) {
   return data.signedUrl
 }
 
+/**
+ * The files a task (or an incident) should hold after its form is saved. `now` is what the
+ * database has at that moment, `before` what the form was opened with, `after` what it ends
+ * with. Only what this person added or took off changes, so a file a colleague or Claude
+ * attached in the meantime stays on the list.
+ */
+export function mergeFiles(now, before, after) {
+  const key = (f) => f?.path || f?.data || JSON.stringify(f)
+  const keys = (list) => new Set((list || []).map(key))
+  const was = keys(before)
+  const is = keys(after)
+  const there = keys(now)
+  return [
+    ...(now || []).filter((f) => !was.has(key(f)) || is.has(key(f))),
+    ...(after || []).filter((f) => !was.has(key(f)) && !there.has(key(f))),
+  ]
+}
+
 /** Removes stored files (when one is taken off a task, or the task is deleted). */
 export async function removeTodoFiles(entries) {
   const paths = (entries || []).map((e) => e?.path).filter(Boolean)

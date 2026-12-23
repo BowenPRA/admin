@@ -1,4 +1,4 @@
--- PRA Admin: a history of each student's trial days (30 November 2026, Bowen). NOT RUN YET.
+-- PRA Admin: a history of each student's trial days (30 November 2026, Bowen). RUN: live since about 1 December 2026.
 -- Run once in Supabase > SQL Editor, after updates-2026-11-18-trial-email.sql. Safe to run
 -- again. The app can be deployed before or after it: until it has run, trial days work as
 -- before and the student window simply has no "Earlier bookings" line.

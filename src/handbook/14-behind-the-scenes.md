@@ -153,7 +153,7 @@ The **database password** is another secret with the same power. The database co
 
 Nothing in the database changes until a person runs a file. This is the routine for every new column, table or rule.
 
-1. Claude writes the change as a new file in `C:\Users\sbowe\admin\supabase\`, named `updates-` plus the date plus a short name, for example `updates-2026-10-16-newsletter.sql`. Its first lines say what it does and which file must run before it. Every file is safe to run twice.
+1. Claude writes the change as a new file in `C:\Users\sbowe\admin\supabase\`, named `updates-` plus the date plus a short name, for example `updates-2026-10-16-newsletter.sql`. Its first lines say what it does and which file must run before it. Every file is safe to run twice in a row, but never run an older file after later ones: it puts its old rules back (the list is in `supabase/README.md`).
 2. Claude tells you the file's full path and that it needs running.
 3. You open https://supabase.com/dashboard, sign in with the admin@ account, open the project, then **SQL Editor** → **New query**.
 4. Open the file in any text editor, copy all of it, paste it into the query box and press **Run**.
@@ -161,7 +161,7 @@ Nothing in the database changes until a person runs a file. This is the routine 
 6. Tell Claude "ran the sql". Claude deploys The Current if it has not already, and commits on your word.
 
 - The app can usually be deployed before a file has run. It then saves without the new column and shows which file is missing, in the form "Run supabase/updates-… in Supabase, then save again". Until the file runs, that feature is off or shows that message.
-- A new database runs the files in the order listed in `supabase/README.md`: `schema.sql`, `reports.sql`, then the update files in date order. That list stops at 2 October 2026; the later files (5, 15 and 16 October 2026) follow in date order.
+- A new database runs the files in the order listed in `supabase/README.md`: `schema.sql`, `reports.sql`, then the update files in date order. To see which files have run on the live database: `node scripts/check-live-sql.mjs`.
 - The code does not record which files have run on the live database. Files not confirmed as run are listed in [Known problems and open items](#/handbook/open).
 
 > **Rule:** from 30 October 2026 Supabase no longer opens a new table to the app by itself. Every file that creates a table must grant it in the same file. The lines to copy are in `supabase/README.md`. Without them the app shows "permission denied for table" and the table's name.
@@ -242,8 +242,8 @@ To make an extra copy by hand, for example before a big change, run this in Powe
 powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\sbowe\admin\scripts\backup-database.ps1"
 ```
 
-- Each copy is one file, `the-current-<date>-<time>.dump`, in `C:\Users\sbowe\PRA Backups\Database`. The first, on 27 October 2026, was 2.2 MB and took under a minute. The script checks that the file can be read back and writes one line per run in `backup-log.txt` in the same folder.
-- **It runs by itself every day at 12:00** (Task Scheduler → **PRA** → **The Current database backup**, since 27 October 2026). If the laptop was off or asleep at noon, it runs as soon as it is back on. If the network is not up yet ("could not translate host name"), it tries again every minute for five minutes (since 12 November 2026). It needs you signed in to Windows. A day with no line in the log, or a line starting FAILED, means it did not make a copy.
+- Each copy is one file, `the-current-<date>-<time>.dump`, in `C:\Users\sbowe\PRA Backups\Database`. The first, on 27 October 2026, was 2.2 MB and took under a minute. The script reads the whole copy back, checks that the students table is in it, and writes one line per run in `backup-log.txt` in the same folder.
+- **It runs by itself every day at 12:00** (Task Scheduler → **PRA** → **The Current database backup**, since 27 October 2026). If the laptop was off or asleep at noon, it runs as soon as it is back on. If the network is not up yet, or the connection drops, it tries again every minute for five minutes. It needs you signed in to Windows. A day with no line in the log, or a line starting FAILED, means it did not make a copy.
 - Every copy is kept (Bowen, 27 October 2026), about 800 MB a year at today's size. To keep only the newest ones, add ` -Keep 30` to the task's arguments; deleting old copies is a decision to make later.
 - The folder is on the laptop only and is not synced (Bowen's choice, 27 October 2026). Copy the newest file to an external disk now and then, or the copies are lost along with the laptop.
 - A copy holds every child's details, the parents' contacts, every invoice and the staff logins (with passwords scrambled). Treat it like the roster: never email it, never put it in a shared folder or a repository.
@@ -292,7 +292,7 @@ If the log says "Supabase refused the saved key", the `laptop_backup` key was de
 | **Export to a folder** | **Setup** → **Settings** → **Export to a folder** (Super Admin, in Chrome or Edge) | Every invoice and progress report as PDF, every proof of payment, every enrollment form's documents and signature, the student list and the invoice data as Excel. Pointed at a folder that Google Drive for desktop syncs, it is an off-site copy. Later runs write only what changed. |
 | **Excel export of invoices** | **Invoices** → **Export**, or **Setup** → **Settings** → **Data export** → **Export** | Invoices, line items, payments, students |
 | **Student list** | **Students** → **More** → **Export student list** | Students with photos, class lists, allergies, birthdays |
-| **Leads** | **Leads** → **More** → **Export** | Active and archived families |
+| **Leads** | **Leads** → **More** → **Download as Excel** | Active and archived families |
 
 - Bowen's export folder was `C:\Users\bowen\Desktop\PRA Admin` (2 October 2026), synced by Google Drive for desktop.
 - None of these copies the registers, the tasks, the report settings, the photo tab or the newsletter. The database copy above has all of those, but no files.
@@ -308,7 +308,7 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 - **Offline mode** runs The Current without the database. Everything is kept in that one browser's storage. The amber "Offline mode" band shows, you are signed in as "Offline admin", and the account menu has **Preview as**, to see the app as any teacher on the Teachers list. It is for trying things, never for real records: clearing the browser's data loses it all.
 - Claude starts it from the Admin Email folder with the launch setting `admin-offline` (port 5178; there are spare copies on other ports for when one is busy). The admin folder has its own setting, `admin-dev`, on port 5180.
 - `npm run dev` with the `.env` file present runs a local copy against the **live** database, as whoever signs in. Changes made there are real.
-- There are no automated tests. `npm run lint` checks the code for mistakes, and `npm run build` checks that it builds. Everything else is tried by hand in offline mode, and the progress report layout is tested with every box at its limit.
+- `npm test` runs the automated tests (since 22 December 2026): the rules for money, dates, attendance, reports, students, photos, posts and the newsletter, with made-up data and no connection to the real database. `npm run lint` checks the code for mistakes, and `npm run build` checks that it builds. The screens themselves are still tried by hand in offline mode.
 
 > **Ask Claude:** "Show me the change in the offline copy of The Current before you deploy it."
 
@@ -360,7 +360,7 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 
 ### The Facebook function
 
-- `supabase/functions/facebook-post` is, today, the one program of PRA's own that runs on a server: it posts to the Facebook Page for the Photos tab. It is deployed in Supabase → **Edge Functions**. Its secrets, the Page's ID and key, are in **Edge Functions** → **Secrets**, never in the code.
+- `supabase/functions/facebook-post` is one of the small programs of PRA's own that run on a server: it posts to the Facebook Page for the Photos tab. It is deployed in Supabase → **Edge Functions**. Its secrets, the Page's ID and key, are in **Edge Functions** → **Secrets**, never in the code.
 - Bowen set it up; there is no other written owner. The setup steps are in `supabase/functions/facebook-post/README.md`. See [Photos and Facebook](#/handbook/photos).
 - A second function, `newsletter-build`, is written to rebuild the website when a newsletter is published, or when a scheduled one goes up. It needs a GitHub key in its secrets and is deployed with **Verify JWT** off, because it checks its callers itself (an office login, or the mailer's key). Set up on 22 October 2026: the key is the fine-grained GitHub token "The Current: rebuild website" (BowenPRA account, Actions read and write on BowenPRA/website only), saved as the `GH_TOKEN` secret. When it expires, GitHub emails Bowen; make a new one the same way (`supabase/functions/newsletter-build/README.md`) and replace the secret. Until then, published and scheduled issues wait for the nightly build at 02:30.
 - A third function, `web-stats`, reads the website's visitor numbers from Cloudflare for the **Website** page (see [The website](#/handbook/website?s=visitor-numbers)). Its secret `CF_API_TOKEN` is a Cloudflare key named "The Current: website numbers", made on 24 October 2026 under admin@palmriveracademy.edu.vn's Cloudflare account, that can only read analytics and does not expire. It is deployed with **Verify JWT** off and checks itself that the caller is an office account. Setup: `supabase/functions/web-stats/README.md`.

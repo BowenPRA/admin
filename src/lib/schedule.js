@@ -36,6 +36,9 @@ export function parseTime(range) {
   return { start, end }
 }
 
+/** A time as the timetable writes it: '8:45 - 9:35' -> '8:45–9:35'. Rows are matched by this text. */
+export const cleanTime = (text) => String(text || '').trim().replace(/\s*[-–—]\s*/, '–')
+
 export const startOf = (range) => parseTime(range)?.start ?? 9999
 
 /** Monday = 0 … Friday = 4, or -1 at the weekend. */
@@ -51,8 +54,21 @@ export function cellOf(row, day) {
 
 export const isLesson = (cell) => !!(cell?.s || '').trim() && !cell.kind
 
-// "Ms. Thắm V" and a Teachers-page name "Thắm V" are the same person.
-const bare = (name) => String(name || '').replace(/^(mr|ms|mrs|dr)\.?\s+/i, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').trim().toLowerCase()
+/**
+ * What a day's cell is once it says `s`: the break, lunch, routine or homeroom the
+ * row already has under that name, otherwise a lesson (''). So "Snack / Break"
+ * typed over as "Cooking" becomes a lesson, and the other way round.
+ */
+export const kindOfName = (row, s) => (row ? DAYS.map((_, d) => cellOf(row, d)).find((x) => x.kind && roomKey(x.s) === roomKey(s))?.kind || '' : '')
+
+// "Ms. Thắm V", "Ms.Thắm V" and a Teachers-page name "Thắm V" are the same person.
+// Names are compared thousands of times for one page, so each is worked out once.
+const bareNames = new Map()
+const bare = (name) => {
+  const key = String(name || '')
+  if (!bareNames.has(key)) bareNames.set(key, key.trim().replace(/^(mr|ms|mrs|dr)(\.\s*|\s+)/i, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').trim().replace(/\s+/g, ' ').toLowerCase())
+  return bareNames.get(key)
+}
 export const sameTeacher = (a, b) => !!bare(a) && bare(a) === bare(b)
 
 /** Everyone named anywhere in the schedule, in order of first appearance. */
@@ -115,7 +131,8 @@ export function teacherDay(schedule, name, day) {
 // lunch and routines take no room unless one is typed on them.
 
 const roomKey = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
-const joinNames = (list) => (list || []).join(', ')
+/** The people on a lesson, in whatever order they were typed. */
+const sameWho = (a, b) => (a || []).map(bare).sort().join() === (b || []).map(bare).sort().join()
 export const sameRoom = (a, b) => !!roomKey(a) && roomKey(a) === roomKey(b)
 
 /** The room a subject is always held in, or ''. Names match whole, ignoring case. */
@@ -165,6 +182,9 @@ export const hm = (x) => { const m = String(x || '').match(/^\s*(\d{1,2})[:.](\d
 /** A dated booking's time as the timetable writes it: '13:15–14:05'. */
 export const bookingTime = (b) => `${hm(b.start_time)}–${hm(b.end_time)}`
 const overlap = (a, b) => !!(a && b && a.start < b.end && b.start < a.end)
+/** Whether a booking has a lesson out of its usual room for the whole of `part`; outside the booking's time the class is still there. */
+const isOut = (x, part) => !!x.moved && part.start >= x.gone.start && part.end <= x.gone.end
+const meet = (a, b) => ({ start: Math.max(a.start, b.start), end: Math.min(a.end, b.end) })
 
 /** The dated booking that moves a class's lesson at `time` on weekday `d` to another room, or null. */
 function moveOf(dated, cls, d, time) {
@@ -181,8 +201,9 @@ function moveOf(dated, cls, d, time) {
  *
  * With `dated`, that week's bookings are in it too: a booking `{ booking,
  * dated, id, row }`, and a lesson a booking moves out of this room stays as
- * `{ moved: 'Room 3.1' }`, which is not a clash. A lesson moved into this
- * room shows only as its booking, with the class and the lesson's name.
+ * `{ moved: 'Room 3.1', gone: the booking's time }`, which is not a clash in
+ * that time. A lesson moved into this room shows only as its booking, with the
+ * class and the lesson's name.
  */
 export function roomWeek(schedule, room, dated = null) {
   const rows = new Map()
@@ -204,12 +225,12 @@ export function roomWeek(schedule, room, dated = null) {
           const list = rowFor(row.time).days[d]
           const same = list.find((x) => x.moved && sameRoom(x.moved, move.room) && roomKey(x.s) === roomKey(cell.s))
           if (same) same.classes.push(cls.name)
-          else list.push({ s: cell.s, t: [...(cell.t || [])], classes: [cls.name], kind: cell.kind, moved: move.room.trim() })
+          else list.push({ s: cell.s, t: [...(cell.t || [])], classes: [cls.name], kind: cell.kind, moved: move.room.trim(), gone: parseTime(bookingTime(move)) })
           return
         }
         if (!sameRoom(usual, room)) return
         const list = rowFor(row.time).days[d]
-        const same = list.find((x) => !x.booking && !x.moved && roomKey(x.s) === roomKey(cell.s) && joinNames(x.t) === joinNames(cell.t))
+        const same = list.find((x) => !x.booking && !x.moved && roomKey(x.s) === roomKey(cell.s) && sameWho(x.t, cell.t))
         if (same) same.classes.push(cls.name)
         else list.push({ s: cell.s, t: [...(cell.t || [])], classes: [cls.name], kind: cell.kind })
       })
@@ -232,14 +253,16 @@ export function roomWeek(schedule, room, dated = null) {
       })
     }
   }
-  const sorted = [...rows.values()].sort((a, b) => startOf(a.time) - startOf(b.time) || parseTime(a.time).end - parseTime(b.time).end)
+  const sorted = [...rows.values()].sort((a, b) => startOf(a.time) - startOf(b.time) || (parseTime(a.time)?.end ?? 0) - (parseTime(b.time)?.end ?? 0))
   // A booking that brings a class into a room does not clash with that class's own lessons there.
   const ownClass = (bk, lesson) => bk.dated && !lesson.booking && lesson.classes.length > 0 && lesson.classes.every((n) => bk.classes.includes(n))
-  const alike = (a, b) => (!a.booking && !b.booking && roomKey(a.s) === roomKey(b.s) && joinNames(a.t) === joinNames(b.t)) || ownClass(a, b) || ownClass(b, a)
+  const alike = (a, b) => (!a.booking && !b.booking && roomKey(a.s) === roomKey(b.s) && sameWho(a.t, b.t)) || ownClass(a, b) || ownClass(b, a)
   DAYS.forEach((_, d) => {
-    const all = sorted.flatMap((row) => row.days[d].filter((x) => !x.moved).map((x) => ({ x, span: parseTime(row.time) })))
+    const all = sorted.flatMap((row) => row.days[d].map((x) => ({ x, span: parseTime(row.time) })))
     all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
-      if (overlap(a.span, b.span) && !alike(a.x, b.x)) { a.x.clash = true; b.x.clash = true }
+      if (!overlap(a.span, b.span) || alike(a.x, b.x)) return
+      const both = meet(a.span, b.span)
+      if (!isOut(a.x, both) && !isOut(b.x, both)) { a.x.clash = true; b.x.clash = true }
     }))
   })
   return sorted
@@ -264,7 +287,8 @@ export function roomsAt(schedule, { date, start, end, bookings = [], dates, igno
         .map((b) => ({ s: String(b.what || '').trim(), t: splitWho(b.who), classes: [], booking: true, dated: true, id: b.id, row: b })) : []
       return { ...r, busy }
     }
-    const busy = roomWeek(schedule, r.name, dated).filter((row) => overlap(parseTime(row.time), span)).flatMap((row) => row.days[d]).filter((x) => !x.moved)
+    const busy = roomWeek(schedule, r.name, dated).map((row) => ({ row, at: parseTime(row.time) })).filter(({ at }) => overlap(at, span))
+      .flatMap(({ row, at }) => row.days[d].filter((x) => !isOut(x, meet(at, span))))
     return { ...r, busy }
   })
 }
@@ -297,6 +321,9 @@ export function teacherDayOn(schedule, name, day, { date, bookings = [], mine = 
   return items.sort((a, b) => startOf(a.time) - startOf(b.time))
 }
 
+/** What is in a room at one minute of the day, from its week's rows. */
+export const inRoomAt = (rows, day, now) => (day < 0 ? [] : rows.filter((r) => isNow(r.time, now)).flatMap((r) => r.days[day]).filter((x) => !isOut(x, { start: now, end: now + 1 })))
+
 /** Two things in one room at once: [{ room, day, time, items }], one per room, day and time row. With `dated`, that week's bookings count. */
 export function roomClashes(schedule, dated = null) {
   const out = []
@@ -313,6 +340,44 @@ export function roomClashes(schedule, dated = null) {
 
 /** Classes with no room of their own. */
 export const classesWithoutRoom = (schedule) => (schedule.classes || []).filter((c) => !String(c.room || '').trim())
+
+/** A class with a new homeroom teacher: the old one's name on its Homeroom rows changes with it. */
+export function withHomeroom(cls, from) {
+  if (!bare(from) || !bare(cls.homeroom) || sameTeacher(from, cls.homeroom)) return cls
+  const swap = (x) => (x.kind === 'homeroom' && (x.t || []).some((n) => sameTeacher(n, from)) ? { ...x, t: x.t.map((n) => (sameTeacher(n, from) ? cls.homeroom.trim() : n)) } : x)
+  return { ...cls, rows: (cls.rows || []).map((r) => (r.days ? { ...r, days: r.days.map(swap) } : swap(r))) }
+}
+
+// ---- Two people editing ----
+// The schedule is saved whole. What each person changed is told apart class by
+// class, then the duties, the rooms, the room rules and the weekly bookings.
+
+/** The same content, whatever order the keys come in (the database keeps its own). */
+export function sameContent(a, b) {
+  const plain = (x) => JSON.stringify(x ?? null, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v))
+  return plain(a) === plain(b)
+}
+
+/**
+ * An edit put onto what someone else saved in the meantime: `base` is the
+ * schedule the edit started from, `mine` the edit, `theirs` what is saved now.
+ * { schedule, both: what both of them changed (class names, 'duties', 'rooms'…) };
+ * for those `mine` is taken, so ask first when there are any.
+ */
+export function mergeSchedule(base, mine, theirs) {
+  const both = []
+  const pick = (label, b, m, t) => {
+    if (sameContent(m, b) || sameContent(m, t)) return t
+    if (!sameContent(t, b)) both.push(label)
+    return m
+  }
+  const out = {}
+  for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) if (k !== 'classes') out[k] = pick(k, base[k], mine[k], theirs[k])
+  const find = (s, key) => (s.classes || []).find((c) => c.key === key)
+  const keys = [...new Set([...(mine.classes || []), ...(theirs.classes || [])].map((c) => c.key))]
+  out.classes = keys.map((key) => { const [b, m, t] = [find(base, key), find(mine, key), find(theirs, key)]; return pick((m || t).name, b, m, t) }).filter(Boolean)
+  return { schedule: out, both }
+}
 
 /** A copy of the schedule with one room renamed everywhere it is named. */
 export function renameRoom(schedule, from, to) {

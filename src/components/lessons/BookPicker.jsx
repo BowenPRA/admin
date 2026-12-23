@@ -141,12 +141,12 @@ function newPick(book, unit, section) {
  * Book, then unit, then section; then the section's pages as pictures, all ticked. A lesson
  * takes one section (a new pick replaces it, unless "Add another section" was pressed); a game
  * adds each section, or a whole unit. `picks` are [{ book_id, unit, section, pages, shown }],
- * `shown` the first and last page on screen.
+ * `shown` the first and last page on screen. `startBook`: the book to open on when nothing is picked.
  */
-export default function BookPicker({ classKey, sources, kind, picks, onChange, starred = [] }) {
+export default function BookPicker({ classKey, sources, kind, picks, onChange, starred = [], startBook = '' }) {
   const { L, lang } = useL()
   const books = useMemo(() => pickerBooks(classKey, sources), [classKey, sources])
-  const [bookId, setBookId] = useState(() => picks[0]?.book_id || books.find((b) => b.tier === 0)?.id || '')
+  const [bookId, setBookId] = useState(() => picks[0]?.book_id || books.find((b) => b.id === startBook)?.id || books.find((b) => b.tier === 0)?.id || '')
   const [unitN, setUnitN] = useState(() => picks[0]?.unit || '')
   const [adding, setAdding] = useState(false)
   const [view, setView] = useState(null) // { i, page }

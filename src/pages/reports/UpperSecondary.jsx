@@ -41,6 +41,7 @@ function UpperSecondaryList({ settings }) {
   const [filing, setFiling] = useState('') // student id whose PDF is uploading; 'many' for the bulk upload
   const [note, setNote] = useState(null) // { tone, text } after the bulk upload
   const many = useRef(null)
+  const typed = useRef(null) // what is on screen now, for saving it when the page is left
 
   const canHome = canHomeroom('Upper Secondary')
   const canAcad = isHead
@@ -70,7 +71,7 @@ function UpperSecondaryList({ settings }) {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = e.target.closest?.('a[href]')
       if (!a || a.target === '_blank' || !a.getAttribute('href').startsWith('#/') || a.getAttribute('href') === window.location.hash) return
-      if (confirm('Some comments are not saved. Leave this page and lose them?')) return
+      if (confirm('Some comments are not saved. Leave this page and lose them?')) { typed.current = null; return }
       e.preventDefault()
       e.stopPropagation()
     }
@@ -83,6 +84,17 @@ function UpperSecondaryList({ settings }) {
   const list = useMemo(() => students
     .filter((s) => (isEnrolled(s) && US_LEVELS.includes(s.level)) || rowOf.has(s.id))
     .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || '')), [students, rowOf])
+
+  // The browser's own Back button cannot be held, and used to lose the comments without a word:
+  // they are saved instead, unless someone has just chosen to lose them (`typed` is then empty).
+  useEffect(() => { typed.current = { edits, rowOf, period } })
+  useEffect(() => () => {
+    for (const [id, fields] of Object.entries(typed.current?.edits || {})) {
+      if (!Object.keys(fields).length) continue
+      const row = typed.current.rowOf.get(id) || { student_id: id, school_year: year, period_label: typed.current.period }
+      db.upperSecondary.save(row, fields).catch((e) => alert(`An Upper Secondary comment could not be saved: ${transcriptError(e)}`))
+    }
+  }, [year])
 
   const valueOf = (s, key) => (key in (edits[s.id] || {}) ? edits[s.id][key] : rowOf.get(s.id)?.[key] || '')
   const edit = (s, key, text) => setEdits((m) => {
@@ -99,7 +111,8 @@ function UpperSecondaryList({ settings }) {
     setSaving((m) => ({ ...m, [s.id]: 'saving' }))
     try {
       keep(await db.upperSecondary.save(rowOf.get(s.id) || blank(s), fields))
-      setEdits((m) => ({ ...m, [s.id]: {} }))
+      // Only what was saved is cleared: another quarter may have been opened, and typed in, meanwhile.
+      setEdits((m) => ({ ...m, [s.id]: Object.fromEntries(Object.entries(m[s.id] || {}).filter(([k, v]) => fields[k] !== v)) }))
       setSaving((m) => ({ ...m, [s.id]: 'saved' }))
     } catch (e) {
       setSaving((m) => ({ ...m, [s.id]: 'error' }))

@@ -9,8 +9,11 @@ import { useToast } from '../lib/toast'
 import { academicCalendar } from '../lib/newsletter/calendarFeed'
 import { runsEca } from '../lib/eca'
 import { inLessonsPilot } from '../lib/lessons'
+import { isOutdated } from '../lib/lazyPage'
+import { preloadPage } from '../pages'
 import { ACCESS_ROLES, hasLogin } from '../data/staff'
 import { Avatar, Chip, Field, Modal, TextInput } from './ui'
+import PageError from './PageError'
 
 // The menu down the left. The first pages stand alone; the rest sit under a heading
 // (Teaching for everyone, Office and Outreach for office accounts, Setup at the foot),
@@ -26,8 +29,9 @@ const NAV = [
     { to: '/trials', icon: Footprints, label: 'tcNav' },
     // ECAs: the office, and teachers who run an ECA this term.
     { to: '/eca', icon: Shapes, label: 'ecaNav', who: 'eca' },
-    // Incident reports: everyone on staff for students; the office also for staff.
-    { to: '/incidents', icon: ShieldAlert, label: 'incNav', who: 'staff' },
+    // Incident reports: everyone on staff for students; the office also for staff. Off the menu until
+    // supabase/updates-2026-11-03-incidents.sql has run: then change `off` to 'staff'.
+    { to: '/incidents', icon: ShieldAlert, label: 'incNav', who: 'off' },
     { to: '/todo', icon: ListTodo, label: 'todoNav', who: 'office' },
   ] },
   { id: 'teaching', label: 'navTeaching', pages: [
@@ -105,6 +109,7 @@ export default function Layout() {
   const [pwOpen, setPwOpen] = useState(false)
   const [drawer, setDrawer] = useState(false)
   const [tip, setTip] = useState(null)
+  const [outdated, setOutdated] = useState(false)
   const [narrowPref, setNarrowPref] = useState(readNarrow)
   const [roomy, setRoomy] = useState(() => typeof window === 'undefined' || window.matchMedia(ROOMY).matches)
   const { pathname } = useLocation()
@@ -125,6 +130,14 @@ export default function Layout() {
     const f = () => setRoomy(m.matches)
     m.addEventListener('change', f)
     return () => m.removeEventListener('change', f)
+  }, [])
+
+  // Something on the page asked for a file that is gone (the PDF maker, say): most likely a new
+  // version went live since this tab was opened. Say so, and leave the reload to the person.
+  useEffect(() => {
+    const check = () => isOutdated().then((yes) => { if (yes) setOutdated(true) })
+    window.addEventListener('vite:preloadError', check)
+    return () => window.removeEventListener('vite:preloadError', check)
   }, [])
 
   const toggleNarrow = () => {
@@ -184,9 +197,10 @@ export default function Layout() {
   }, [drawer])
 
   // In the narrow menu each icon names itself when pointed at or tabbed to.
-  const tipFor = (rail, label) => {
-    if (!rail) return {}
-    const show = (e) => { const r = e.currentTarget.getBoundingClientRect(); setTip({ label, top: r.top + r.height / 2 }) }
+  // `ready` runs at the same moments (the page behind a link starts downloading).
+  const tipFor = (rail, label, ready) => {
+    if (!rail) return ready ? { onMouseEnter: ready, onFocus: ready } : {}
+    const show = (e) => { const r = e.currentTarget.getBoundingClientRect(); setTip({ label, top: r.top + r.height / 2 }); ready?.() }
     const hide = () => setTip(null)
     return { 'aria-label': label, onMouseEnter: show, onFocus: show, onMouseLeave: hide, onBlur: hide }
   }
@@ -204,8 +218,9 @@ export default function Layout() {
     // usual blue with the "by 9:00" tag still showing.
     const due = registerHour && p.to === '/attendance'
     const label = due ? `${t(p.label)} · ${t('navRegisterBy')}` : t(p.label)
+    const ready = () => preloadPage(p.to)
     return (
-      <NavLink to={p.to} end={p.end} {...tipFor(rail, label)} title={due && !rail ? t('navRegisterTip') : undefined}
+      <NavLink to={p.to} end={p.end} {...tipFor(rail, label, ready)} onTouchStart={ready} title={due && !rail ? t('navRegisterTip') : undefined}
         className={({ isActive }) => `group relative flex h-9 items-center gap-3 rounded-lg text-sm font-semibold transition-colors ${rail ? 'justify-center' : 'px-3'} ${isActive ? 'bg-pra-blue/10 text-pra-navy' : due ? 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-300 hover:bg-amber-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
         {({ isActive }) => (<>
           {isActive && <span className={`absolute inset-y-1.5 w-[3px] rounded-r-full bg-pra-blue ${rail ? '-left-2' : '-left-3'}`} />}
@@ -336,10 +351,15 @@ export default function Layout() {
             {viewAs && <> · <Eye size={12} className="mx-1 inline" />Previewing as {displayName} ({ACCESS_ROLES[me?.access]?.label}) <button className="ml-1 underline" onClick={() => { setViewAs(''); navigate('/') }}>stop</button></>}
           </div>
         )}
+        {outdated && (
+          <div role="status" className="bg-amber-50 px-4 py-1 text-center text-xs font-semibold text-amber-800">
+            {t('newVersion')} <button type="button" className="ml-1 underline" onClick={() => window.location.reload()}>{t('pageReload')}</button>
+          </div>
+        )}
         {data?.error && <div className="bg-red-50 px-4 py-1 text-center text-xs font-semibold text-red-700">{t('errorLoad')} {data.error}</div>}
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
-        <Outlet />
+        <PageError where={pathname}><Outlet /></PageError>
       </main>
       {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} t={t} />}
     </div>

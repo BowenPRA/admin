@@ -36,7 +36,9 @@ export async function draftInvoice({ inv, fees, to, cc = '', subject, text }) {
 /** Notes the draft on the invoice's send log (the invoice stays unsent until the email goes out). */
 export async function logDraft(inv, { to, cc, subject, id, messageId }) {
   const entry = { at: new Date().toISOString(), to, cc, subject, draft: true, draft_id: id, message_id: messageId }
-  return db.invoices.patch(inv.id, { send_log: [...(inv.send_log || []), entry] })
+  // Added to the log as it is now: a draft made from another page since this one loaded stays in it.
+  const now = await db.invoices.get(inv.id)
+  return db.invoices.patch(inv.id, { send_log: [...((now || inv).send_log || []), entry] })
 }
 
 export const lastDraft = (inv) => [...(inv?.send_log || [])].reverse().find((e) => e.draft) || null

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CheckCircle2, FileText, Link2, MessageCircleQuestion, MessagesSquare, Pencil, Send, Trash2, Undo2, Users, XCircle } from 'lucide-react'
 import { fmtDay } from '../../lib/leads'
 import {
-  LESSON_STATUSES, OUTPUTS, className, hasOutputs, hasSource, profileFilled, requestTitle, statusHint, statusLabel, teacherName, useL,
+  LESSON_STATUSES, OUTPUTS, className, hasOutputs, hasSource, linkHref, profileFilled, requestTitle, statusHint, statusLabel, teacherName, useL,
 } from '../../lib/lessons'
 import { useToast } from '../../lib/toast'
 import { Modal, TextArea, TextInput } from '../ui'
@@ -13,12 +13,13 @@ import LearnResults from '../learn/LearnResults'
 /** The office fills in the links by hand (the builder's script normally does this). */
 function OutputsEditor({ value, onSave, onCancel }) {
   const { L, lang } = useL()
-  const [o, setO] = useState({ ...(value || {}) })
+  const [before] = useState(value || {})
+  const [o, setO] = useState(before)
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    const clean = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v))
-    try { if (await onSave(clean)) onCancel() } finally { setBusy(false) }
+    const clean = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v).map(([k, v]) => [k, k === 'note' ? v : linkHref(v)]))
+    try { if (await onSave(clean, before)) onCancel() } finally { setBusy(false) }
   }
   return (
     <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
@@ -53,6 +54,7 @@ export default function RequestView({ value: x, me, manager, teachers, sources, 
   const toast = useToast()
   const [text, setText] = useState('')
   const [mode, setMode] = useState('') // '' | 'changes' | 'question'
+  const [posted, setPosted] = useState('') // words already on the request, when only the change of status after them failed
   const [editLinks, setEditLinks] = useState(false)
   const [busy, setBusy] = useState(false)
   const mine = [x.teacher_email, x.created_by].map((e) => String(e || '').toLowerCase()).includes(String(me?.email || '').toLowerCase())
@@ -67,10 +69,11 @@ export default function RequestView({ value: x, me, manager, teachers, sources, 
   const post = (kind) => run(async () => {
     const t = text.trim()
     if (!t) return
-    if (kind === 'changes') {
-      if (await onNote(t, 'comment')) { await onStatus('changes'); setText(''); setMode('') }
-    } else if (kind === 'question') {
-      if (await onNote(t, 'question')) { if (x.status !== 'question') await onStatus('question'); setText(''); setMode('') }
+    if (kind === 'changes' || kind === 'question') {
+      if (posted !== t && !(await onNote(t, kind === 'changes' ? 'comment' : 'question'))) return
+      setPosted(t)
+      if (x.status !== kind && !(await onStatus(kind))) return // still in the box, to press again
+      setText(''); setMode(''); setPosted('')
     } else if (await onNote(t, kind)) setText('')
   })
 

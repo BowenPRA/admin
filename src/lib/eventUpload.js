@@ -14,7 +14,7 @@
 
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { db, dbMode } from './db.js'
-import { onWebsite, photoError } from './eventPhotos.js'
+import { fromTab, onWebsite, photoError } from './eventPhotos.js'
 
 const BUCKET = 'adm-event-photos'
 const GOOD_KEY = /^[a-z0-9-]+\/p\d{4}-(original|A|B|C)(_thumb)?\.jpg$/
@@ -45,11 +45,23 @@ export async function readPackage(fileList) {
   return { bundle, uploads, bytes: uploads.reduce((n, u) => n + u.file.size, 0) }
 }
 
+/**
+ * Photos added in the tab used to be numbered like the laptop's own (p0001; now from p5001). A
+ * package with those numbers would put other pictures under them and keep their sign-off, so a photo
+ * nobody has checked would count as checked. Such a package is refused before anything is sent.
+ */
+function refuseClash(event, rows, photos) {
+  const codes = new Set(photos.map((p) => p.code))
+  const clash = rows.filter((r) => codes.has(r.code) && fromTab(event, r)).map((r) => r.code).sort()
+  if (clash.length) throw new Error(`Nothing was sent. ${clash.length} photos added to this album in the Photos tab have the same numbers as other photos in this folder (${clash.slice(0, 5).join(', ')}${clash.length > 5 ? ', …' : ''}). Sending it would put different pictures under photos already checked. Remove those photos from the album first, or ask Claude to package the event under another name.`)
+}
+
 /** What an upload would do, worked out from what the tab already holds. Changes nothing. */
 export async function planUpload(bundle) {
   const events = await db.photoEvents.list()
   const was = events.find((e) => e.slug === bundle.event.slug) || null
   const rows = was ? await db.eventPhotos.list(was.id) : []
+  if (was) refuseClash(was, rows, bundle.photos)
   const posts = was ? await db.eventPosts.list(was.id) : []
   const byCode = new Map(rows.map((r) => [r.code, r]))
   const inAlbum = new Set(bundle.photos.map((p) => p.code))
@@ -78,6 +90,8 @@ export async function runUpload({ bundle, uploads, replaceText = false, delistMi
 
   // 1. The event. Its description is only written the first time, unless the text is being replaced.
   const was = (await db.photoEvents.list()).find((e) => e.slug === event.slug)
+  const before = was ? await db.eventPhotos.list(was.id) : []
+  refuseClash(was, before, bundle.photos)
   const evRow = { ...event, id: was?.id }
   if (was && !replaceText) evRow.description = was.description
   if (dbMode === 'local' && was) Object.assign(evRow, { ...was, ...evRow })
@@ -85,7 +99,6 @@ export async function runUpload({ bundle, uploads, replaceText = false, delistMi
 
   // A photo that has moved to the website keeps living there: its pictures are not sent
   // to Storage again and its record keeps pointing at the website.
-  const before = was ? await db.eventPhotos.list(was.id) : []
   const moved = new Set(before.filter((r) => onWebsite(r) && r.website?.want).map((r) => r.code))
   const codeOf = (key) => key.split('/').pop().split('-')[0]
   uploads = uploads.filter((u) => !moved.has(codeOf(u.key)))
@@ -146,7 +159,8 @@ export async function runUpload({ bundle, uploads, replaceText = false, delistMi
   const delisted = []
   if (delistMissing) {
     for (const r of rows.filter((r) => !inAlbum.has(r.code) && (r.listed !== false || r.hero))) {
-      await db.eventPhotos.patch(r.id, { listed: false, hero: false })
+      // As when it is delisted by hand: no longer chosen for the website, or it could never be removed.
+      await db.eventPhotos.patch(r.id, { listed: false, hero: false, ...(r.website?.want ? { website: { ...r.website, want: false } } : {}) })
       delisted.push(r.code)
     }
   }

@@ -215,6 +215,18 @@ export async function listTemplates() {
   for (const r of data || []) out[r.key] = { ...r.data, updated_by: r.updated_by, updated_at: r.updated_at }
   return out
 }
+/**
+ * One person's changes to a wording, put onto the wording as it is saved now: a box they changed
+ * (`mine` is not what they `opened`) is theirs, every other box stays as it is `now`. So two
+ * people changing different boxes (English and Vietnamese, say) both keep their work.
+ */
+export function mergeWording(opened, mine, now) {
+  const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+  if (plain(mine) && plain(now)) {
+    return Object.fromEntries([...new Set([...Object.keys(now), ...Object.keys(mine)])].map((k) => [k, mergeWording(opened?.[k], mine[k], now[k])]))
+  }
+  return JSON.stringify(mine) === JSON.stringify(opened) ? now : mine
+}
 export async function saveTemplate(key, data) {
   const clean = Object.fromEntries(Object.entries(data).filter(([k]) => !['updated_by', 'updated_at'].includes(k)))
   if (!hasSupabase) { const d = local(); d.templates[key] = clean; lsWrite(d); return clean }

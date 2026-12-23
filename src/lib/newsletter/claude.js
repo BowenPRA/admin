@@ -57,8 +57,11 @@ export function draftLikely(issue, parts) {
   return !opening || !has(opening) || written <= 1
 }
 
+/** Whether a run died: still 'working' 90 minutes after it started. The database lets staff ask again from then on. */
+export const claudeStale = (issue) => claudeStatus(issue) === 'working' && Date.now() - Date.parse(claudeOf(issue).started_on || '') > 90 * 60000
+
 /** Whether Claude is asked or at work on it now. */
-export const claudeBusy = (issue) => ['requested', 'working'].includes(claudeStatus(issue))
+export const claudeBusy = (issue) => ['requested', 'working'].includes(claudeStatus(issue)) && !claudeStale(issue)
 
 function rpcError(error) {
   const msg = error?.message || String(error)
@@ -74,7 +77,7 @@ async function offline(issue, action, value) {
   let next
   if (action === 'ask') {
     if (issue.status === 'published') throw new Error('This issue is on the website already. Claude checks an issue before it is published.')
-    if (c.status === 'working') throw new Error('Claude is checking this issue now. Wait for it to finish.')
+    if (c.status === 'working' && !claudeStale(issue)) throw new Error('Claude is checking this issue now. Wait for it to finish.')
     next = { status: 'requested', asked_by: 'offline', asked_on: nowIso(), note: String(value.note || '').trim().slice(0, 1000), check_en: value.check_en !== false, write_vi: value.write_vi !== false, draft: issue.edition === 'ey' && !!value.draft, format: !!value.format, via: value.via === 'english_done' ? 'english_done' : 'button', runs: c.runs || 0 }
   } else {
     if (c.status === 'working') throw new Error('Claude has already started on this issue.')
@@ -144,13 +147,27 @@ export const nowAt = (part, path) => at(part?.data || {}, path)
 export const suggestionStale = (part, s) => plain(nowAt(part, s.path) ?? '') !== plain(s.was ?? '')
 
 /**
- * The changes "Use this" makes: the English, Claude's Vietnamese for it, the note of
- * what the Vietnamese was made from (only when it matched the English before, so a part
- * already waiting for Vietnamese stays flagged), and the suggestion marked as used.
+ * Whether someone has corrected the Vietnamese this suggestion would replace: Claude wrote it
+ * in the same run as the suggestion, and it reads differently now. (Vietnamese a person wrote
+ * before Claude read the issue is what the suggestion was made from, so that one may go.)
+ */
+export function viCorrected(part, s) {
+  const vi = part?.data?.claude?.vi
+  if (!vi || !Array.isArray(s.vi_path)) return false
+  const wrote = s.vi_path[0] === 'items' ? vi.items?.[s.vi_path[1]] : vi.text?.[s.vi_path[1]]
+  const sameRun = Math.abs(Date.parse(vi.on || '') - Date.parse(s.on || '')) < 60 * 60000
+  return typeof wrote === 'string' && sameRun && plain(nowAt(part, s.vi_path) ?? '') !== plain(wrote)
+}
+
+/**
+ * The changes "Use this" makes: the English, Claude's Vietnamese for it (unless someone has
+ * corrected the Vietnamese since: theirs stays, and the part shows that its English changed),
+ * the note of what the Vietnamese was made from (only when it matched the English before, so a
+ * part already waiting for Vietnamese stays flagged), and the suggestion marked as used.
  */
 export function acceptEdits(part, s, me) {
   const edits = [[s.path, s.value]]
-  const hasVi = Array.isArray(s.vi_path) && typeof s.vi_value === 'string' && s.vi_value.trim() !== ''
+  const hasVi = Array.isArray(s.vi_path) && typeof s.vi_value === 'string' && s.vi_value.trim() !== '' && !viCorrected(part, s)
   if (hasVi) edits.push([s.vi_path, s.vi_value])
   if (s.path[0] === 'items') {
     const it = part.data?.items?.[s.path[1]]

@@ -10,7 +10,7 @@ import { dayIndexOf, coverCount } from '../lib/cover'
 import {
   useW, today, addDays, isoWeekday, monthKey, addMonths, monthDates, wdShort, longDay, monthTitle, DAY_NAMES,
   timeValue, nowTime, STAFF_STATUSES, STATUS_OF, STATUS_LONG, isAway, lateBy, TITLES, JOBS, jobLabel, staffName, worksOn,
-  sortStaff, blankPerson, peopleToAdd, cleanPerson, cleanMark, monthTotals, daysText, staffTablesMissing, staffError, SETUP_FILE,
+  sortStaff, blankPerson, peopleToAdd, cleanPerson, markPatch, monthTotals, daysText, staffTablesMissing, staffError, SETUP_FILE,
 } from '../lib/staffLog'
 import { Avatar, Card, Checkbox, Empty, Field, Modal, PageHeader, Segmented, Spinner, TextInput, TextArea } from '../components/ui'
 
@@ -85,17 +85,18 @@ function useMarks(from, to) {
   return { marks, error: state.key === key ? state.error : null, put, drop }
 }
 
-/** Saving and clearing a mark, with the toast on failure. */
+/** Saving (only what was changed: lib/staffLog.js markPatch) and clearing a mark, with the toast on failure. Each says whether it worked. */
 function useMarker({ put, drop }) {
   const toast = useToast()
   const { L } = useW()
   const save = async (p, date, current, patch) => {
-    const row = cleanMark({ staff_id: p.id, on_date: date, status: current?.status || 'in', time_in: current?.time_in, time_out: current?.time_out, note: current?.note, ...patch })
-    try { const [saved] = await db.staff.days.mark([row]); put(saved || { ...current, ...row }) } catch (e) { toast.error(staffError(e, L)) }
+    // A new mark with only a time or a note is In: the database's own default, which the offline store does not have.
+    const row = { ...(dbMode === 'local' && !current && { status: 'in' }), ...markPatch(p.id, date, patch) }
+    try { const [saved] = await db.staff.days.mark([row]); put(saved || { status: 'in', ...current, ...row }); return true } catch (e) { toast.error(staffError(e, L)); return false }
   }
   const clear = async (p, date, current) => {
-    if (!current?.id) return
-    try { await db.staff.days.clear(current.id); drop(p.id, date) } catch (e) { toast.error(staffError(e, L)) }
+    if (!current?.id) return true
+    try { await db.staff.days.clear(current.id); drop(p.id, date); return true } catch (e) { toast.error(staffError(e, L)); return false }
   }
   return { save, clear }
 }
@@ -129,7 +130,12 @@ function DayView({ staff, date, setDate }) {
   const everyoneIn = async () => {
     if (!unmarked.length) return
     try {
-      const saved = await db.staff.days.mark(unmarked.map((p) => cleanMark({ staff_id: p.id, on_date: date, status: 'in' })))
+      // The day is read again first: someone marked sick on another computer since this page loaded stays sick.
+      const now = await db.staff.days.between(date, date)
+      now.forEach(put)
+      const left = unmarked.filter((p) => !now.some((m) => m.staff_id === p.id))
+      if (!left.length) return
+      const saved = await db.staff.days.mark(left.map((p) => markPatch(p.id, date, { status: 'in' })))
       saved.forEach(put)
     } catch (e) { toast.error(staffError(e, L)) }
   }
@@ -184,12 +190,13 @@ function DayRow({ p, date, mark, save, clear, lessons, cover }) {
   const st = STATUS_OF[mark?.status]
   const late = lateBy(p, mark)
   const val = (k) => (k in draft ? draft[k] : k === 'note' ? mark?.note || '' : timeValue(mark?.[k]))
-  const commit = (k) => {
+  const commit = async (k) => {
     if (!(k in draft)) return
     const v = draft[k]
     setDraft((d) => { const n = { ...d }; delete n[k]; return n })
     if ((k === 'note' ? mark?.note || '' : timeValue(mark?.[k])) === v) return
-    save(p, date, mark, { [k]: v })
+    // What was typed comes back when it could not be saved.
+    if (!(await save(p, date, mark, { [k]: v }))) setDraft((d) => ({ [k]: v, ...d }))
   }
   const stamp = (k) => save(p, date, mark, { [k]: nowTime() })
   const showNote = noteOpen || !!mark?.note
@@ -332,8 +339,8 @@ function MonthView({ staff, month, setMonth }) {
       <Legend />
       {open && (
         <MarkModal p={open.p} date={open.date} mark={markOf(open.p, open.date)} onClose={() => setOpen(null)}
-          save={async (patch) => { await save(open.p, open.date, markOf(open.p, open.date), patch) }}
-          clear={async () => { await clear(open.p, open.date, markOf(open.p, open.date)); setOpen(null) }} />
+          save={(patch) => save(open.p, open.date, markOf(open.p, open.date), patch)}
+          clear={async () => { if (await clear(open.p, open.date, markOf(open.p, open.date))) setOpen(null) }} />
       )}
     </div>
   )
@@ -354,9 +361,17 @@ function Legend() {
 /** One person's day, from a cell of the month. */
 function MarkModal({ p, date, mark, onClose, save, clear }) {
   const { L, lang } = useW()
-  const [f, setF] = useState({ status: mark?.status || 'in', time_in: timeValue(mark?.time_in), time_out: timeValue(mark?.time_out), note: mark?.note || '' })
+  const [was] = useState({ status: mark?.status || 'in', time_in: timeValue(mark?.time_in), time_out: timeValue(mark?.time_out), note: mark?.note || '' })
+  const [f, setF] = useState(was)
   const [busy, setBusy] = useState(false)
-  const go = async () => { setBusy(true); await save(f); setBusy(false); onClose() }
+  // Only what was changed is saved, and the window stays open when it could not be.
+  const go = async () => {
+    const patch = Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== was[k] || (k === 'status' && !mark)))
+    setBusy(true)
+    const ok = !Object.keys(patch).length || await save(patch)
+    setBusy(false)
+    if (ok) onClose()
+  }
   return (
     <Modal open onClose={onClose} title={staffName(p)} subtitle={longDay(date, lang)}
       footer={<>

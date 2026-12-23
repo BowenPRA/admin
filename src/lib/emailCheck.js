@@ -87,5 +87,5 @@ export function emailIssues(text) {
   return { slips, bad }
 }
 
-/** The box with one mistyped address put right. */
-export const fixSlip = (text, slip) => String(text ?? '').split(slip.email).join(slip.fixed)
+/** The box with one mistyped address put right; an address that only starts the same ("a@gmail.com" beside "a@gmail.co") stays. */
+export const fixSlip = (text, slip) => String(text ?? '').split(/([\s,;]+)/).map((x) => (x === slip.email ? slip.fixed : x)).join('')

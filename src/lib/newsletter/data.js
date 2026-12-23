@@ -263,10 +263,15 @@ export async function editPart(id, path, value, del = false) {
 export async function listViews(slugs) {
   if (!hasSupabase || !slugs.length) return []
   const out = []
+  // Page by page: an issue has a row for every day, language and source, and Supabase returns at most 1000 rows to one request.
   for (let i = 0; i < slugs.length; i += 100) {
-    const { data, error } = await supabase.from(VIEWS).select('*').in('slug', slugs.slice(i, i + 100))
-    if (error) return out // counting is not there yet: no numbers rather than an error
-    out.push(...(data || []))
+    for (let start = 0; ; start += 1000) {
+      const { data, error } = await supabase.from(VIEWS).select('*').in('slug', slugs.slice(i, i + 100))
+        .order('slug').order('day').order('lang').order('source').order('anchor').range(start, start + 999)
+      if (error) return out // counting is not there yet: no numbers rather than an error
+      out.push(...(data || []))
+      if (!data || data.length < 1000) break
+    }
   }
   return out
 }

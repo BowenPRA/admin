@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { UserPlus, Users, ClipboardList, ChevronUp, ChevronDown, MoreHorizontal, BadgeCheck, Mail, Phone, Pencil, AlertTriangle, IdCard, FileSpreadsheet, Printer, Copy, Utensils, FolderOpen, Footprints } from 'lucide-react'
-import { db } from '../lib/db'
+import { db, isDuplicate } from '../lib/db'
 import { exportStudentList } from '../lib/exportExcel'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
@@ -10,16 +10,18 @@ import { useToast } from '../lib/toast'
 import { LEVELS, PROGRAMS } from '../lib/fees'
 import { photoSrc } from '../lib/report/photo'
 import { proposeFamilies, familyNameFor, looksVietnamese, emailsOf } from '../lib/families'
+import { foldName } from '../lib/names'
 import { TRIAL_FROM_STAGES } from '../lib/leads'
 import { normalizeCode, needsCodeUpdate, nextStudentCode } from '../lib/studentIds'
 import { Card, Checkbox, Empty, Spinner, Avatar, Segmented, SearchInput, PageHeader, Menu } from '../components/ui'
 import StudentModal from '../components/students/StudentModal'
 import FamilyModal from '../components/students/FamilyModal'
 import DriveDocsModal from '../components/students/DriveDocsModal'
-import { blankStudent, ageOf, blankFamily, contactsOf, familyMissingContact, isEnrolled, isPending, isPast, statusOf, familyStatus, partialFrom, endDateOf, startsLater } from '../lib/studentRecords'
+import { blankStudent, ageOf, blankFamily, contactsOf, familyMissingContact, isEnrolled, isPending, isPast, statusOf, familyStatus, partialFrom, endDateOf, startsLater, changedFields } from '../lib/studentRecords'
 import { finishingThisQuarter, dayText } from '../lib/studentDates'
 import { programInfo, programReason } from '../lib/program'
 import { isTrial, trialOf, trialLine, trialShort, nextSchoolDay, trialNote, trialMailState } from '../lib/trial'
+import { flagDaysOf, useTrialTemplate } from '../lib/trialMail'
 import { TrialMailChip } from '../components/students/TrialEmail'
 import { todayIso } from '../lib/attendanceSummary'
 import { withOpenSteps, startedBy, parentEmails } from '../lib/onboarding'
@@ -27,6 +29,8 @@ import { emailIssues } from '../lib/emailCheck'
 import { useOnboardingSources } from '../lib/useOnboardingSources'
 
 const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+// For the search box: "tran" finds Trần.
+const fold = (s) => foldName(norm(s))
 const levelIndex = (l) => { const i = LEVELS.indexOf(l); return i < 0 ? 99 : i }
 // Sorts S0007 before S0120, and BLE / missing IDs after the S numbers.
 const codeKey = (c) => { const m = normalizeCode(c).match(/^([A-Z]+)(\d+)$/); return m ? `${m[1] === 'S' ? 0 : 1}${m[1]}${m[2].padStart(6, '0')}` : `9${c || ''}` }
@@ -78,6 +82,8 @@ export default function Students() {
   const setTab = (v) => setParams(v === 'families' ? { tab: v } : {}, { replace: true })
   // Invoices, enrollment forms and leads, for the new-student checklist (office accounts).
   const sources = useOnboardingSources(canEdit)
+  // How many days before a trial its email chip turns amber (Office > Emails > Trial day), as on Home.
+  const flagDays = flagDaysOf(useTrialTemplate(canEdit))
 
   const [q, setQ] = useState('')
   // Home's "new students with steps to finish" opens this page as /students?steps=1: pending and enrolled together.
@@ -159,7 +165,7 @@ export default function Students() {
   // The 'past' tab is the 'inactive' status; the other two match it by name.
   const inStatus = (s) => status === 'all' || statusOf(s) === (status === 'past' ? 'inactive' : status)
   const rows = useMemo(() => {
-    const needle = norm(q)
+    const needle = fold(q)
     const list = students
       .filter(inStatus)
       .filter((s) => !level || s.level === level)
@@ -169,7 +175,7 @@ export default function Students() {
       .filter((s) => !steps || openSteps.has(s.id))
       .filter((s) => !noMeals || s.meals == null)
       .filter((s) => !trialOnly || isTrial(s))
-      .filter((s) => !needle || norm(`${s.full_name} ${s.nickname} ${famById[s.family_id]?.name || ''} ${s.level} ${s.student_code} ${normalizeCode(s.student_code)} ${s.class_group}`).includes(needle))
+      .filter((s) => !needle || fold(`${s.full_name} ${s.nickname} ${famById[s.family_id]?.name || ''} ${s.level} ${s.student_code} ${normalizeCode(s.student_code)} ${s.class_group}`).includes(needle))
     const dir = sort.dir === 'asc' ? 1 : -1
     const byName = (a, b) => (a.full_name || '').localeCompare(b.full_name || '')
     const cmp = {
@@ -185,11 +191,11 @@ export default function Students() {
   }, [students, q, status, level, program, noFamily, ending, finishingIds, steps, openSteps, noMeals, trialOnly, famById, sort, programs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const famRows = useMemo(() => {
-    const needle = norm(q)
+    const needle = fold(q)
     return families
       .filter((f) => status === 'all' || familyStatus(kidsByFamily[f.id]) === status)
       .filter((f) => !missingContact || familyMissingContact(f, kidsByFamily[f.id]))
-      .filter((f) => !needle || norm(`${f.name} ${f.email} ${f.phone} ${(kidsByFamily[f.id] || []).map((k) => `${k.full_name} ${k.nickname} ${k.student_code}`).join(' ')} ${contactsOf(f, kidsByFamily[f.id]).map((c) => c.name).join(' ')}`).includes(needle))
+      .filter((f) => !needle || fold(`${f.name} ${f.email} ${f.phone} ${(kidsByFamily[f.id] || []).map((k) => `${k.full_name} ${k.nickname} ${k.student_code}`).join(' ')} ${contactsOf(f, kidsByFamily[f.id]).map((c) => c.name).join(' ')}`).includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [families, kidsByFamily, q, status, missingContact])
 
@@ -205,11 +211,10 @@ export default function Students() {
   // ---- students ----
   // Changes to a student are written field by field. This page's copy of the list can be hours
   // old, and saving a whole row from it would undo what a colleague changed in the meantime.
-  const sameValue = (a, b) => ((a ?? '') === '' && (b ?? '') === '') || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-  const changedFields = (next, orig) => Object.fromEntries(Object.entries(next).filter(([k, v]) => !['id', 'created_at', 'updated_at'].includes(k) && !sameValue(v, orig[k])))
   const patchStudents = async (changes) => { for (const [id, fields] of changes) await db.students.patch(id, fields) }
 
-  const saveStudent = async (s) => {
+  // `opened` is the row as it was when the window opened: only what was changed since is written (changedFields).
+  const saveStudent = async (s, opened) => {
     try {
       let familyId = s.family_id || null
       if (familyId === '__new') {
@@ -217,7 +222,7 @@ export default function Students() {
         familyId = newFamily.current
       }
       const row = { ...s, family_id: familyId, dob: s.dob || null }
-      const orig = s.id ? students.find((x) => x.id === s.id) : null
+      const orig = s.id ? opened || students.find((x) => x.id === s.id) : null
       // A student added here starts the new-student checklist (lib/onboarding.js).
       if (!orig && !row.onboarding) row.onboarding = startedBy(me?.email)
       if (!orig) await db.students.save(row)
@@ -251,7 +256,11 @@ export default function Students() {
         const key = trialBooked ? ['leadTrialFailed', 'leadTrialUnread'] : ['leadEnrolledFailed', 'leadEnrolledUnread']
         toast.error(lead ? t(key[0], { name: lead.family, error }) : t(key[1], { name: s.nickname || s.full_name, error }))
       }
-    } catch (e) { toast.error(/trial_note/.test(e.message || '') ? t('trialNoteSetup') : /trial_(from|to)/.test(e.message || '') ? t('trialSetup') :/partial_from/.test(e.message || '') ? t('partialDaySetup') : /end_date/.test(e.message || '') ? t('endDateSetup') : /'meals'/.test(e.message || '') ? t('mealsSetup') : e.message) }
+    } catch (e) {
+      // A colleague's new student took this ID first: with the list read again the form says whose it is, and Next free ID gives a free one.
+      if (isDuplicate(e)) { await refresh(); toast.error(`${s.student_code || 'ID'}: ${t('idTaken', { name: lang === 'vi' ? 'học viên khác' : 'another student' })}`); return }
+      toast.error(/trial_note/.test(e.message || '') ? t('trialNoteSetup') : /trial_(from|to)/.test(e.message || '') ? t('trialSetup') :/partial_from/.test(e.message || '') ? t('partialDaySetup') : /end_date/.test(e.message || '') ? t('endDateSetup') : /'meals'/.test(e.message || '') ? t('mealsSetup') : e.message)
+    }
   }
   const removeStudent = async (s) => {
     if (!confirm(t('confirmDeleteStudent', { name: s.full_name }))) return
@@ -309,7 +318,8 @@ export default function Students() {
       // come in active rather than pending.
       if (!existing) { out.push({ ...blankStudent(), ...r, student_code: code, is_new: false, q4_full: false, status: 'active' }); added++; continue }
       const patch = {}
-      for (const [k, v] of Object.entries(r)) if (v && !existing[k]) patch[k] = k === 'student_code' ? code : v
+      // Not `active`: a Pending or Past student in the file would come back as Enrolled.
+      for (const [k, v] of Object.entries(r)) if (v && !existing[k] && k !== 'active') patch[k] = k === 'student_code' ? code : v
       // An earlier roster had these two a column out: emails under address, the address under phone.
       if ((existing.address || '').includes('@')) patch.address = r.address
       const bare = (v) => norm(v).replace(/[^\p{L}\p{N}]+/gu, '')
@@ -366,7 +376,12 @@ export default function Students() {
 
   // ---- families ----
   const saveFamily = async (f) => {
-    try { await db.families.save(f); await refresh(); setEditingFam(null); toast(t('familySaved', { name: f.name })) } catch (e) { toast.error(e.message) }
+    try {
+      // As for a student: only what was changed in the window (`editingFam` is the family as it opened).
+      if (!f.id) await db.families.save(f)
+      else { const fields = changedFields(f, editingFam); if (Object.keys(fields).length) await db.families.patch(f.id, fields) }
+      await refresh(); setEditingFam(null); toast(t('familySaved', { name: f.name }))
+    } catch (e) { toast.error(e.message) }
   }
   const removeFamily = async (f) => {
     if (!confirm(t('confirmDeleteFamily', { name: f.name }))) return
@@ -530,7 +545,7 @@ export default function Students() {
                         </td>
                         <td className="td hidden whitespace-nowrap pr-4 text-right text-xs sm:table-cell">
                           {openSteps.has(s.id) && <span className="chip mr-1 bg-sky-100 text-sky-800" title={t('obTitle')}>{t(openSteps.get(s.id) === 1 ? 'stepsOpenOne' : 'stepsOpen', { n: openSteps.get(s.id) })}</span>}
-                          {canEdit && (() => { const m = trialMailState(s, { today }); return m && !m.sent ? <TrialMailChip m={m} className="mr-1" /> : null })()}
+                          {canEdit && (() => { const m = trialMailState(s, { today, flagDays }); return m && !m.sent ? <TrialMailChip m={m} className="mr-1" /> : null })()}
                           {isPending(s) && <span className="chip mr-1 bg-amber-100 text-amber-700">{t('pending').toLowerCase()}</span>}
                           {canEdit && isPending(s) && !isTrial(s) && (
                             <button type="button" className="chip mr-1 gap-1 bg-teal-50 text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100" title={t('makeTrialHint')}

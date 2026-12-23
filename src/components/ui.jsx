@@ -23,7 +23,8 @@ export function TextInput({ value, onChange, ...rest }) {
 
 export function NumberInput({ value, onChange, ...rest }) {
   return (
-    <input className="input text-right" type="number" inputMode="decimal" value={value ?? ''}
+    // Scrolling the page with the pointer over a number box would change the number: it lets go instead.
+    <input className="input text-right" type="number" inputMode="decimal" value={value ?? ''} onWheel={(e) => e.currentTarget.blur()}
       onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} {...rest} />
   )
 }
@@ -301,4 +302,9 @@ export function BulletList({ items, onChange, disabled, placeholder = 'Add a lin
 
 export function Spinner() {
   return <div className="flex items-center justify-center p-10"><div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-pra-blue" /></div>
+}
+
+/** While a page's file is on its way. It shows after a moment, so a page that is already here does not flicker. */
+export function PageLoading() {
+  return <div className="show-late"><Spinner /></div>
 }

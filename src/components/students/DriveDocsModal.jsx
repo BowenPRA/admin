@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, FileQuestion, Minus } from 'lucide-react'
 import { useT } from '../../lib/i18n'
 import { useToast } from '../../lib/toast'
@@ -6,7 +6,7 @@ import { useData } from '../../lib/DataContext'
 import { LEVELS, SCHOOL_YEAR } from '../../lib/fees'
 import { statusOf } from '../../lib/studentRecords'
 import { NEEDED_KINDS, driveUrl, missingKinds, openId, toSort } from '../../lib/driveDocs'
-import { driveMessage, saveDocLink, useDriveDocs } from '../../lib/useDriveDocs'
+import { driveMessage, loadForms, saveDocLink, useDriveDocs } from '../../lib/useDriveDocs'
 import { Checkbox, Modal } from '../ui'
 import { CheckDriveButton, DocViewer } from './StudentDocuments'
 
@@ -25,6 +25,7 @@ export default function DriveDocsModal({ onClose, onOpenStudent }) {
   const [busy, setBusy] = useState(false)
   const [sorting, setSorting] = useState(null) // student id
   const stopSorting = useCallback(() => setSorting(null), [])
+  useEffect(() => { loadForms().catch(() => {}) }, [])
 
   const levelIndex = (l) => { const i = LEVELS.indexOf(l); return i < 0 ? 99 : i }
   const current = students.filter((s) => statusOf(s) !== 'inactive')

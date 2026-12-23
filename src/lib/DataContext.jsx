@@ -1,7 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
 import { db } from './db'
-import { normalizeSchedule } from './schedule'
 import { preparePhotos } from './report/photo'
 import { fillFormPhotos, formPhotoCandidates } from './studentPhoto'
 import { useAuth } from './AuthContext'
@@ -18,7 +17,7 @@ const STALE_MS = 2 * 60 * 1000
 const NO_ECA = { terms: [], activities: [], members: [], ready: false }
 const loadEca = () => Promise.all([db.eca.terms.list(), db.eca.activities.list(), db.eca.members.list()])
   .then(([terms, activities, members]) => ({ terms, activities, members, ready: true }))
-  .catch(() => NO_ECA)
+  .catch(() => null)
 
 export function DataProvider({ children }) {
   const [state, setState] = useState({ loading: true, error: null, families: [], students: [], teachers: [], travel: [], eca: NO_ECA, fees: null, calendar: null, reportSettings: null, schedule: null })
@@ -30,15 +29,16 @@ export function DataProvider({ children }) {
     try {
       const [families, students, fees, calendar, teachers, reportSettings, schedule, travel, eca] = await Promise.all([
         db.families.list(), db.students.list(), db.getFees(), db.getCalendar(),
-        db.teachers.list().catch(() => []), db.getReportSettings(), db.getSchedule().catch(() => normalizeSchedule(null)),
-        // Trips: none until supabase/updates-2026-10-01-travel.sql has run.
-        db.travel.list().catch(() => []),
+        // Teachers, trips and ECAs that cannot be read are null here, and what is on screen stays. The schedule
+        // is not let off: the built-in one in its place could be edited and saved over the real one.
+        db.teachers.list().catch(() => null), db.getReportSettings(), db.getSchedule(),
+        db.travel.list().catch(() => null),
         loadEca(),
       ])
       await preparePhotos(students.map((s) => s.photo)).catch(() => {})
       loadedAt.current = Date.now()
       const next = { families, students, teachers, travel, eca, fees, calendar, reportSettings, schedule }
-      setState((s) => ({ loading: false, error: null, ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, keep(s[k], v)])) }))
+      setState((s) => ({ loading: false, error: null, ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v === null ? s[k] : keep(s[k], v)])) }))
     } catch (e) {
       if (quiet !== true) setState((s) => ({ ...s, loading: false, error: e.message || String(e) }))
     }
@@ -53,7 +53,7 @@ export function DataProvider({ children }) {
   // After an ECA term, activity or list changes: only the ECAs are read again.
   const refreshEca = useCallback(async () => {
     const eca = await loadEca()
-    setState((s) => ({ ...s, eca: keep(s.eca, eca) }))
+    if (eca) setState((s) => ({ ...s, eca: keep(s.eca, eca) }))
   }, [])
 
   useEffect(() => { refresh() }, [refresh])

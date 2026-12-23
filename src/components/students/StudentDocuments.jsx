@@ -10,7 +10,7 @@ import { fmtDay, fmtMoment } from '../../lib/leads'
 import { foldName } from '../../lib/names'
 import { statusOf } from '../../lib/studentRecords'
 import { DOC_KINDS, LIST_KINDS, driveFolderUrl, drivePreviewUrl, driveUrl, missingKinds, openId, toSort } from '../../lib/driveDocs'
-import { checkDrive, driveMessage, refreshIfStale, saveDocLink, useDriveDocs } from '../../lib/useDriveDocs'
+import { checkDrive, driveMessage, loadForms, refreshIfStale, saveDocLink, useDriveDocs } from '../../lib/useDriveDocs'
 import { Modal } from '../ui'
 
 // A student's documents (lib/driveDocs.js): what is on the shared drive with their name on
@@ -141,6 +141,7 @@ export default function StudentDocuments({ student, onUsePhoto }) {
   const closeViewer = useCallback(() => setViewing(null), [])
   // A list older than half an hour is read again when this tab already holds a Drive token.
   useEffect(() => { if (loaded) refreshIfStale(me?.email) }, [loaded, me?.email])
+  useEffect(() => { loadForms(student.id).catch(() => {}) }, [student.id])
 
   const drive = (match.byStudent.get(student.id) || []).map((d) => ({ ...d, source: 'drive', name: d.file.name }))
   const fromWeb = web.get(student.id) || []

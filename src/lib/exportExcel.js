@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx'
 import { rowTotal } from './pricing'
 import { statusOf } from './studentRecords'
 import { LEVELS } from './fees'
@@ -6,8 +5,12 @@ import { programOf } from './program'
 import { downloadBlob } from './pdf'
 import { todayISO } from './money'
 
+// Fetched when a spreadsheet is read or made (400 KB).
+const loadXlsx = () => import('xlsx')
+
 // One workbook, four sheets: Invoices, Line items, Payments, Students.
-function invoiceWorkbook({ invoices, payments, students, families, calendar }) {
+async function invoiceWorkbook({ invoices, payments, students, families, calendar }) {
+  const XLSX = await loadXlsx()
   const famName = (id) => families.find((f) => f.id === id)?.name || ''
 
   const inv = invoices.map((i) => ({
@@ -56,13 +59,14 @@ function invoiceWorkbook({ invoices, payments, students, families, calendar }) {
 
 const today = todayISO
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const toBlob = (wb) => new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true })], { type: XLSX_TYPE })
+const toBlob = (XLSX, wb) => new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true })], { type: XLSX_TYPE })
 
-export function exportWorkbook(data) {
-  XLSX.writeFile(invoiceWorkbook(data), `PRA-invoices-${today()}.xlsx`)
+export async function exportWorkbook(data) {
+  const wb = await invoiceWorkbook(data)
+  ;(await loadXlsx()).writeFile(wb, `PRA-invoices-${today()}.xlsx`)
 }
 /** The same workbook as a file, for the folder export. */
-export const invoiceWorkbookBlob = (data) => toBlob(invoiceWorkbook(data))
+export const invoiceWorkbookBlob = async (data) => { const wb = await invoiceWorkbook(data); return toBlob(await loadXlsx(), wb) }
 
 // ---------------- Student list ----------------
 // The styled workbook (photos, linked tabs, locked sheets) is built in studentWorkbook.js.
@@ -83,7 +87,7 @@ export async function exportStudentList({ label = '', ...data }) {
 // Import students from a spreadsheet with columns like the school's roster
 // ("Họ và tên", "Tên thường gọi", ...). Returns plain objects; caller saves.
 export async function readRosterFile(file) {
-  const buf = await file.arrayBuffer()
+  const [XLSX, buf] = await Promise.all([loadXlsx(), file.arrayBuffer()])
   const wb = XLSX.read(buf)
   const ws = wb.Sheets[wb.SheetNames[0]]
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })

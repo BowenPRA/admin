@@ -11,7 +11,8 @@
 # (%APPDATA%\PRA\the-current-database.json), never in the repository.
 #
 # Each run writes the-current-YYYY-MM-DD-HHmm.dump (pg_dump custom format) to -Folder,
-# checks it with pg_restore --list and adds a line to backup-log.txt. Every copy is kept
+# reads the whole copy back with pg_restore, checks that adm_students is in it, and adds a
+# line to backup-log.txt (OK or FAILED, whatever went wrong). Every copy is kept
 # (about 2 MB each in October 2026); -Keep 30 would keep only the newest 30. The handbook chapter "Behind the scenes" says how to read a copy back.
 # Needs PostgreSQL 18's command-line tools (C:\Program Files\PostgreSQL\18\bin).
 # Plain ASCII on purpose: Windows PowerShell 5.1 reads files without a BOM as ANSI.
@@ -19,7 +20,8 @@
 param(
   [switch]$SetUp,
   [string]$Folder = 'C:\Users\sbowe\PRA Backups\Database',
-  [int]$Keep = 0
+  [int]$Keep = 0,
+  [int]$RetrySeconds = 60
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,38 +98,50 @@ if ($SetUp) {
   exit 0
 }
 
-if (-not (Test-Path $configPath)) {
-  Write-Host 'No saved connection. Run this script once with -SetUp.' -ForegroundColor Red
-  exit 1
-}
-$config = Get-Content $configPath -Raw | ConvertFrom-Json
-Set-PgPassword (ConvertTo-SecureString $config.password)
-
 New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 $name = 'the-current-{0}.dump' -f (Get-Date -Format 'yyyy-MM-dd-HHmm')
 $target = Join-Path $Folder $name
 $partial = "$target.partial"
 
 try {
+  # In the try, so that a missing or unreadable saved connection is in the log too.
+  if (-not (Test-Path $configPath)) { throw 'No saved connection. Run this script once with -SetUp.' }
+  $config = Get-Content $configPath -Raw | ConvertFrom-Json
+  Set-PgPassword (ConvertTo-SecureString $config.password)
   $pgDump = Find-PgTool 'pg_dump'
   $pgRestore = Find-PgTool 'pg_restore'
 
+  # A run that was cut off (the laptop shut down, the task was stopped) leaves only its
+  # half-written copy and no line in the log. Say so here, and clear it away.
+  foreach ($f in @(Get-ChildItem $Folder -Filter 'the-current-*.dump.partial' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-12) })) {
+    Remove-Item $f.FullName
+    Write-Log "FAILED  $($f.Name -replace '\.partial$', '')  cut off before it finished"
+  }
+
   Write-Host "Copying the database to $target ..."
   # The noon run often starts while the laptop is still waking up and has no network yet
-  # ("could not translate host name"), so that error is retried every minute, five times.
+  # ("could not translate host name"), and a connection can drop half-way ("server closed the
+  # connection unexpectedly"), so those are retried every minute, five times. So is a pg_dump
+  # that stopped without a word. A wrong password is not: Supabase blocks repeated tries.
+  $dropped = 'could not translate host name|server closed the connection|could not connect|connection refused|connection reset|timed? ?out|network is unreachable|no connection to the server|SSL (SYSCALL|connection)'
   for ($try = 1; $try -le 6; $try++) {
     $dump = Invoke-Native $pgDump @('--format=custom', '--no-password', '--dbname', $config.url, '--file', $partial)
-    if ($dump.Code -eq 0 -or ($dump.Output -join ' ') -notmatch 'could not translate host name') { break }
-    if ($try -lt 6) { Write-Host "No network yet; trying again in a minute ($try of 5)."; Start-Sleep -Seconds 60 }
+    $said = $dump.Output -join ' '
+    if ($dump.Code -eq 0 -or $said -match 'password' -or ($said.Trim() -and $said -notmatch $dropped)) { break }
+    if ($try -lt 6) { Write-Host "No network, or the connection dropped; trying again in a minute ($try of 5)."; Start-Sleep -Seconds $RetrySeconds }
   }
   if ($dump.Code -ne 0 -or -not (Test-Path $partial)) {
     throw ("pg_dump failed (exit {0}):`n{1}" -f $dump.Code, ($dump.Output -join "`n"))
   }
 
-  # A copy only counts once pg_restore can read its table of contents.
+  # A copy only counts once pg_restore has read all of it. --list alone reads only the table of
+  # contents at the front, and passes a copy that is cut short or damaged further in.
   $list = Invoke-Native $pgRestore @('--list', $partial)
   if ($list.Code -ne 0) { throw ("The copy could not be read back:`n{0}" -f ($list.Output -join "`n")) }
+  $whole = Invoke-Native $pgRestore @('--file=NUL', $partial)
+  if ($whole.Code -ne 0) { throw ("The copy is damaged and could not be read to the end:`n{0}" -f ($whole.Output -join "`n")) }
   $tables = @($list.Output | Where-Object { $_ -match ' TABLE DATA ' }).Count
+  if (-not ($list.Output -match ' TABLE DATA public adm_students ')) { throw "The copy has no adm_students table ($tables tables with data). Is this the right database?" }
   Move-Item -Path $partial -Destination $target
 
   $mb = [math]::Round((Get-Item $target).Length / 1MB, 1)

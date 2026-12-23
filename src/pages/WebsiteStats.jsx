@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpRight, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useL } from '../components/newsletter/bits'
 import { Card, Chip, Empty, PageHeader, Segmented } from '../components/ui'
-import { PERIODS, COUNTING_SINCE, fetchWebStats, byDay, change, pageName, sources, countryName, vietnameseShare } from '../lib/webStats'
+import { PERIODS, COUNTING_SINCE, fetchWebStats, byDay, change, comparable, pageName, sources, countryName, vietnameseShare } from '../lib/webStats'
 
 const CLOUDFLARE = 'https://dash.cloudflare.com/?to=/:account/web-analytics'
 const SHORT_LIST = 8
@@ -19,14 +19,17 @@ export default function WebsiteStats() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const cache = useRef(new Map())
+  const wanted = useRef(7) // the period on show: an answer for another one, arriving late, is only kept
 
   const load = useCallback((d, fresh = false) => {
-    if (!fresh && cache.current.has(d)) { setStats(cache.current.get(d)); setError(''); return }
+    wanted.current = d
+    if (!fresh && cache.current.has(d)) { setStats(cache.current.get(d)); setError(''); setLoading(false); return }
     setLoading(true)
+    const still = () => wanted.current === d
     fetchWebStats(d)
-      .then((s) => { cache.current.set(d, s); setStats(s); setError('') })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false))
+      .then((s) => { cache.current.set(d, s); if (still()) { setStats(s); setError('') } })
+      .catch((e) => { if (still()) setError(e.message) })
+      .finally(() => { if (still()) setLoading(false) })
   }, [])
   useEffect(() => { load(days) }, [days, load])
 
@@ -53,7 +56,7 @@ export default function WebsiteStats() {
 
       {stats && (
         // While another period loads, the old numbers stay, dimmed, so nothing jumps.
-        <div className={`space-y-5 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        <div className={`space-y-5 transition-opacity ${loading || stats.days !== days ? 'opacity-60' : ''}`}>
           <Tiles stats={stats} L={L} fmt={fmt} />
           {nothing
             ? <Empty text={L(`Nothing counted in the last ${stats.days} days yet. The counter has been on the website since ${fmtDate(COUNTING_SINCE, 'en')}.`, `Chưa có lượt truy cập nào trong ${stats.days} ngày qua. Bộ đếm có trên trang web từ ngày ${fmtDate(COUNTING_SINCE, 'vi')}.`)} />
@@ -93,10 +96,13 @@ function Tiles({ stats, L, fmt }) {
   const { totals, before, days } = stats
   const perVisit = totals.visits ? fmt(totals.views / totals.visits, { maximumFractionDigits: 1 }) : null
   const vi = vietnameseShare(stats.pages)
+  const delta = (k) => (comparable(stats)
+    ? <Delta now={totals[k]} before={before[k]} days={days} L={L} />
+    : L('Counting is too new to compare', 'Mới bắt đầu đếm nên chưa so sánh được'))
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Tile label={L('Visits', 'Lượt truy cập')} value={fmt(totals.visits)} delta={<Delta now={totals.visits} before={before.visits} days={days} L={L} />} />
-      <Tile label={L('Page views', 'Lượt xem trang')} value={fmt(totals.views)} delta={<Delta now={totals.views} before={before.views} days={days} L={L} />} />
+      <Tile label={L('Visits', 'Lượt truy cập')} value={fmt(totals.visits)} delta={delta('visits')} />
+      <Tile label={L('Page views', 'Lượt xem trang')} value={fmt(totals.views)} delta={delta('views')} />
       <Tile label={L('Pages per visit', 'Số trang mỗi lượt')} value={perVisit ?? '–'} note={L('How far people read', 'Mỗi lượt xem bao nhiêu trang')} />
       <Tile label={L('Read in Vietnamese', 'Đọc bằng tiếng Việt')} value={vi === null ? '–' : `${vi}%`} note={L('Of page views', 'Trên tổng lượt xem trang')} />
     </div>

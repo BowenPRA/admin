@@ -1,7 +1,7 @@
 import { CalendarDays, ExternalLink, Gamepad2, Link2, ListChecks, MonitorPlay, PencilRuler, Presentation, Printer } from 'lucide-react'
 import { fmtDay } from '../../lib/leads'
 import {
-  DEVICES, OUTPUTS, WANT_ICON, bookPagesOf, dayText, gameTypeText, homeworkText, dayTone, statusLabel, statusOf, useL, wantOf,
+  DEVICES, OUTPUTS, WANT_ICON, bookPagesOf, dayText, gameTypeText, homeworkText, dayTone, linkHref, statusLabel, statusOf, useL, wantOf,
 } from '../../lib/lessons'
 import { Avatar } from '../ui'
 import { PageStrip } from './BookPicker'
@@ -56,7 +56,7 @@ export function OutputButtons({ outputs }) {
           {shown.map((o) => {
             const Icon = OUTPUT_ICON[o.id]
             return (
-              <a key={o.id} href={outputs[o.id]} target="_blank" rel="noreferrer"
+              <a key={o.id} href={linkHref(outputs[o.id])} target="_blank" rel="noreferrer"
                 className={`flex min-h-[56px] items-center gap-2.5 rounded-xl px-4 py-3 text-[15px] font-bold shadow-sm transition-colors ${o.tone}`}>
                 <Icon size={20} className="flex-none" /><span className="flex-1 leading-tight">{lang === 'vi' ? o.vi : o.en}</span><ExternalLink size={14} className="flex-none opacity-70" />
               </a>
@@ -93,7 +93,7 @@ export function SourceSummary({ source, sources }) {
         <div className="flex items-start gap-2.5">
           <span className="mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-violet-100 text-violet-700"><Link2 size={16} /></span>
           <ul className="min-w-0 space-y-0.5 pt-1">
-            {links.map((l, i) => <li key={i} className="truncate"><a href={l} target="_blank" rel="noreferrer" className="text-sm font-medium text-pra-blue hover:underline">{l}</a></li>)}
+            {links.map((l, i) => <li key={i} className="truncate"><a href={linkHref(l)} target="_blank" rel="noreferrer" className="text-sm font-medium text-pra-blue hover:underline">{l}</a></li>)}
           </ul>
         </div>
       )}

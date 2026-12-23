@@ -17,11 +17,18 @@ export default function PrintReport() {
   const [params, setParams] = useSearchParams()
   const lang = params.get('lang') === 'vi' ? 'vi' : 'en'
   const { reportSettings: settings, teachers, schedule } = useData()
-  const [bundle, setBundle] = useState(null)
-  const [pdf, setPdf] = useState(null)
+  const [loaded, setLoaded] = useState(null)
+  const [made, setMade] = useState(null)
   const [err, setErr] = useState('')
+  // When only the address changes, another child's report or PDF is never shown or saved under this one.
+  const bundle = loaded?.report.id === id ? loaded : null
+  const pdf = made?.id === id ? made : null
 
-  useEffect(() => { loadReportBundle(id, settings).then(setBundle).catch((e) => setErr(e.message)) }, [id]) // eslint-disable-line react-hooks/exhaustive-deps -- load once
+  useEffect(() => {
+    let alive = true
+    loadReportBundle(id, settings).then((b) => { if (alive) setLoaded(b) }).catch((e) => { if (alive) setErr(e.message) })
+    return () => { alive = false }
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps -- load once
   useEffect(() => { if (bundle) document.title = reportFilename(bundle, lang).replace(/\.pdf$/, '') }, [bundle, lang])
   useEffect(() => {
     if (!bundle || !settings) return
@@ -31,11 +38,11 @@ export default function PrintReport() {
       .then(({ blob, checks }) => {
         if (!alive) return
         url = URL.createObjectURL(blob)
-        setPdf({ blob, url, lang, check: checks[0] })
+        setMade({ id, blob, url, lang, check: checks[0] })
       })
       .catch((e) => { if (alive) setErr(e.message || String(e)) })
     return () => { alive = false; if (url) URL.revokeObjectURL(url) }
-  }, [bundle, settings, teachers, schedule, lang])
+  }, [id, bundle, settings, teachers, schedule, lang])
 
   if (err) return <div className="p-8 text-red-600">{err}</div>
   if (!bundle || !settings) return <Spinner />

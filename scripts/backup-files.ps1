@@ -16,13 +16,15 @@
 # date, so later runs fetch only new or changed files. Nothing local is ever deleted: a file
 # deleted in Supabase stays, and when a file changes, the older copy is kept beside it as
 # <name>.before-YYYY-MM-DD-HHmm.<ext>. Each run checks every file in storage.objects against
-# the folder and adds one line per bucket to backup-log.txt.
+# the folder and adds one line per bucket to backup-log.txt; a run that could not start, or
+# found no files at all, adds a FAILED line.
 # Needs PostgreSQL 18's command-line tools (C:\Program Files\PostgreSQL\18\bin).
 # Plain ASCII on purpose: Windows PowerShell 5.1 reads files without a BOM as ANSI.
 
 param(
   [switch]$SetUp,
-  [string]$Folder = 'C:\Users\sbowe\PRA Backups\Files'
+  [string]$Folder = 'C:\Users\sbowe\PRA Backups\Files',
+  [int]$RetrySeconds = 60
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,14 +61,21 @@ function Get-PlainText([Security.SecureString]$secure) {
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
-# The Storage address comes from the database connection: postgres.<project>@... or db.<project>.supabase.co.
-if (-not (Test-Path $dbConfigPath)) {
-  Write-Host 'No saved database connection. Run backup-database.ps1 once with -SetUp first.' -ForegroundColor Red
+# A run that cannot start says so in the log as well: the scheduled run has nobody watching it.
+function Stop-Run([string]$why) {
+  Write-Host $why -ForegroundColor Red
+  if (-not $SetUp) {
+    New-Item -ItemType Directory -Force -Path $Folder | Out-Null
+    Write-Log "FAILED  $why"
+  }
   exit 1
 }
+
+# The Storage address comes from the database connection: postgres.<project>@... or db.<project>.supabase.co.
+if (-not (Test-Path $dbConfigPath)) { Stop-Run 'No saved database connection. Run backup-database.ps1 once with -SetUp first.' }
 $dbConfig = Get-Content $dbConfigPath -Raw | ConvertFrom-Json
 $m = [regex]::Match($dbConfig.url, '^postgres(?:ql)?://(?:postgres\.([a-z0-9]+)@|[^@]*@db\.([a-z0-9]+)\.supabase\.co)')
-if (-not $m.Success) { throw "Cannot tell the Supabase project from $($dbConfig.url)." }
+if (-not $m.Success) { Stop-Run 'Cannot tell the Supabase project from the saved database connection. Run backup-database.ps1 with -SetUp again.' }
 $project = $m.Groups[1].Value + $m.Groups[2].Value
 $storage = "https://$project.supabase.co/storage/v1"
 
@@ -105,10 +114,7 @@ if ($SetUp) {
   exit 0
 }
 
-if (-not (Test-Path $configPath)) {
-  Write-Host 'No saved key. Run this script once with -SetUp.' -ForegroundColor Red
-  exit 1
-}
+if (-not (Test-Path $configPath)) { Stop-Run 'No saved key. Run this script once with -SetUp.' }
 $config = Get-Content $configPath -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 $listFile = Join-Path $env:TEMP ('pra-storage-objects-{0}.csv' -f $PID)
@@ -123,10 +129,20 @@ try {
   $sql = "select bucket_id, name, (metadata->>'size')::bigint as size, " +
          "to_char(coalesce(updated_at, created_at) at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as updated " +
          "from storage.objects order by bucket_id, name"
-  $list = Invoke-Native (Find-PgTool 'psql') @('--no-password', '--no-psqlrc', '--csv', '--dbname', $dbConfig.url, '--command', $sql, '--output', $listFile)
+  # No network yet, or a dropped connection: tried again every minute, five times, as in backup-database.ps1.
+  $psql = Find-PgTool 'psql'
+  $dropped = 'could not translate host name|server closed the connection|could not connect|connection refused|connection reset|timed? ?out|network is unreachable|no connection to the server|SSL (SYSCALL|connection)'
+  for ($try = 1; $try -le 6; $try++) {
+    $list = Invoke-Native $psql @('--no-password', '--no-psqlrc', '--csv', '--dbname', $dbConfig.url, '--command', $sql, '--output', $listFile)
+    $said = $list.Output -join ' '
+    if ($list.Code -eq 0 -or $said -match 'password' -or $said -notmatch $dropped) { break }
+    if ($try -lt 6) { Write-Host "No network, or the connection dropped; trying again in a minute ($try of 5)."; Start-Sleep -Seconds $RetrySeconds }
+  }
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
   if ($list.Code -ne 0) { throw ("Could not read the file list from the database:`n{0}" -f ($list.Output -join "`n")) }
   $objects = @(Get-Content $listFile -Encoding UTF8 | ConvertFrom-Csv)
+  # Never "all 0 files are there": an empty list means the wrong database, or Supabase changed.
+  if (-not $objects.Count) { throw 'The database listed no files at all, so nothing was checked or copied.' }
   $bucketFolder = @{}
   foreach ($o in $objects) {
     $o.size = if ($o.size) { [long]$o.size } else { -1 }

@@ -10,9 +10,11 @@ export const VN_CHARS = /[ăâđêôơưĂÂĐÊÔƠƯàáảãạằắẳẵ�
 export function emailsOf(s) {
   return String(s.parents_email || '').split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => e.includes('@'))
 }
-function phoneOf(s) {
-  const p = String(s.parent_phone || '').replace(/[^\d]/g, '')
-  return p.length >= 9 ? p : ''
+/** The numbers in the phone box, which may hold both parents': [{ key: digits, +84 as 0; text: as typed }]. */
+function phonesOf(s) {
+  return String(s.parent_phone || '').split(/[|,;/\n]+/)
+    .map((text) => ({ text: text.trim(), key: text.replace(/\D/g, '').replace(/^(00)?84(?=\d{9}$)/, '0') }))
+    .filter((p) => p.key.length >= 9)
 }
 
 /** Vietnamese-speaking family? True when every child's name reads as Vietnamese. */
@@ -46,7 +48,7 @@ export function proposeFamilies(students, families) {
 
   const byKey = new Map()
   active.forEach((s) => {
-    const keys = [...emailsOf(s).map((e) => `e:${e}`), ...(phoneOf(s) ? [`p:${phoneOf(s)}`] : [])]
+    const keys = [...emailsOf(s).map((e) => `e:${e}`), ...phonesOf(s).map((p) => `p:${p.key}`)]
     keys.forEach((k) => { if (byKey.has(k)) union(s.id, byKey.get(k)); else byKey.set(k, s.id) })
     // children already in the same family stay together
     if (s.family_id) { const k = `f:${s.family_id}`; if (byKey.has(k)) union(s.id, byKey.get(k)); else byKey.set(k, s.id) }
@@ -63,7 +65,7 @@ export function proposeFamilies(students, families) {
     if (!loose.length) continue
     if (placed) { attach.push({ familyId: placed.family_id, familyName: famById[placed.family_id].name, studentIds: loose.map((k) => k.id), names: loose.map((k) => k.nickname || k.full_name) }); continue }
     const emails = [...new Set(kids.flatMap(emailsOf))]
-    const phones = [...new Set(kids.map(phoneOf).filter(Boolean))]
+    const phones = kids.flatMap(phonesOf).filter((p, i, all) => all.findIndex((x) => x.key === p.key) === i).map((p) => p.text)
     create.push({
       name: familyNameFor(kids), email: emails.join(', '), phone: phones.join(', '),
       language: looksVietnamese(kids) ? 'vi' : 'en',

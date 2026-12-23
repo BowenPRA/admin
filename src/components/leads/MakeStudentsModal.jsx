@@ -1,32 +1,37 @@
 import { useMemo, useRef, useState } from 'react'
 import { Plus, X, UserPlus } from 'lucide-react'
-import { db, dbMode } from '../../lib/db'
+import { db, dbMode, genId } from '../../lib/db'
 import { LEVELS } from '../../lib/fees'
 import { suggestClass } from '../../lib/placement'
 import { blankStudent } from '../../lib/studentRecords'
 import { familyNameFor, looksVietnamese } from '../../lib/families'
-import { childrenFromLead, emailsOf, fmtDay, todayIso, STAGES, stageOf } from '../../lib/leads'
+import { childrenToMake, emailsOf, familiesOfLead, fmtDay, studentsOfLead, todayIso, STAGES, stageOf } from '../../lib/leads'
 import { startedBy } from '../../lib/onboarding'
 import { Field, TextInput, Select, Modal } from '../ui'
 import EmailSlip from '../EmailSlip'
 
-const famEmails = (f) => [...emailsOf(f.email), ...(Array.isArray(f.contacts) ? f.contacts.map((c) => String(c.email || '').toLowerCase()).filter(Boolean) : [])]
 const notAName = (v) => !v || /not yet known|chưa biết/i.test(v)
 
 /**
  * Makes the pending student(s) and the family for a family on the Leads list, in one
  * step, filled in from what the lead holds. Every student keeps the lead's id, so the
- * two stay linked. A family already in The Current with one of the lead's addresses is
- * used instead of making a second one. `onDone(students)` gets the students made.
+ * two stay linked. A family already in The Current (the lead's students are in it, or it has
+ * one of the lead's addresses) is used instead of making a second one, and children who
+ * have a record already are not offered again. `onDone(students, …)` gets the students made.
  */
 export default function MakeStudentsModal({ lead, students, families, schoolYear, me, onClose, onDone, t, lang }) {
   const emails = emailsOf(lead.email)
-  const existing = useMemo(() => families.filter((f) => famEmails(f).some((e) => emails.includes(e))), [families]) // eslint-disable-line react-hooks/exhaustive-deps
+  const existing = useMemo(() => familiesOfLead(lead, students, families), [lead, students, families])
   const [familyId, setFamilyId] = useState(existing[0]?.id || '__new')
-  const [rows, setRows] = useState(() => childrenFromLead(lead).map((c) => {
-    const g = c.dob ? suggestClass({ dob: c.dob }, students, schoolYear) : null
-    return { name: c.name, dob: c.dob, note: c.note, level: g?.level || (lead.program === 'nursery' ? 'Nursery' : ''), start: '' }
-  }))
+  // Each child has its id from the start, so a second try after a failed one saves the same
+  // record again instead of making another (the first try may have reached the database).
+  const [rows, setRows] = useState(() => {
+    const { linked, matched } = studentsOfLead(lead, students, families)
+    return childrenToMake(lead, [...linked, ...matched]).map((c) => {
+      const g = c.dob ? suggestClass({ dob: c.dob }, students, schoolYear) : null
+      return { id: genId(), name: c.name, dob: c.dob, note: c.note, level: g?.level || (lead.program === 'nursery' ? 'Nursery' : ''), start: '' }
+    })
+  })
   const [email, setEmail] = useState(emails.join(', '))
   const [language, setLanguage] = useState('en')
   const [famName, setFamName] = useState('')
@@ -36,6 +41,7 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
   const [err, setErr] = useState('')
   // A family made on a try that then failed is used again on the next try, not made twice (as in Students.jsx).
   const newFamily = useRef(null)
+  const newFamilyId = useRef(null)
 
   const setRow = (i, k) => (v) => setRows((cur) => cur.map((r, j) => {
     if (j !== i) return r
@@ -58,8 +64,9 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
       if (fid === '__new') {
         const parent = notAName(lead.family) ? '' : lead.family
         const contacts = (addresses.length ? addresses : ['']).map((e, i) => ({ name: i === 0 ? parent : '', relation: '', email: e, phone: i === 0 ? lead.phone || '' : '' })).filter((c) => c.name || c.email || c.phone)
+        newFamilyId.current ||= genId()
         newFamily.current ||= (await db.families.save({
-          name: famName.trim() || defaultFamName, email: addresses.join(', '), phone: lead.phone || '', language,
+          id: newFamilyId.current, name: famName.trim() || defaultFamName, email: addresses.join(', '), phone: lead.phone || '', language,
           notes: t('mkFamilyNote', { date: fmtDay(todayIso()) }), contacts,
         })).id
         fid = newFamily.current
@@ -70,7 +77,7 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
       const pool = [...students]
       const made = named.map((r) => {
         const s = {
-          ...blankStudent(pool), ...(dbMode === 'local' ? {} : { student_code: '' }), full_name: r.name.trim(), dob: r.dob || null, level: r.level,
+          ...blankStudent(pool), id: r.id, ...(dbMode === 'local' ? {} : { student_code: '' }), full_name: r.name.trim(), dob: r.dob || null, level: r.level,
           program: lead.program === 'global' ? 'global' : 'regular', family_id: fid,
           start_date: r.start || '', parents_email: addresses.join(', '), parent_phone: lead.phone || '',
           lead_id: lead.id, onboarding: startedBy(me?.email, { from: 'lead' }),
@@ -80,12 +87,16 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
         return s
       })
       const saved = await db.students.saveMany(made)
-      newFamily.current = null
       // Before the 2 October database file has run, db.js saves the students without the lead
       // link and the checklist: they come back without lead_id, and the page says so.
       const notLinked = saved.some((x) => !('lead_id' in x))
-      if (stage !== lead.stage || lead.archived) await db.leads.patch(lead.id, { stage, archived: false, updated_by: me?.email || null })
-      await onDone(saved, { stage, notLinked })
+      // The records are made by now. If only the stage cannot be saved, the window still closes and
+      // the page says so: an error here with the button still on would make the children again.
+      let stageError = ''
+      if (stage !== lead.stage || lead.archived) {
+        try { await db.leads.patch(lead.id, { stage, archived: false, updated_by: me?.email || null }) } catch (e) { stageError = e.message || String(e) }
+      }
+      await onDone(saved, { stage, notLinked, stageError })
     } catch (e) { setErr(e.message || String(e)) } finally { setBusy(false) }
   }
 
@@ -133,7 +144,7 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
           {lead.children && <p className="mb-2 text-xs text-slate-500">{t('mkFromLead', { text: lead.children })}</p>}
           <div className="space-y-2">
             {rows.map((r, i) => (
-              <div key={i} className="grid gap-2 rounded-xl border border-slate-200 p-2.5 sm:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
+              <div key={r.id} className="grid gap-2 rounded-xl border border-slate-200 p-2.5 sm:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
                 <Field label={t('fullName')}><TextInput value={r.name} onChange={setRow(i, 'name')} autoFocus={i === 0} /></Field>
                 <Field label={t('dob')}><TextInput type="date" value={r.dob} onChange={setRow(i, 'dob')} /></Field>
                 <Field label={t('yearGroup')}><Select value={r.level} onChange={setRow(i, 'level')} options={[{ value: '', label: '—' }, ...LEVELS.map((l) => ({ value: l, label: l }))]} /></Field>
@@ -143,7 +154,7 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
               </div>
             ))}
           </div>
-          <button type="button" className="btn-secondary mt-2 text-xs" onClick={() => setRows((cur) => [...cur, { name: '', dob: '', note: '', level: '', start: '' }])}><Plus size={14} /> {t('addChild')}</button>
+          <button type="button" className="btn-secondary mt-2 text-xs" onClick={() => setRows((cur) => [...cur, { id: genId(), name: '', dob: '', note: '', level: '', start: '' }])}><Plus size={14} /> {t('addChild')}</button>
           <p className="mt-2 text-xs text-slate-500">{t('mkDobHint')}</p>
           {lead.timing && <p className="text-xs text-slate-500">{t('mkTiming', { text: lead.timing })}</p>}
         </section>

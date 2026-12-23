@@ -37,7 +37,8 @@ export default function SendInvoiceModal({ onClose, inv, fees, defaultTo, onDraf
     if (gmailConfigured) {
       await getToken()
       const d = await draftInvoice({ inv, fees, to: to.trim(), cc: cc.trim(), subject, text })
-      await onDrafted?.(d)
+      // The draft is in Gmail by now: if it cannot be noted on the invoice, say so, and close, so it is not made twice.
+      try { await onDrafted?.(d) } catch (e) { toast.error(e.message || String(e)) }
       toast(t('draftSaved'))
     } else {
       // Gmail not connected: save the PDF and open a Gmail message (Gmail keeps

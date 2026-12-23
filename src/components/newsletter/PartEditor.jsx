@@ -158,7 +158,7 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
           </label>
         )}
         {office && ['story', 'photos', 'quote', 'press'].includes(part.type) && (
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600" title={L('In the email and the PDF, never on the public page', 'Có trong email và PDF, không đăng lên trang web')}>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600" title={L('In the email only, never on the public page or in the PDFs', 'Chỉ có trong email, không có trên trang web và trong PDF')}>
             <input type="checkbox" checked={part.public === false} onChange={(e) => onPatch({ public: !e.target.checked })} />{L('Families only', 'Chỉ gửi gia đình')}
           </label>
         )}

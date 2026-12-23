@@ -250,7 +250,8 @@ export function invoicePdfDefinition({ doc, fees, number, issueDate, dueDate, st
     }
     if (s.note) extra.push({ text: s.note, fontSize: 7.2 * k, italics: true, color: C.muted, margin: [0, 3 * k, 0, 0] })
 
-    return { stack: [title, table, ...extra], unbreakable: true, margin: [0, 0, 0, gap] }
+    // Kept on one page, but only when it can be: pdfmake drops what goes past the first page of an unbreakable block.
+    return { stack: [title, table, ...extra], ...(s.rows.length <= 40 && { unbreakable: true }), margin: [0, 0, 0, gap] }
   }
 
   // ---------- Summary ----------

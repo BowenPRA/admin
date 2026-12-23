@@ -72,6 +72,28 @@ export const looksOf = (photo) => (onWebsite(photo) ? [photo.look] : LOOKS.filte
 /** The keys a photo has in Storage (none once it is on the website). */
 export const storageKeys = (photo) => Object.values(photo?.files || {}).filter((v) => typeof v === 'string' && /\.jpg$/.test(v) && !/^https?:/.test(v))
 
+/** Photos added in the tab are numbered from here up (p5001), clear of the numbers the laptop's library gives. */
+export const TAB_CODES = 5000
+export const codeNumber = (code) => Number(String(code || '').replace(/^p/, '')) || 0
+
+/**
+ * Was this photo added in the tab (Add photos) rather than packaged on the laptop? The laptop
+ * does not have it, and before the numbers were kept apart the same number (p0001) could be a
+ * different photo there. An event made in the tab keeps made_in_tab until a package replaces its notes.
+ */
+export const fromTab = (event, photo) => !!event?.notes?.made_in_tab || !!photo?.tags?.drive_id || !!photo?.tags?.file_size || codeNumber(photo?.code) > TAB_CODES
+
+/**
+ * These photos as the database has them now, in the same order, without any that are gone. The
+ * page may have been open for hours: someone else, or the photo routine, may have unchecked or
+ * delisted one, chosen another look or added looks since.
+ */
+export async function freshPhotos(photos) {
+  const rows = (await Promise.all([...new Set(photos.map((p) => p.event_id))].map((id) => db.eventPhotos.list(id)))).flat()
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  return photos.map((p) => byId.get(p.id)).filter(Boolean)
+}
+
 // Offline, the pictures brought in from Drive (drivePhotos.js) live in this tab only: key -> blob link.
 export const offlinePictures = new Map()
 
@@ -108,20 +130,31 @@ export const thumbKeys = (photos) => photos.flatMap((p) => LOOKS.map((l) => file
  * Ask stillPublic() first: a photo on the website must keep its record until the website has dropped it.
  */
 export async function removePhoto(photo) {
-  if (hasSupabase) {
-    const keys = storageKeys(photo)
-    const { error } = keys.length ? await supabase.storage.from(BUCKET).remove(keys) : {}
-    if (error) throw photoError(error)
-  }
+  // Read again: the photo routine may have added looks since the page was opened.
+  const [now = photo] = await freshPhotos([photo])
+  await removeKeys(storageKeys(now))
   await db.eventPhotos.remove(photo.id)
 }
 
-/** Removes an event with its photos and posts. Ask stillPublic() first, as for one photo. */
-export async function removeEvent(event, photos) {
-  if (hasSupabase && allKeys(photos).length) {
-    const { error } = await supabase.storage.from(BUCKET).remove(allKeys(photos))
+/** Every file in an event's folder in Storage, with or without a photo record. */
+async function folderKeys(slug) {
+  if (!hasSupabase || !slug) return []
+  const keys = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from(BUCKET).list(slug, { limit: 1000, offset })
     if (error) throw photoError(error)
+    keys.push(...(data || []).filter((f) => f.id).map((f) => `${slug}/${f.name}`)) // a folder has no id
+    if (!data || data.length < 1000) return keys
   }
+}
+
+/**
+ * Removes an event with its photos and posts. Ask stillPublic() first, as for one photo.
+ * Its whole folder goes, so looks made since the page was opened, and pictures sent by an
+ * upload that stopped half way, are not left in Storage with nothing pointing at them.
+ */
+export async function removeEvent(event, photos) {
+  await removeKeys([...new Set([...allKeys(photos), ...await folderKeys(event.slug)])])
   await db.photoEvents.remove(event.id)
 }
 
@@ -287,21 +320,33 @@ export function finishPlan(photos) {
 }
 
 /**
+ * Changes a photo's record, then deletes the pictures it no longer points at. The record comes
+ * first: a photo must never point at a picture that has gone. If the pictures cannot be deleted
+ * the record points at them again, or nothing would know they are there and they could never be freed.
+ */
+async function letGo(photo, fields, keys) {
+  const row = await db.eventPhotos.patch(photo.id, fields)
+  try { await removeKeys(keys) } catch (e) {
+    await db.eventPhotos.patch(photo.id, Object.fromEntries(Object.keys(fields).map((k) => [k, photo[k] ?? null]))).catch(() => {})
+    throw e
+  }
+  return row
+}
+
+/**
  * Keeps the chosen look of every photo and deletes the other looks from Storage.
  * Uploading the event again from the laptop brings every look back.
  * @returns {Promise<{ photos: object[], removed: number }>} the photos as they are now
  */
 export async function finishEvent(photos) {
-  const plan = finishPlan(photos)
+  const now = await freshPhotos(photos)
+  const plan = finishPlan(now)
   const out = new Map()
   for (const r of plan.rows) {
     if (!r.drop.length) continue
-    // The record first: a photo must never point at a picture that has gone.
-    const row = await db.eventPhotos.patch(r.photo.id, { files: r.keep, look: r.look })
-    out.set(r.photo.id, row)
-    await removeKeys(r.drop)
+    out.set(r.photo.id, await letGo(r.photo, { files: r.keep, look: r.look }, r.drop))
   }
-  return { photos: photos.map((p) => out.get(p.id) || p), removed: plan.drop }
+  return { photos: now.map((p) => out.get(p.id) || p), removed: plan.drop }
 }
 
 const plainSlug = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -319,9 +364,13 @@ export function websiteSlug(event, photo, taken = []) {
 /** May this photo go on the public website? Only when it is in the album and has been checked. */
 export const canPublish = (photo) => photo.listed !== false && !!photo.cleared
 
-/** The file the laptop needs to put the chosen photos on the website. */
+/**
+ * The file the laptop needs to put the chosen photos on the website. Its script takes each picture
+ * from the photo library by the event's date and the photo's number, so photos added in the tab are
+ * left out: under their number the library has nothing, or another photo that nobody has checked.
+ */
 export function websiteList(event, photos) {
-  const chosen = photos.filter((p) => p.website?.want && p.website?.slug && canPublish(p)).sort((a, b) => (a.seq || 999) - (b.seq || 999))
+  const chosen = photos.filter((p) => p.website?.want && p.website?.slug && canPublish(p) && !fromTab(event, p)).sort((a, b) => (a.seq || 999) - (b.seq || 999))
   const was = photos.filter((p) => p.website?.slug && !(p.website?.want && canPublish(p)))
   const publicTags = (p) => ['stage', 'activity', 'setting'].flatMap((g) => tagValues(p, g))
   return {
@@ -351,6 +400,10 @@ const loads = (url) => new Promise((resolve) => {
 export async function stillPublic(photos) {
   const sent = photos.filter((p) => p.website?.slug)
   const live = await Promise.all(sent.map((p) => !!p.website.want || loads(webUrl(p.website.slug, (p.files?.sizes || webSizes(p.width || 480))[0]))))
+  // A picture also fails to load when the website cannot be reached at all. That is not "gone".
+  if (live.includes(false) && !(await fetch(`${WEBSITE_URL}/`, { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false))) {
+    throw new Error('The website could not be reached, so The Current cannot tell whether a photo is still on it. Nothing was removed. Try again in a few minutes.')
+  }
   return sent.filter((p, i) => live[i])
 }
 
@@ -360,7 +413,8 @@ export async function stillPublic(photos) {
  * @returns {Promise<{ photos: object[], moved: number, waiting: string[] }>}
  */
 export async function moveToWebsite(photos, step = () => {}) {
-  const todo = photos.filter((p) => p.website?.want && p.website?.slug && canPublish(p) && !onWebsite(p))
+  const now = await freshPhotos(photos)
+  const todo = now.filter((p) => p.website?.want && p.website?.slug && canPublish(p) && !onWebsite(p))
   const out = new Map()
   const waiting = []
   let moved = 0
@@ -369,14 +423,11 @@ export async function moveToWebsite(photos, step = () => {}) {
     const sizes = webSizes(p.width)
     const there = (await Promise.all(sizes.map((s) => loads(webUrl(p.website.slug, s))))).every(Boolean)
     if (!there) { waiting.push(p.title || p.code); continue }
-    const keys = storageKeys(p)
-    const row = await db.eventPhotos.patch(p.id, { files: { web: p.website.slug, sizes }, website: { ...p.website, moved_on: todayISO() } })
-    out.set(p.id, row)
-    await removeKeys(keys)
+    out.set(p.id, await letGo(p, { files: { web: p.website.slug, sizes }, website: { ...p.website, moved_on: todayISO() } }, storageKeys(p)))
     moved++
   }
   step({ done: todo.length, total: todo.length })
-  return { photos: photos.map((p) => out.get(p.id) || p), moved, waiting }
+  return { photos: now.map((p) => out.get(p.id) || p), moved, waiting }
 }
 
 /** The chip colour for a score out of 10. */

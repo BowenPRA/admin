@@ -108,7 +108,15 @@ const upsert = (table, rows, conflict) => rest('POST', `${table}?on_conflict=${c
 
 try {
   // 1. The event. Its description is only written the first time unless --replace-text.
-  const was = (await rest('GET', `adm_photo_events?slug=eq.${encodeURIComponent(event.slug)}&select=id,description`))[0]
+  const was = (await rest('GET', `adm_photo_events?slug=eq.${encodeURIComponent(event.slug)}&select=id,description,notes`))[0]
+  // Photos added in the tab used to be numbered like the library's own. A package with those numbers would
+  // put other pictures under them and keep their sign-off (refuseClash in src/lib/eventUpload.js is the same rule).
+  if (was) {
+    const codes = new Set(photos.map((p) => p.code))
+    const clash = (await rest('GET', `adm_event_photos?event_id=eq.${was.id}&select=code,tags`))
+      .filter((r) => codes.has(r.code) && (was.notes?.made_in_tab || r.tags?.drive_id || r.tags?.file_size)).map((r) => r.code).sort()
+    if (clash.length) throw new Error(`Nothing was sent. ${clash.length} photos added to this album in the Photos tab have the same numbers as other photos in this folder: ${clash.join(' ')}. Remove them from the album first, or package the event under another name.`)
+  }
   const evRow = { ...event, updated_at: new Date().toISOString() }
   if (was && !replaceText) delete evRow.description
   const [ev] = await upsert('adm_photo_events', [evRow], 'slug')

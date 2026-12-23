@@ -20,7 +20,7 @@ export default function FamilyModal({ value, onClose, onSave, onDelete, kids = [
   const save = async (e) => {
     e?.preventDefault()
     if (!f.name.trim()) return
-    const contacts = f.contacts.map((c) => ({ ...c, email: c.email.trim(), phone: c.phone.trim(), name: c.name.trim() })).filter((c) => c.name || c.email || c.phone)
+    const contacts = f.contacts.map((c) => ({ ...c, email: (c.email || '').trim(), phone: (c.phone || '').trim(), name: (c.name || '').trim() })).filter((c) => c.name || c.email || c.phone)
     // `email` / `phone` stay filled in because invoices are sent to family.email.
     const email = [...new Set(contacts.map((c) => c.email.toLowerCase()).filter((x) => x.includes('@')))].join(', ')
     const phone = contacts.filter((c) => c.phone).map((c) => (c.relation ? `${c.relation}: ${c.phone}` : c.phone)).join(' | ')

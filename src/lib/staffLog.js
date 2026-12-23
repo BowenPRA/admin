@@ -78,12 +78,19 @@ export const STATUS_LONG = {
 }
 export const isAway = (status) => !!STATUS_OF[status]?.away
 
-/** Minutes late (time in after the usual start), or 0. */
+/**
+ * Minutes late (time in after the usual start), or 0. On a half day, someone who
+ * comes in from midday (or the middle of their usual hours, if that is earlier)
+ * works the second half: they are not late.
+ */
 export function lateBy(person, mark) {
   if (!mark || !['in', 'half'].includes(mark.status)) return 0
   const a = minutesOf(mark.time_in)
   const b = minutesOf(person?.usual_in)
-  return a != null && b != null && a > b ? a - b : 0
+  if (a == null || b == null || a <= b) return 0
+  const end = minutesOf(person?.usual_out)
+  const secondHalf = Math.min(12 * 60, end != null && end > b ? (b + end) / 2 : 12 * 60)
+  return mark.status === 'half' && a >= secondHalf ? 0 : a - b
 }
 
 // ---- People ----
@@ -94,8 +101,12 @@ export const JOBS = [
   ['Cleaning', 'Tạp vụ'], ['Security', 'Bảo vệ'], ['Driver', 'Tài xế'], ['Maintenance', 'Bảo trì'],
 ]
 const JOB_ORDER = JOBS.map(([en]) => en.toLowerCase())
+// The Job box suggests in the app's language, so a job is saved as 'Kitchen' or as 'Nhà bếp': both are the same job.
+const jobOf = (job) => { const v = String(job || '').trim().normalize('NFC').toLowerCase(); return JOBS.find((pair) => pair.some((x) => x.normalize('NFC').toLowerCase() === v)) }
+/** 'kitchen' for 'Kitchen' and for 'Nhà bếp'; any other job as typed, in small letters. */
+export const jobKey = (job) => (jobOf(job)?.[0] || String(job || '').trim()).toLowerCase()
 /** The job in the app's language when it is one of the suggestions. */
-export const jobLabel = (job, lang) => { const j = JOBS.find(([en]) => en.toLowerCase() === String(job || '').trim().toLowerCase()); return j ? (lang === 'vi' ? j[1] : j[0]) : String(job || '').trim() }
+export const jobLabel = (job, lang) => { const j = jobOf(job); return j ? (lang === 'vi' ? j[1] : j[0]) : String(job || '').trim() }
 
 /** 'Mr. David' */
 export const staffName = (p) => [String(p?.title || '').trim(), String(p?.name || '').trim()].filter(Boolean).join(' ')
@@ -104,7 +115,7 @@ export const worksOn = (p, iso) => (Array.isArray(p?.work_days) && p.work_days.l
 
 /** Teachers first, then assistants, the office and the rest; by name within each. People who have left go last. */
 export function sortStaff(list) {
-  const rank = (p) => { const i = JOB_ORDER.indexOf(String(p.job || '').trim().toLowerCase()); return i < 0 ? JOB_ORDER.length : i }
+  const rank = (p) => { const i = JOB_ORDER.indexOf(jobKey(p.job)); return i < 0 ? JOB_ORDER.length : i }
   return [...list].sort((a, b) => (a.active === false) - (b.active === false) || rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || '')))
 }
 
@@ -159,6 +170,16 @@ export const cleanMark = (m) => ({
   staff_id: m.staff_id, on_date: m.on_date, status: m.status || 'in',
   time_in: timeValue(m.time_in) || null, time_out: timeValue(m.time_out) || null, note: String(m.note || '').trim() || null,
 })
+
+/**
+ * Only what was changed on a person's day, ready to save: the rest of the mark
+ * stays as it is in the database, whatever this page loaded earlier, so two
+ * people working on one day keep each other's times and notes.
+ */
+export function markPatch(staffId, date, patch) {
+  const clean = cleanMark(patch)
+  return { staff_id: staffId, on_date: date, ...Object.fromEntries(['status', 'time_in', 'time_out', 'note'].filter((k) => k in patch).map((k) => [k, clean[k]])) }
+}
 
 // ---- A month ----
 /**

@@ -7,8 +7,8 @@ import { useData } from '../lib/DataContext'
 import { useToast } from '../lib/toast'
 import { splitSubjectKey } from '../data/staff'
 import {
-  QUEUE_TABS, TEACHER_GROUPS, allClasses, blankRequest, byClass, byNeeded, byNewest, canDeleteRequest, className, countByStatus,
-  inLessonsPilot, lessonsError, myClasses, nextPreview, nextRequest, profileFilled, requestTitle, statusLabel, statusOf, teacherName, teachersOf, useL,
+  QUEUE_TABS, TEACHER_GROUPS, allClasses, blankRequest, byClass, byNeeded, byNewest, canDeleteRequest, canEditRequest, className, countByStatus,
+  inLessonsPilot, lessonsError, mergeFields, myClasses, nextPreview, nextRequest, profileFilled, requestTitle, statusLabel, statusOf, teacherName, teachersOf, useL,
 } from '../lib/lessons'
 import { removeLessonFiles } from '../lib/lessonFiles'
 import { Card, Empty, PageHeader, SearchInput, Segmented, Spinner } from '../components/ui'
@@ -169,17 +169,25 @@ export default function Lessons() {
   const shown = (openId && rows?.find((x) => x.id === openId)) || (wanted && rows?.find((x) => String(x.number) === wanted)) || null
   const closeView = () => { setOpenId(null); if (wanted) setParams({}, { replace: true }) }
 
+  // A change that was refused is often on a request that has moved on since the page opened
+  // (the builder started it, the teacher answered): read the list again so the page shows where it is.
+  const refresh = () => db.lessons.list().then((list) => setState((st) => ({ ...st, rows: list }))).catch(() => {})
   const run = async (id, fn) => {
     setSaving(id)
-    try { return await fn() } catch (e) { toast.error(lessonsError(e)); return null } finally { setSaving('') }
+    try { return await fn() } catch (e) { toast.error(lessonsError(e)); refresh(); return null } finally { setSaving('') }
   }
   const saveRequest = (row, isNew) => run(row.id, async () => {
     const saved = isNew
       ? await db.lessons.save({ ...row, created_by: myEmail, updated_by: myEmail })
       : await db.lessons.patch(row.id, { ...row, updated_by: myEmail }, who)
     put(saved)
-    setForm(null)
+    // A long upload may end after this form was closed and another one opened: that one stays.
+    setForm((cur) => (cur === form ? null : cur))
     setOpenId(saved.id)
+    if (!isNew && !canEditRequest(saved, manager)) {
+      toast.error(L(`#${saved.number} is saved, but someone has already started on it. Write a message on the request so they see what changed.`, `Đã lưu #${saved.number}, nhưng bài này đã có người bắt đầu soạn. Thầy cô nhắn tin trong yêu cầu để người soạn biết phần vừa thay đổi.`))
+      return saved
+    }
     toast(saved.status === 'draft' ? L(`Draft #${saved.number} saved`, `Đã lưu nháp #${saved.number}`) : isNew ? L(`Request #${saved.number} sent`, `Đã gửi yêu cầu #${saved.number}`) : L(`#${saved.number} saved`, `Đã lưu #${saved.number}`))
     return saved
   })
@@ -190,7 +198,14 @@ export default function Lessons() {
     return saved
   })
   const addNote = (x, text, kind) => run(x.id, async () => { const saved = await db.lessons.addUpdate(x.id, text, kind, who); put(saved); return saved })
-  const saveOutputs = (x, outputs) => run(x.id, async () => { const saved = await db.lessons.patch(x.id, { outputs, updated_by: myEmail }, who); put(saved); toast(L('Links saved', 'Đã lưu đường dẫn')); return saved })
+  // Only what was changed is written: the builder's script may have filled in other links since the page opened.
+  const saveOutputs = (x, outputs, before) => run(x.id, async () => {
+    const now = (await db.lessons.list()).find((r) => r.id === x.id)
+    const saved = await db.lessons.patch(x.id, { outputs: mergeFields(before, outputs, now?.outputs), updated_by: myEmail }, who)
+    put(saved)
+    toast(L('Links saved', 'Đã lưu đường dẫn'))
+    return saved
+  })
   const remove = (x) => run(x.id, async () => {
     if (!confirm(L(`Delete request #${x.number}? This cannot be undone.`, `Xóa yêu cầu #${x.number}? Không thể hoàn tác.`))) return null
     await db.lessons.remove(x.id)
@@ -200,9 +215,11 @@ export default function Lessons() {
     toast(L(`#${x.number} deleted`, `Đã xóa #${x.number}`))
     return true
   })
-  const saveProfile = async (row) => {
+  // The same for About this class, which the class's teachers and the office share.
+  const saveProfile = async (row, before) => {
     try {
-      const saved = await db.lessons.profiles.save({ ...row, updated_by: myEmail })
+      const now = (await db.lessons.profiles.list()).find((p) => p.class_key === row.class_key)
+      const saved = await db.lessons.profiles.save({ ...row, profile: mergeFields(before, row.profile, now?.profile), updated_by: myEmail })
       setState((st) => ({ ...st, profiles: [...st.profiles.filter((p) => p.class_key !== saved.class_key), saved] }))
       toast(L('Saved', 'Đã lưu'))
       return saved
@@ -219,7 +236,8 @@ export default function Lessons() {
   const nextFor = (k) => {
     const last = mine.filter((x) => x.class_key === k && x.status !== 'cancelled').sort(byNewest)[0]
     setFormLocked(true)
-    setForm(last ? nextRequest(last, sources) : blankRequest(k, myEmail))
+    // A teacher asks for themselves, also when the office handed the last request to someone else.
+    setForm(last ? { ...nextRequest(last, sources), ...(manager ? {} : { teacher_email: myEmail }) } : blankRequest(k, myEmail))
   }
 
   // The pilot (LESSONS_PILOT in lib/lessons.js): anyone else who opens the address sees only this.
@@ -263,7 +281,7 @@ export default function Lessons() {
       <PageHeader title={L('Lessons', 'Bài giảng')}
         subtitle={L('Ask for a lesson or a game for your class, from the book pages and a few words of your own.', 'Gửi yêu cầu soạn bài giảng hoặc trò chơi cho lớp của thầy cô, dựa trên trang sách và vài dòng hướng dẫn của thầy cô.')}>
         {loginClasses.length > 0 && <button type="button" className="btn-secondary" onClick={() => setLoginsFor({ classKey: '' })}><KeyRound size={16} /> {L('Student logins', 'Tài khoản học viên')}</button>}
-        <button type="button" className="btn-primary" disabled={!!state.error} onClick={() => newFor(view === 'classes' ? ([...mine].sort(byNewest)[0]?.class_key || cardClasses[0] || classes[0]) : '')}><Plus size={16} /> {L('New request', 'Yêu cầu mới')}</button>
+        <button type="button" className="btn-primary" disabled={!!state.error} onClick={() => newFor(view === 'classes' ? (mine.filter((x) => formClasses.includes(x.class_key)).sort(byNewest)[0]?.class_key || cardClasses[0] || classes[0]) : '')}><Plus size={16} /> {L('New request', 'Yêu cầu mới')}</button>
       </PageHeader>
 
       {state.error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</div>}
@@ -369,7 +387,7 @@ export default function Lessons() {
           canDelete={canDeleteRequest(shown, me)} saving={saving === shown.id}
           onClose={closeView} onEdit={() => { setFormLocked(true); setForm(shown) }}
           onStatus={(s) => changeStatus(shown, s)} onNote={(text, kind) => addNote(shown, text, kind)}
-          onOutputs={(o) => saveOutputs(shown, o)} onDelete={remove}
+          onOutputs={(o, before) => saveOutputs(shown, o, before)} onDelete={remove}
           onProfile={() => setProfileFor(shown.class_key)} />
       )}
       {form && (

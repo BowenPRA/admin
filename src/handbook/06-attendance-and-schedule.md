@@ -22,12 +22,14 @@ This chapter covers the daily register in The Current, the students it treats di
 2. Pick the day: the arrows move a day at a time (they skip weekends), the date opens a calendar, **Today** comes back to today. A weekend day shows "Weekend: there is usually no attendance to take."
 3. Tap a year group. Each chip shows how many are marked ("12/15") or a tick when all are. The last year group you used is remembered on that device.
 4. Tap **Present**, **Late** or **Absent** for each student. Each tap saves at once.
-5. Or mark the ones who are away, then press **Mark everyone else present**. It reads the day again first, so marks made on another phone in the meantime stay.
+5. Or mark the ones who are away, then press **Mark everyone else present**. It reads the day again first, so marks made on another phone in the meantime stay. If the day cannot be read (no connection), nobody is marked and a message says so.
 6. The speech bubble beside a student opens a **Note**. It saves when you leave the box. A note on its own does not mark anyone. Notes belong to the day: moving to another day clears the open boxes, so a note never carries over to the next day's mark (fixed 3 November 2026; the ECA register works the same way).
 
 - The morning register is due by 8:45. From 8:00 to 9:00 on a class day, **Attendance** in the menu turns amber with a pulse and a "by 8:45" tag, and the menu button on a phone shows an amber dot. A class day here means Monday to Friday and not a day off ("no classes") on the academic calendar the website publishes. It goes by the clock of the computer or phone. It does not check whether the registers are already done.
 - Only Enrolled students of that year group are on the register, plus trial students on their trial days. Trial students come first, with a teal **Trial** tag and "Trial day n of n" (see [Trial students](#/handbook/students?s=trial-students)). Other Pending students are not on it until their status is set to Enrolled.
 - The counts at the top show Present, Late, Absent, A(T) and **Not marked**, with a coloured bar.
+
+A register left open overnight moves to the new day by itself, so the morning's taps never go onto the day before (22 December 2026). If a day cannot be read, the page says so with a **Try again** button instead of showing an empty register.
 
 ### The marks
 
@@ -81,7 +83,7 @@ A partial-day student comes only in the afternoon. In Quarter 1 of 2026-2027 the
 
 Both dates are in the student window under **Enrollment**.
 
-- **Start date:** the summary does not expect a student before it, so the days before do not count as missing. The register itself lists every Enrolled student of the year group, whatever their start date.
+- **Start date:** the summary does not expect a student before it, so the days before do not count as missing, and a trip before it does not count as absences. The register itself lists every Enrolled student of the year group, whatever their start date.
 - **Expected end date:** until then the register shows "Until (date)" in blue under the student's name, so teachers can see when a short-term student leaves, and the summary shows "until (date)" beside the name (since 11 December 2026). After it the register lists the student last, with "Expected end date: (date). Mark only if they came in." They are not counted as unmarked and **Mark everyone else present** leaves them out. They can still be marked if they come. The summary stops expecting them, a trip no longer turns their days into A(T), and the date stays in force after their status is set to Past.
 - Neither date changes the status. Set a leaver to Past by hand (see [Students, families and enrollment](#/handbook/students)).
 - Both dates also decide whether a child gets a progress report for a quarter: they need to be on the roll for at least 60% of its class days (see [Leavers and late joiners](#/handbook/reports?s=leavers-and-late-joiners)).
@@ -96,7 +98,7 @@ From the register:
 
 1. Tap the speech bubble beside the student.
 2. Tap **Mark as traveling**.
-3. Fill in **First day away**, **Last day away**, **Where** (a city or country) and a note if useful.
+3. Fill in **First day away**, **Last day away**, **Where** (a city or country).
 4. Press **Save trip**.
 
 From the student window: **Travel** → **Add a trip**, with the same boxes.
@@ -128,7 +130,7 @@ A trial student on a trial day counts in their year group's numbers, and a year 
 4. Read the table: each student's Present, Late, Absent, A(T), **Days marked** and **Attendance**.
 
 - The rate is present or late out of the days marked. Below 90% shows in amber with a downward arrow.
-- Students who have left still show in the periods they were marked in.
+- Students who have left still show in the periods they were marked in, also when nobody is left in their year group.
 - A class day is a weekday inside a quarter on which anyone at PRA was marked, plus any other day that has marks. A weekday on which nobody at all was marked counts as no class (a holiday). The breaks between quarters are left out.
 - The on-screen summary shows days marked, not the missing marks. The printout shows the missing marks.
 
@@ -136,7 +138,7 @@ A trial student on a trial day counts in their year group's numbers, and a year 
 
 ### The attendance printout
 
-**Attendance** → **Summary** → **Print summary** opens the printout for the same period and year group, in a new tab.
+**Attendance** → **Summary** → **Print summary** opens the printout for the same period and year group.
 
 1. Check the period and the year group in the toolbar, and choose **English** or **Tiếng Việt**.
 2. Press **Print**. It prints on A4, landscape. To keep a copy, choose "Save as PDF" in the print dialog.
@@ -185,7 +187,7 @@ Everyone can read it; office accounts can change it; every staff login can book 
 
 1. **Schedule** → **Edit**.
 2. Change what is needed: **Add class**, the class details (name, year groups, homeroom teacher, room), or the rows of a class. A row is either one lesson per day or the same all week (routine, homeroom, break, lunch). Rows can be added, edited, moved and removed.
-3. Press **Save**.
+3. Press **Save**. If someone else saved while you were editing, both changes are kept; if you both changed the same class or list, it asks whose to keep (22 December 2026).
 
 - **Built-in schedule** puts back the timetable that ships with the app, after a confirm, and replaces every edit made on this page.
 
@@ -221,7 +223,7 @@ For a one-off change on one date: a room for a meeting, a test or a club, or a c
 1. **Schedule** → **Rooms**. The arrows above the room pick the week; **This week** comes back. The days show their dates.
 2. Press **Book a room**. It starts with the room on screen and the day picked.
 3. Fill in the **Date** and the time (**From**, **To**), or pick one from **Or pick a lesson time**.
-4. To move a class, tick it under **Class moving into this room**. That day, its lessons in that time show in the booked room, and its usual room shows the lesson crossed out with **Moved to** the new room.
+4. To move a class, tick it under **Class moving into this room**. That day, its lessons in that time show in the booked room, and its usual room shows the lesson crossed out with **Moved to** the new room. The usual room is free only for the time of the booking.
 5. The room list shows every room as **Free** (green) or with what is in it then (amber). Pick one.
 6. **Who** starts with your name; **What for** is optional ("Parent meeting"). Press **Book**.
 
@@ -306,6 +308,8 @@ For Quarter 2 Claude matched the form's 16 responses to 18 students and wrote th
 2. **Register** opens on today if the activity meets today; on another day it opens on the last week held, so a missed register can be caught up. Each week along the top (Wk 1, Wk 2 ...) has a dot: green taken, amber part taken, red not taken.
 3. Tap **Present**, **Late** or **Absent** for each student, or **Mark everyone else present**. Tapping the lit mark again takes it off.
 
+**Students who have left PRA** show only in the weeks they were marked in, until someone takes them off the list.
+
 **Students absent from the day.** A student marked absent on that day's PRA register, or away on a trip, shows "Absent from PRA this day" (or "Traveling this day") and is already counted **Absent** on the ECA register, in a paler red, without anyone tapping it. **Mark everyone else present** leaves them as they are. If they did come to the ECA (picked up from a doctor's visit and brought back, say), tap **Present** or **Late**: that mark is kept, and the line reads "came to the ECA". Nothing is written into either register for this: change the day's mark or the trip and the ECA register follows, and an ECA mark never changes the day's register.
 
 - The teacher who runs the activity and the office take its register. Other teachers can read it.
@@ -313,12 +317,12 @@ For Quarter 2 Claude matched the form's 16 responses to 18 students and wrote th
 
 ### The ECA summary and printout
 
-- **Summary** has one row per student and one column per week: a tick for present, L for late, A for absent (T and V in Vietnamese); a pale A is a student absent from PRA that day and not marked on the ECA register. **Came** counts present and late out of the weeks held so far. A student taken off the list still shows, marked "no longer on the list", if they had marks.
+- **Summary** has one row per student and one column per week: a tick for present, L for late, A for absent (T and V in Vietnamese); a pale A is a student absent from PRA that day and not marked on the ECA register. **Came** counts present and late out of the weeks held so far; today counts once someone is marked. A student taken off the list still shows, marked "no longer on the list", if they had marks.
 - **Print register** prints one A4 page with the students, their allergies, a box per week (marks already taken filled in, and a pale A for a day's absence) and the waiting list. **Print all registers** on the ECAs page prints every activity of the term, one page each.
 
 ## The staff log
 
-The staff log is the office's timesheet for everyone on staff, teachers or not: who was in, who was away and why, with the times. It replaces Ms. Hien's paper sheet (Bảng chấm công). It is under **Office** → **Staff log** ([open it](#/staff)), for office accounts and the head teacher. Teachers do not see it.
+The staff log is the office's timesheet for everyone on staff, teachers or not: who was in, who was away and why, with the times. It replaces Ms. Hien's paper sheet (Bảng chấm công). It is under **Office** → **Staff log** ([open it](#/staff)), for office accounts (the head teacher's login is one). Teachers do not see it.
 
 > **Rule:** the staff log and Cover keep their data in their own database tables, set up by `supabase/updates-2026-12-16-staff-log.sql` (run by Bowen on 16 December 2026). If a page ever says "Not set up yet", that file needs running again in Supabase; it is safe to run twice.
 
@@ -335,8 +339,8 @@ The staff log is the office's timesheet for everyone on staff, teachers or not: 
 ### Marking a day
 
 1. Open **Day**. It opens on today; the arrows and the date box go to another day.
-2. Tap **In**, **Half day**, **Leave**, **Sick**, **Unpaid**, **Absent** or **Day off** for each person, or **Mark everyone else in**. Tapping the lit mark again takes it off.
-3. Type the time in and the time out if you keep them, or tap the clock beside a box for the time now. A time in after the person's usual start shows "late 12 min".
+2. Tap **In**, **Half day**, **Leave**, **Sick**, **Unpaid**, **Absent** or **Day off** for each person, or **Mark everyone else in**, which reads the day again first, so anyone marked on another computer keeps their mark. Tapping the lit mark again takes it off.
+3. Type the time in and the time out if you keep them, or tap the clock beside a box for the time now. A time in after the person's usual start shows "late 12 min". On a half day, coming in from midday is not late.
 4. The speech bubble opens a note: why someone was away, when they came back.
 
 People who do not usually work that day are under **Not working today**; open it to mark one of them. When a teacher with lessons that day is marked Leave, Sick, Unpaid or Absent, the row offers **make a cover** (see Cover below), or shows how much of their cover is done.
@@ -380,7 +384,8 @@ When a teacher is away, **Cover** ([open it](#/cover)), under **Teaching**, list
 - The people covering see a **Cover** card on **Home** for the coming week: the day, who they cover, the lesson, the class and the room.
 - The person away sees who covers each of their classes, on Home and on the Cover page, so they know where to send lesson plans.
 - The office and the head teacher see every cover of the week on Home, with how much of each is covered.
-- **Copy for email** copies the day's cover as a table to paste into Gmail. **Print** prints it on one A4 page for the staff room.
+- Changes stay while you look at another day, until you save or press **Undo the changes**. If someone else changed the same cover meanwhile, it asks before replacing theirs.
+- **Copy for email** copies the day's cover as a table to paste into Gmail (it asks you to save first). **Print** prints it on one A4 page for the staff room.
 
 > **Careful:** the cover is built from the Schedule as it is in The Current. If the timetable there is out of date, so is the cover. Fix the Schedule first, then click **From the Schedule again**.
 

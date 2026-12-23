@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from 'react'
 import { hasSupabase } from './supabaseClient.js'
-import { isTrial, trialOf, trialNote, trialMailState, TRIAL_FLAG_DAYS } from './trial'
+import { isTrial, trialOf, trialNote, trialMailOf, trialMailState, TRIAL_FLAG_DAYS } from './trial'
 import { parentEmails, formFor, writeOnboarding, startedBy } from './onboarding'
 import { contactsOf } from './studentRecords'
 import { callName } from './supplyCheck'
@@ -24,10 +24,10 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const parts = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, wd: WEEKDAYS[new Date(y, m - 1, d).getDay()] } }
 
-/** The trial wording (Office > Emails > Trial day), read once; the default until it arrives or when it cannot be read. */
-export function useTrialTemplate() {
+/** The trial wording (Office > Emails > Trial day), read once; the default until it arrives or when it cannot be read (`enabled` false: a teacher's page). */
+export function useTrialTemplate(enabled = true) {
   const [tpl, setTpl] = useState(() => trialTemplate(null))
-  useEffect(() => { listTemplates().then((t) => setTpl(trialTemplate(t))).catch(() => {}) }, [])
+  useEffect(() => { if (enabled) listTemplates().then((t) => setTpl(trialTemplate(t))).catch(() => {}) }, [enabled])
   return tpl
 }
 
@@ -233,6 +233,24 @@ export function mailFrom({ to, subject, text, guidebook }) {
 
 /** Gaps left for the office to fill: "[Lunch: …]". */
 export const gapsIn = (text) => String(text || '').match(/\[[^\]\n]{2,}\]/g) || []
+
+/**
+ * What a colleague changed since the email window was opened, read just before a real send: { kind: 'sent', rec }
+ * when the email has gone meanwhile, { kind: 'moved' } when a child's trial days, or their time or note, are not
+ * the ones written in this email. null when nothing did. The database checks neither: the family would get a second
+ * email, or the old days, and the child would be marked as told.
+ */
+export async function trialMailNews(group) {
+  for (const { s, tr } of group.kids) {
+    const now = await db.students.get(s.id).catch(() => null)
+    if (!now) continue
+    const rec = trialMailOf(now)
+    if (rec && rec.at !== trialMailOf(s)?.at) return { kind: 'sent', rec }
+    const t = isTrial(now) ? trialOf(now) : null
+    if (t?.from !== tr.from || t.to !== tr.to || trialNote(now) !== trialNote(s)) return { kind: 'moved' }
+  }
+  return null
+}
 
 /**
  * Sends it (or a test to yourself). The database notes it on each child; offline this

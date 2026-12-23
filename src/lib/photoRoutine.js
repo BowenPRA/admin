@@ -13,6 +13,7 @@
 //                   (the routine writes the rest; see the_current_photos.py in the repository)
 
 import { db } from './db.js'
+import { todayISO } from './money.js'
 
 /**
  * Where the event stands with Claude: 'asked', 'working', 'failed' (three runs failed and it
@@ -30,11 +31,14 @@ export const readyToCheck = (event, photos) => claudeState(event) === 'done' && 
 
 /** Asks Claude to choose and write this event at the routine's next run. */
 export async function askClaude(event, { note = '', by = '' } = {}) {
-  const claude = { ...(event.notes?.claude || {}), asked_by: by, asked_on: new Date().toISOString(), note: note.trim() }
+  // Read again: the routine, or another person, may have written on the event since the page was opened.
+  const fresh = (await db.photoEvents.get(event.id)) || event
+  if (fresh.status === 'working') throw new Error('Claude has already started on this event.')
+  const claude = { ...(fresh.notes?.claude || {}), asked_by: by, asked_on: new Date().toISOString(), note: note.trim() }
   delete claude.cancelled_on
   delete claude.error
   claude.failures = 0
-  const fields = { status: 'requested', notes: { ...(event.notes || {}), claude } }
+  const fields = { status: 'requested', notes: { ...(fresh.notes || {}), claude } }
   await db.photoEvents.patch(event.id, fields)
   return fields
 }
@@ -55,6 +59,18 @@ export const looksAsked = (event) => !!event?.notes?.looks?.asked_on
 export async function askLooks(event, by = '') {
   const fresh = (await db.photoEvents.get(event.id)) || event
   const notes = { ...(fresh.notes || {}), looks: { asked_on: new Date().toISOString(), asked_by: by } }
+  await db.photoEvents.patch(event.id, { notes })
+  return { notes }
+}
+
+/**
+ * Notes that the event is finished (one look kept of each photo). A request for looks still waiting
+ * is taken back: at its next run the routine would make the deleted looks again. Gives back the fields now on the event.
+ */
+export async function markFinished(event, { by = '', removed = 0 } = {}) {
+  const fresh = (await db.photoEvents.get(event.id)) || event
+  const notes = { ...(fresh.notes || {}), finished: { by, on: todayISO(), removed } }
+  if (notes.looks?.asked_on) delete notes.looks
   await db.photoEvents.patch(event.id, { notes })
   return { notes }
 }

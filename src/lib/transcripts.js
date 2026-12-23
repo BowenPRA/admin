@@ -5,6 +5,7 @@
 
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { genId } from './db.js'
+import { legalFirstName } from './names.js'
 
 const BUCKET = 'adm-transcripts'
 const MAX_BYTES = 10 * 1024 * 1024
@@ -71,11 +72,14 @@ const words = (s) => fold(s).split(/[^a-z0-9]+/).filter((w) => w.length > 1)
  * The student a file's name points to, or null. "An Van Nguyen - Acellus progress Q1.pdf"
  * matches Nguyễn Văn An: the student whose name has the most words in the file name,
  * at least two (or the whole of a one-word nickname), and no other student as many.
+ * The student's own first name has to be one of them: "Nguyen Van Binh.pdf" shares two words
+ * with Nguyễn Văn An, but it is another child's transcript.
  */
 export function studentForFile(fileName, students) {
   const inName = new Set(words(fileName.replace(/\.pdf$/i, '')))
   const scored = students.map((s) => {
-    const full = words(s.full_name).filter((w) => inName.has(w)).length
+    const first = words(legalFirstName(s).name).at(-1)
+    const full = !first || inName.has(first) ? words(s.full_name).filter((w) => inName.has(w)).length : 0
     const nick = words(s.nickname)
     const nickHit = nick.length > 0 && nick.every((w) => inName.has(w))
     return { s, score: Math.max(full, nickHit ? Math.max(nick.length, 2) : 0) }

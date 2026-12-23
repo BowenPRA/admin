@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/AuthContext'
 import { db } from '../../lib/db'
 import { LEVELS } from '../../lib/fees'
 import { loadPreviousSections } from '../../lib/report/loaders'
+import { savesSettled } from '../../lib/report/autosave'
 import { buildReport, buildSections, buildSection, completion, sectionDone, homeroomDone, descriptionTasks, writingFor, missingAreas, studentSections, templateForYearGroup, templateForStudent, optionalPart, fmtDate, subjectByKey, currentPeriod, scheduledHomeroom, isPublished, REPORT_STATUSES } from '../../lib/report/utils'
 import { photoSrc } from '../../lib/report/photo'
 import { isEnrolled, isPast, endDateOf } from '../../lib/studentRecords'
@@ -87,6 +88,7 @@ export default function Reports() {
 }
 
 async function fetchPeriod(settings, period) {
+  await savesSettled() // an editor just left may still be saving; the list should count what it wrote
   const rs = await db.reports.list({ school_year: settings.schoolYear, period_label: period })
   const [ss, ns, sends] = await Promise.all([
     rs.length ? db.sections.list({ report_id: rs.map((r) => r.id) }) : [],
@@ -482,7 +484,7 @@ function ReportsList({ settings }) {
       )}
 
       {translating && <TranslationModal settings={settings} students={students} defaultPeriod={period} defaultGroup={group} onClose={() => setTranslating(false)} onDone={load} />}
-      <FamilyEmailsModal open={emailing} onClose={() => { setEmailing(false); load() }} period={period} schoolYear={settings.schoolYear} reports={reports || []} />
+      <FamilyEmailsModal open={emailing} onClose={() => { setEmailing(false); load() }} period={period} schoolYear={settings.schoolYear} />
 
       <Modal open={dating} onClose={() => setDating(false)} title={`${period} report date`} subtitle={`Every ${period} report, all year groups (${reports?.length || 0}).`}>
         {dating && <ReportDateForm reports={reports || []} onClose={() => setDating(false)} onDone={() => { setDating(false); load() }} />}
@@ -504,7 +506,7 @@ function ReportDateForm({ reports, onClose, onDone }) {
   const [date, setDate] = useState(() => [...now].filter(([d]) => d).sort((a, b) => b[1] - a[1])[0]?.[0] || '')
   const [busy, setBusy] = useState(false)
   const changing = reports.filter((r) => (r.report_date || '') !== date)
-  const published = changing.filter((r) => r.status === 'published').length
+  const published = changing.filter(isPublished).length
   const save = async () => {
     setBusy(true)
     try { await Promise.all(changing.map((r) => db.reports.patch(r.id, { report_date: date || null }))) }
@@ -608,13 +610,16 @@ function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, 
     if (lost) { alert(`No report template includes ${lost.level || 'a student without a year group'}, so a report for ${lost.full_name} cannot be created. Add the year group to a template in Settings first.`); return }
     setBusy(true)
     try {
+      // Someone else may have made some of these since the window opened: never a second one.
+      const made = new Set((await db.reports.list({ school_year: settings.schoolYear, period_label: period.label })).map((r) => r.student_id))
+      const making = fresh.filter((s) => !made.has(s.id))
+      const previous = await loadPreviousSections(making.map((s) => s.id), settings.schoolYear, period.index)
       const reports = [], sections = []
-      for (const s of fresh) {
+      for (const s of making) {
         const t = single ? (forProgram ? template : templateForStudent(settings, s)) : template
         const r = buildReport(s, period, t, settings, scheduledHomeroom(schedule, s.level))
         if (date) r.report_date = date // a late report gets the quarter's date
-        const prev = await loadPreviousSections(s.id, settings.schoolYear, period.index)
-        reports.push(r); sections.push(...buildSections(r.id, t, settings, { yearGroup: s.level, prevSections: prev, teachers, student: s }))
+        reports.push(r); sections.push(...buildSections(r.id, t, settings, { yearGroup: s.level, prevSections: previous.get(s.id) || [], teachers, student: s }))
       }
       await db.reports.saveMany(reports)
       await db.sections.saveMany(sections)

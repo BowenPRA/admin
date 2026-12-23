@@ -12,6 +12,8 @@ import { dayKey, monthRange, isoOf } from './printFormat'
 
 const live = (i) => i.status !== 'draft' && i.status !== 'void'
 const issuedOn = (i) => dayKey(i.issue_date || i.created_at)
+// A payment saved with its date cleared counts from the day it was recorded.
+const paidOn = (p) => dayKey(p.paid_on || p.created_at)
 const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00`) - new Date(`${a}T00:00:00`)) / 86400000)
 export const AGE_BANDS = ['notDue', 'd1_30', 'd31_60', 'd61']
 const bandOf = (late) => (late <= 0 ? 'notDue' : late <= 30 ? 'd1_30' : late <= 60 ? 'd31_60' : 'd61')
@@ -24,7 +26,7 @@ export function feeMonths({ invoices, payments, calendar, schoolYear }) {
   const mine = new Set(invoices.filter((i) => i.school_year === schoolYear).map((i) => i.id))
   const keys = new Set((calendar?.months || []).map((m) => m.key))
   invoices.filter((i) => mine.has(i.id) && live(i)).forEach((i) => issuedOn(i) && keys.add(issuedOn(i).slice(0, 7)))
-  payments.filter((p) => mine.has(p.invoice_id) && p.paid_on).forEach((p) => keys.add(dayKey(p.paid_on).slice(0, 7)))
+  payments.filter((p) => mine.has(p.invoice_id) && paidOn(p)).forEach((p) => keys.add(paidOn(p).slice(0, 7)))
   return [...keys].filter(Boolean).sort()
 }
 
@@ -48,8 +50,8 @@ export function feesSummary({ invoices, payments, families = [], period, schoolY
 
   // Money that came in. For the year: every payment on this year's invoices.
   const received = payments
-    .filter((p) => byId[p.invoice_id] && byId[p.invoice_id].status !== 'void' && (year ? thisYear(byId[p.invoice_id]) : inRange(dayKey(p.paid_on))))
-    .map((p) => ({ ...p, day: dayKey(p.paid_on), inv: byId[p.invoice_id], family: famName(byId[p.invoice_id]) }))
+    .filter((p) => byId[p.invoice_id] && byId[p.invoice_id].status !== 'void' && (year ? thisYear(byId[p.invoice_id]) : inRange(paidOn(p))))
+    .map((p) => ({ ...p, day: paidOn(p), inv: byId[p.invoice_id], family: famName(byId[p.invoice_id]) }))
     .sort((a, b) => a.day.localeCompare(b.day) || String(a.receipt_number || '').localeCompare(String(b.receipt_number || '')))
   const receivedTotal = received.reduce((s, p) => s + (Number(p.amount) || 0), 0)
   const byMethod = {}
@@ -66,7 +68,7 @@ export function feesSummary({ invoices, payments, families = [], period, schoolY
   const owed = invoices
     .filter((i) => live(i) && issuedOn(i) && issuedOn(i) <= asOf)
     .map((i) => {
-      const paid = earlier(i) + (paysOf[i.id] || []).filter((p) => p.paid_on && dayKey(p.paid_on) <= asOf).reduce((s, p) => s + (Number(p.amount) || 0), 0)
+      const paid = earlier(i) + (paysOf[i.id] || []).filter((p) => paidOn(p) <= asOf).reduce((s, p) => s + (Number(p.amount) || 0), 0)
       const balance = (Number(i.total) || 0) - paid
       const due = dayKey(i.due_date)
       const late = due && due < asOf ? daysBetween(due, asOf) : 0
@@ -82,7 +84,7 @@ export function feesSummary({ invoices, payments, families = [], period, schoolY
   // The academic year so far: invoiced on or before `asOf`, and how much of it is in.
   const yearInvoices = invoices.filter((i) => live(i) && thisYear(i) && issuedOn(i) && issuedOn(i) <= asOf)
   const yearInvoiced = yearInvoices.reduce((s, i) => s + (Number(i.total) || 0), 0)
-  const yearPaid = yearInvoices.reduce((s, i) => s + earlier(i) + (paysOf[i.id] || []).filter((p) => p.paid_on && dayKey(p.paid_on) <= asOf).reduce((n, p) => n + (Number(p.amount) || 0), 0), 0)
+  const yearPaid = yearInvoices.reduce((s, i) => s + earlier(i) + (paysOf[i.id] || []).filter((p) => paidOn(p) <= asOf).reduce((n, p) => n + (Number(p.amount) || 0), 0), 0)
 
   // Month by month, for the chart: invoiced and received in each month.
   const monthly = (months || []).map((k) => {
@@ -91,7 +93,7 @@ export function feesSummary({ invoices, payments, families = [], period, schoolY
     return {
       key: k,
       invoiced: invoices.filter((i) => live(i) && thisYear(i) && within(issuedOn(i))).reduce((s, i) => s + (Number(i.total) || 0), 0),
-      received: payments.filter((p) => byId[p.invoice_id] && byId[p.invoice_id].status !== 'void' && thisYear(byId[p.invoice_id]) && within(dayKey(p.paid_on))).reduce((s, p) => s + (Number(p.amount) || 0), 0),
+      received: payments.filter((p) => byId[p.invoice_id] && byId[p.invoice_id].status !== 'void' && thisYear(byId[p.invoice_id]) && within(paidOn(p))).reduce((s, p) => s + (Number(p.amount) || 0), 0),
     }
   })
 

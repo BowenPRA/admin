@@ -25,3 +25,19 @@ export function statusWithPayments(status, paid, total) {
   if (paid > 0) return 'partial'
   return status
 }
+
+/** What the payments add up to. */
+export const paidTotal = (payments) => (payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0)
+
+/**
+ * Everything on an invoice that is written by hand or built from choices, as one text. Two rows read
+ * from the database differ here only when someone has changed the invoice in between (a status, a
+ * payment or a draft noted is not such a change).
+ */
+export const contentKey = (inv) => JSON.stringify([inv?.doc, inv?.inputs, inv?.lang, inv?.period_label, inv?.issue_date, inv?.due_date, inv?.notes].map((v) => v ?? null))
+
+/** Asked before a save would replace a change made elsewhere since this page read the invoice. */
+export const CHANGED_ELSEWHERE = {
+  en: 'This invoice was changed in another tab or by someone else after you opened it here. Save your version over theirs? Press Cancel to keep theirs, then reload the page to see it.',
+  vi: 'Hoá đơn này đã được sửa ở tab khác hoặc bởi người khác sau khi bạn mở trang này. Lưu bản của bạn đè lên bản đó? Bấm Huỷ để giữ bản đó, rồi tải lại trang để xem.',
+}

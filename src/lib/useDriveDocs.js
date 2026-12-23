@@ -25,9 +25,9 @@ export function driveMessage(e, t) {
   return e?.message || String(e)
 }
 
-/** Reads the list and the corrections again (`force`), or the first time something asks. */
+/** Reads the list and the corrections again (`force`), the first time something asks, or after a read that failed. */
 export async function loadDriveDocs(force = false) {
-  if ((state.loaded && !force) || state.loading) return
+  if ((state.loaded && !force && !state.error) || state.loading) return
   set({ loading: true })
   try {
     // Forms from the website count too; before their tables exist there are none.
@@ -39,6 +39,22 @@ export async function loadDriveDocs(force = false) {
   } catch (e) {
     set({ loaded: true, loading: false, error: notSetUp(e) ? 'setup' : e.message })
   }
+}
+
+/**
+ * The website forms read again, one student's or everyone's, when a window that shows them opens: a form
+ * may have come in, or been given a student, since this tab first read them.
+ */
+export async function loadForms(studentId) {
+  if (!state.loaded) return // the first read is on its way and brings them
+  const forms = await (studentId ? db.enrollments.forStudents([studentId]) : db.enrollments.list())
+  const ids = new Set(forms.map((f) => f.id))
+  const privates = await (studentId ? db.enrollments.privatesFor([...ids]) : db.enrollments.allPrivate())
+  if (!studentId) return set({ forms, privates })
+  set({
+    forms: [...state.forms.filter((f) => f.student_id !== studentId && !ids.has(f.id)), ...forms],
+    privates: [...state.privates.filter((p) => !ids.has(p.enrollment_id)), ...privates],
+  })
 }
 
 /**

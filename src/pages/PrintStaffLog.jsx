@@ -16,6 +16,9 @@ import {
 // the mark, the time in and out, the notes and the totals.
 
 const MM = { gridHead: 9, gridRow: 5.4, legend: 6, personTitle: 7, personGrid: 23.5, personTotals: 5, noteLine: 3.6, gap: 5 }
+// A line of notes holds about 240 letters: enough lines for all of them, so a long note is neither cut nor over the next person.
+const notesText = (notes) => notes.map((m) => `${Number(m.on_date.slice(8))}: ${m.note}`).join('  ·  ')
+const noteLines = (notes) => (notes.length ? Math.min(20, Math.ceil((notesText(notes).length + 10) / 210)) : 0)
 const W = (lang) => (en, vi) => (lang === 'vi' ? vi : en)
 
 export default function PrintStaffLog() {
@@ -56,8 +59,7 @@ export default function PrintStaffLog() {
     blocks.push({ type: 'grid', rows: people, keep: true, min: 3, row: MM.gridRow, head: () => MM.gridHead, tail: (last) => (last ? MM.legend + MM.gap : 0) })
     if (detail) {
       people.forEach((x, i) => {
-        const notes = Math.min(3, Math.ceil(x.notes.length / 3))
-        blocks.push({ type: 'person', x, newSheet: i === 0 ? 'always' : false, h: MM.personTitle + MM.personGrid + MM.personTotals + notes * MM.noteLine + MM.gap })
+        blocks.push({ type: 'person', x, newSheet: i === 0 ? 'always' : false, h: MM.personTitle + MM.personGrid + MM.personTotals + noteLines(x.notes) * MM.noteLine + MM.gap })
       })
     }
     return layout(blocks)
@@ -146,7 +148,7 @@ function Person({ x: { p, byDate, tot, notes }, dates, closed, lang, month }) {
     { label: w('Time in', 'Giờ đến'), cell: (d) => { const m = byDate[d]; return m?.time_in ? <span style={{ color: lateBy(p, m) > 0 ? '#b45309' : undefined, fontWeight: lateBy(p, m) > 0 ? 700 : 400 }}>{timeValue(m.time_in)}</span> : '' }, cls: 'text-[6pt] tabular-nums' },
     { label: w('Time out', 'Giờ về'), cell: (d) => (byDate[d]?.time_out ? timeValue(byDate[d].time_out) : ''), cls: 'text-[6pt] tabular-nums' },
   ]
-  const noteText = notes.map((m) => `${Number(m.on_date.slice(8))}: ${m.note}`).join('  ·  ')
+  const noteText = notesText(notes)
   return (
     <div style={{ marginBottom: mm(MM.gap) }}>
       <div className="flex items-baseline gap-[3mm]" style={{ height: mm(MM.personTitle) }}>
@@ -166,7 +168,7 @@ function Person({ x: { p, byDate, tot, notes }, dates, closed, lang, month }) {
         <span><b>{daysText(tot.worked, lang)}</b> {w('days worked', 'ngày công')}</span>
         {['late', 'leave', 'sick', 'unpaid', 'absent'].map((k) => <span key={k} className={tot[k] ? '' : 'text-slate-400'}>{k === 'late' ? w('Late', 'Đi trễ') : w(...STATUS_LONG[k])}: <b>{tot[k]}</b></span>)}
       </div>
-      {noteText && <div className="line-clamp-3 text-[6.5pt] leading-[3.6mm] text-slate-600"><b>{w('Notes', 'Ghi chú')}:</b> {noteText}</div>}
+      {noteText && <div className="overflow-hidden text-[6.5pt] leading-[3.6mm] text-slate-600" style={{ height: mm(noteLines(notes) * MM.noteLine) }}><b>{w('Notes', 'Ghi chú')}:</b> {noteText}</div>}
     </div>
   )
 }

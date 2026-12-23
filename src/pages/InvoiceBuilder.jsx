@@ -6,16 +6,16 @@ import { useToast } from '../lib/toast'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
 import { LEVELS, PROGRAMS, QUARTER_IDS, hasProgram, periodInfo, periodQuarters, periodForQuarters, mealRateFor, nextLevel, rangeText } from '../lib/fees'
-import { annualTuition, buildDocument, CASH_NOTE, defaultStudentOptions, docTotals, PERIOD_OPTIONS, PLAN_OPTIONS, studentDisplayName, quarterDays, billedDays, withStudentChoice, onRoster, defaultQ4Full, orderedStudents, smartDueDate, quartersBeforeStart } from '../lib/pricing'
+import { annualTuition, buildDocument, CASH_NOTE, defaultStudentOptions, docTotals, PERIOD_OPTIONS, PLAN_OPTIONS, studentDisplayName, quarterDays, billedDays, withStudentChoice, onRoster, defaultQ4Full, orderedStudents, smartDueDate, quartersBeforeStart, defaultNewStudentFee } from '../lib/pricing'
 import { fmt, todayISO } from '../lib/money'
 import { suggestClass } from '../lib/placement'
 import { ageOf, isBillable, isPast, isPending, endDateOf } from '../lib/studentRecords'
 import { startedBy } from '../lib/onboarding'
 import { useAuth } from '../lib/AuthContext'
 import { shortDate } from '../lib/printFormat'
-import { invoiceQuarters, endOnInvoice, dayText, classDaysBetween, quartersOf } from '../lib/studentDates'
-import { withDates, dateShares, quartersAfterDates, billingQuarter, classWeeksBetween, dayEcho, dayEchoShort, addDays, datesOk } from '../lib/invoiceDates'
-import { statusWithPayments } from '../lib/invoiceStatus'
+import { invoiceQuarters, endOnInvoice, dayText, quartersOf } from '../lib/studentDates'
+import { withDates, dateShares, quartersAfterDates, billingQuarter, customPeriod, mealDaysFor, dayEcho, dayEchoShort, addDays, datesOk } from '../lib/invoiceDates'
+import { CHANGED_ELSEWHERE, contentKey, statusWithPayments } from '../lib/invoiceStatus'
 import { withProgram, programOf } from '../lib/program'
 import { Card, Field, TextInput, NumberInput, MoneyInput, Select, Checkbox, SearchInput, Spinner } from '../components/ui'
 
@@ -65,6 +65,7 @@ function Builder() {
   const levelPicked = useRef(new Set()) // students whose year was changed on this page
   const [guest, setGuest] = useState(null) // the "someone not in The Current" form, while it is open
   const [sourceNumber, setSourceNumber] = useState('') // the number of the invoice being changed or copied, for the page title
+  const loadedKey = useRef('') // the invoice being changed as it was when it was read (contentKey)
   const [prorateOpen, setProrateOpen] = useState(() => new Set()) // students whose Prorated quarters box was opened by hand
 
   // ?edit=<id> re-opens an existing invoice's options; ?copy=<id> duplicates.
@@ -91,7 +92,7 @@ function Builder() {
         }
         setInputs(next)
       }
-      if (editing && inv) { setEditId(id); setIssueDate(inv.issue_date || null) }
+      if (editing && inv) { setEditId(id); setIssueDate(inv.issue_date || null); loadedKey.current = contentKey(inv) }
       if (inv) setSourceNumber(inv.number || '')
       setLoadedFrom(id)
     }).catch((e) => toast.error(e.message || String(e)))
@@ -111,8 +112,7 @@ function Builder() {
 
   const ctx = { periodId: inputs.periodId }
   // A custom period with both dates picked: its class days and weeks, from the calendar.
-  const customCount = inputs.periodId === 'custom' && inputs.customFrom && inputs.customTo && inputs.customTo >= inputs.customFrom
-    ? { days: classDaysBetween(calendar, inputs.customFrom, inputs.customTo), weeks: classWeeksBetween(calendar, inputs.customFrom, inputs.customTo) } : null
+  const customCount = inputs.periodId === 'custom' ? customPeriod(inputs, calendar) : null
   /** The options a student starts with on this invoice. */
   const optsFor = (s) => {
     const o = defaultStudentOptions(s, fees, calendar, ctx)
@@ -212,7 +212,13 @@ function Builder() {
   }
   const setStudentChoice = (studentId, patch) => {
     if (patch.level) levelPicked.current.add(studentId)
-    set({ students: inputs.students.map((e) => (e.student.id === studentId ? withStudentChoice(e, patch, fees) : e)) })
+    set({ students: inputs.students.map((e) => {
+      if (e.student.id !== studentId) return e
+      const next = withStudentChoice(e, patch, fees)
+      // Into or out of the Global Program, which has no admission fee: its box starts again.
+      const global = (x) => x.student.program === 'global'
+      return global(e) === global(next) ? next : { ...next, opts: { ...next.opts, newStudentFee: defaultNewStudentFee(next.student) } }
+    }) })
   }
   const setOpts = (id, patch) => set({ students: inputs.students.map((e) => (e.student.id === id ? { ...e, opts: { ...e.opts, ...patch } } : e)) })
 
@@ -221,14 +227,18 @@ function Builder() {
     // Paying by quarter, the period picks the quarters billed: Semester 2 ticks Quarters 3 and 4.
     if (inputs.plan === 'quarterly' && periodQuarters(periodId).length) return setQuarters(periodQuarters(periodId))
     const p = periodInfo(periodId, calendar)
-    set({ periodId, students: keptFor({ ...inputs, periodId }).map((e) => ({ ...e, opts: { ...e.opts, mealDays: periodId === 'custom' ? e.opts.mealDays : p.days, transportMonths: periodId === 'custom' ? e.opts.transportMonths : p.months } })) })
+    const next = { ...inputs, periodId }
+    set({ periodId, students: keptFor(next).map((e) => ({ ...e, opts: { ...e.opts, mealDays: mealDaysFor(next, e.opts, calendar), transportMonths: periodId === 'custom' ? e.opts.transportMonths : p.months } })) })
   }
   const changePlan = (plan) => {
     // Plans that bill one quarter start on the quarter in progress.
     const periodId = PLAN_PERIOD_DEFAULT[plan] === 'q1' ? nowQuarter : PLAN_PERIOD_DEFAULT[plan] || inputs.periodId
     const billQuarters = plan === 'quarterly' ? [nowQuarter] : inputs.billQuarters
     const p = periodInfo(periodId, calendar)
-    set({ plan, periodId, billQuarters, students: keptFor({ ...inputs, plan, periodId, billQuarters }).map((e) => ({ ...e, opts: { ...e.opts, mealDays: periodId === 'custom' ? e.opts.mealDays : p.days, transportMonths: periodId === 'custom' ? e.opts.transportMonths : p.months, meals: plan === 'trial' ? false : e.opts.meals } })) })
+    const next = { ...inputs, plan, periodId, billQuarters }
+    // A trial day includes its meal. Leaving that plan ticks the meals again for those who have them.
+    const mealsOn = (e) => (plan === 'trial' ? false : inputs.plan === 'trial' ? e.opts.meals || e.student.meals !== false : e.opts.meals)
+    set({ plan, periodId, billQuarters, students: keptFor(next).map((e) => ({ ...e, opts: { ...e.opts, mealDays: mealDaysFor(next, e.opts, calendar), transportMonths: periodId === 'custom' ? e.opts.transportMonths : p.months, meals: mealsOn(e) } })) })
   }
   // The quarters billed now, and the period they make (Quarters 2, 3 and 4; Semester 2; ...).
   // Meal days add up the quarters' days; transport months are the period's.
@@ -276,8 +286,7 @@ function Builder() {
     const to = patch.customTo ?? inputs.customTo
     if (!from || !to || to < from) return set(patch)
     const r = rangeText(from, to)
-    const days = classDaysBetween(calendar, from, to)
-    const weeks = classWeeksBetween(calendar, from, to)
+    const { days, weeks } = customPeriod({ customFrom: from, customTo: to }, calendar)
     set({ ...patch, customRangeEn: r.en, customRangeVi: r.vi, students: inputs.students.map((e) => ({ ...e, opts: { ...e.opts, mealDays: days, weeks } })) })
   }
 
@@ -298,6 +307,7 @@ function Builder() {
       const guestParents = ordered.filter((e) => e.student.guest).map((e) => e.student.guest_parent).filter(Boolean)
       const famName = [...new Set([...famIds.map((id) => famById[id]?.name).filter(Boolean), ...guestParents])].join(' / ')
       const existing = editId ? await db.invoices.get(editId) : null
+      if (existing && loadedKey.current !== contentKey(existing) && !confirm(CHANGED_ELSEWHERE[uiLang === 'vi' ? 'vi' : 'en'])) return
       // Bank and QR switched on the invoice page stay, unless "Cash only" has changed here since.
       const keepPay = existing?.doc?.flags && !!existing.inputs?.cashOnly === !!inputs.cashOnly
       const saveDoc = keepPay ? { ...doc, flags: { ...doc.flags, bank: !!existing.doc.flags.bank, qr: !!existing.doc.flags.qr } } : doc
@@ -328,7 +338,10 @@ function Builder() {
       // older invoice was made with is left alone (the student may have moved up since).
       const moved = inputs.students.filter((e) => levelPicked.current.has(e.student.id))
         .map((e) => [students.find((s) => s.id === e.student.id), e.student.level]).filter(([rec, lvl]) => rec && lvl && rec.level !== lvl)
-      if (moved.length) { for (const [rec, level] of moved) await db.students.patch(rec.id, { level }); await refresh() }
+      // The invoice is saved by now: if a record cannot be, that is said, and pressing the button again must
+      // not make a second invoice.
+      try { if (moved.length) { for (const [rec, level] of moved) await db.students.patch(rec.id, { level }); await refresh() } }
+      catch (e) { toast.error(e.message || String(e)) }
       navigate(`/invoices/${saved.id}`)
     } catch (e) { toast.error(e.message || String(e)) } finally { setBusy(false) }
   }

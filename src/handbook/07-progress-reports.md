@@ -113,9 +113,9 @@ On the Teachers page, the Reports page and the editor, a violet speech-bubble ic
 - **Master Minds** is a specialist area for Year 1 only, added on 2 October 2026 (To-Do #43). Its Vietnamese name, "Tư duy & Giải đố", has not been read by Vietnamese staff (not checked since 15 October 2026).
 - **Movement** has had no individual comments since 22 October 2026 (Bowen's request). It prints in the green Vocational Learning band with a level and this fixed description, from Reports → Settings:
 
-  > Movement and Exercise gives students opportunities to develop physical coordination, agility, dexterity, and body awareness through warm-ups, stretching, movement activities, and collaborative games. Students explore movement, practice adapting to changing situations, and engage in activities that encourage quick thinking, problem-solving, and teamwork.
+  > Developing physical coordination, agility, dexterity, and body awareness through warm-ups, stretching, movement activities, and collaborative games. Students practice adapting to changing situations, quick thinking, problem-solving, and teamwork.
 
-  The Vietnamese version ("Giờ Vận động giúp học viên ...") was written by Claude and has not been read by Vietnamese staff (not checked since 22 October 2026). Years 2 to 7 now have four vocational cards. Where a teacher's name would be cut beside the level in those narrow cards ("Mr. Caleb & Ms. Thắm V" on Technology), the level moves to a line of its own. With every box full each page prints at the same size as before.
+  The Vietnamese version ("Phát triển khả năng phối hợp ...") was written by Claude and has not been read by Vietnamese staff (not checked since 22 October 2026). Years 2 to 7 now have four vocational cards. Where a teacher's name would be cut beside the level in those narrow cards ("Mr. Caleb & Ms. Thắm V" on Technology), the level moves to a line of its own. With every box full each page prints at the same size as before.
 - **Movement** in Years 1 to 6 is taught by Mr. Chiến, who has no login on purpose. His row on the Teachers page has a stand-in instead of an email address. Reports print his name, and Seth gives his levels.
 - **Movement** in Year 7 is Mr. Caleb's.
 - **Social Studies** (Year 7, Ms. Kiu) was called History until 22 October 2026. Its key on the Teachers page and in saved reports is still `history`, so existing links and reports carry on. Its Vietnamese name, "Khoa học xã hội", has not been read by Vietnamese staff (not checked since 22 October 2026).
@@ -169,7 +169,7 @@ Upper Secondary students follow their own online courses (Acellus), so there is 
 How the page works:
 
 - One card per student for the quarter chosen at the top. The students are the enrolled students whose level on the Students list is Upper Secondary, or Year 9 (billed as Upper Secondary in 2026-2027), plus anyone who already has comments for that quarter. Each card is tied to the student's own record, not to a name. It opens on the current quarter, or on the latest one with anything in it while the current one is empty.
-- Type a comment, then press **Save** on that student's card. Leaving the page with unsaved comments asks first. Each card shows who saved it last and when.
+- Type a comment, then press **Save** on that student's card. Leaving the page with unsaved comments asks first; the browser's Back button saves them instead. Each card shows who saved it last and when.
 - **Upload transcripts** takes several PDFs at once. Each file goes to the student whose name is in the file name ("Minh Anh Tran - Acellus progress Q1 2026-2027.pdf"). Acellus's own names (AcellusAcademy_Transcript_<number>.pdf) hold no name: drop each of those on the student's card, or press **Choose PDF** there. Check the name inside the PDF first. **Replace** and the bin take a PDF off again.
 - Who can change what: the homeroom comment, head teachers, the Super Admin and the Upper Secondary homeroom teacher; the academic comment, head teachers and the Super Admin; the PDFs, all of those and the office accounts. Everyone else who can open Reports reads it. The database keeps to the same rules, not only the page.
 - Behind it: the table `adm_upper_secondary` (one row per student per quarter) and the private bucket `adm-transcripts` (PDFs only, up to 10 MB), set up by the file `upper-secondary.sql` of 27 October 2026 in the `supabase` folder (`updates-2026-10-27-` before the name). Until that file is run, the page says so.
@@ -245,7 +245,7 @@ Agreed by Bowen and the head teacher on 3 November 2026, and raised from half to
 ### Writing
 
 - Teachers open **Reports** (it starts on **My classes**) or **Your reports** on the Home page. The **Still to write** card lists their unwritten course descriptions on the left and their students on the right.
-- Every change saves by itself as it is typed. "Saved ✓" shows for a moment, then "All changes saved" stays until the next edit. A save that fails is tried again; if it keeps failing, the indicator says so. Only the changed boxes are saved, so two teachers writing on one report at the same time do not overwrite each other. Leaving the page saves anything still waiting.
+- Every change saves by itself as it is typed. "Saved ✓" shows for a moment, then "All changes saved" stays until the next edit. A save that fails keeps your text in the box, shows "Not saved yet" with the reason in red, and is tried again every few seconds for about 15 minutes, and at once when the connection is back. This goes on after you leave the page, and closing the tab asks first (22 December 2026). Only the changed boxes are saved, so two teachers writing in different boxes of one report do not overwrite each other. In the same box, the last one to save wins. Leaving the page saves anything still waiting.
 - When the homeroom teacher thinks the report is complete, they set its status at the top of the editor to **Ready to review**.
 
 ### Reviewing, publishing, printing
@@ -395,9 +395,9 @@ A report is translated when its language is set to "English and Vietnamese". The
 1. **Reports** → **Translate** (head and Super Admin). The window is "Translate reports with Claude".
 2. Step 1, **Download the English**: choose the period and year group. By default the file holds only the parts that still have no Vietnamese. Press **Download file**. It is a JSON file of the English text, with the rules, a glossary and each part's character limit inside it. Since 23 October 2026 (file version 2) it also gives the teacher who wrote each part, so Claude writes "thầy" or "cô", and the pronoun for the child ("bé" in Nursery and Kindergarten, "em" from Year 1), and its rules are the ones used for the first Vietnamese reports (below).
 3. Step 2, in the Claude desktop app: start a new chat, attach the file, and send the message the window gives (its **Copy** button copies it). Claude returns a file with the Vietnamese filled in. Download it.
-4. Step 3, **Upload Claude's file**: **Choose file** and pick it. The app lists every part with what it found: over the character limit, English changed since the file was made, not found, a word on the banned list, the nickname used.
-5. Untick anything that looks wrong. Existing Vietnamese is replaced only if you choose that.
-6. Press **Fill in N parts**. The app reads each report again before writing, so nothing else on it is overwritten.
+4. Step 3, **Upload Claude's file**: **Choose file** and pick it. The app says how many parts it will fill in and lists the ones with a warning: over the character limit, English changed since the file was made, not found, a word on the banned list, the nickname used.
+5. Read the warnings. Nothing can be left out one by one: if a part looks wrong, have the file corrected and pick it again. Existing Vietnamese is replaced only if you choose that.
+6. Press **Fill in N parts**. Only the Vietnamese boxes are written, so a teacher typing on the same report loses nothing.
 
 ### The review step
 
@@ -436,7 +436,7 @@ Bowen asked on 23 October 2026, the day the English reports went out, for every 
 
 ### The settings version
 
-- The defaults for these settings are in the code. The saved settings carry a version number: 17 since 23 October 2026 (version 17 renamed a "Head Teacher" signature line to "Head of Academy"). Version 16 replaced Vietnamese wording still at its earlier default (two level names and descriptions, the program lines, the closing message, six learner skills, the "Tiếng Anh nâng cao" lead); wording changed by hand is left alone.
+- The defaults for these settings are in the code. The saved settings carry a version number (21 on 22 December 2026; the list is in `src/lib/report/defaults.js`). Version 17, of 23 October 2026, renamed a "Head Teacher" signature line to "Head of Academy". Version 16 replaced Vietnamese wording still at its earlier default (two level names and descriptions, the program lines, the closing message, six learner skills, the "Tiếng Anh nâng cao" lead); wording changed by hand is left alone.
 - When Claude adds a learning area or a template in the code, it raises the version. The first time the new app reads the saved settings, it upgrades them: version 21 grouped Global reports by teacher, version 20 gave Nursery and Kindergarten Global reports their own report's learner skills, version 19 gave a Global Program template saved before the redesign the new page, version 18 added the Global Program template, versions 14 and 15 gave the "Intensive English in ..." names to every area still under an earlier default name (a name changed by hand is left alone) and dropped an Early Years "Mathematics", versions 10 to 13 (22 October 2026) made Movement a fixed description, renamed History and the vocational classes, shortened Movement's description and gave Year 7 Movement its comments back, version 9 gave Physical Development an individual comment and added Cooking to Early Years, version 8 added Master Minds, version 7 renamed a standard four- or five-level scale to the current names (a scale changed by hand is left alone), version 5 added the Early Years template.
 - Pressing **Save** in Report settings stores the upgraded version.
 - The upgrade adds the area to the template. Reports made before it do not have it until the head presses **Add … to N reports** on the year group's card.

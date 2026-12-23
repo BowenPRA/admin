@@ -1,10 +1,13 @@
-import * as XLSX from 'xlsx'
 import { OFFICE_ACCOUNTS } from '../data/staff'
+import { foldName } from './names'
 
 // Leads: families who have asked about joining, one row per family. This took
 // over from the "Inquiries Tracker" spreadsheet on 30 September 2026; its Leads
 // and Archive tabs are one list here, split by `archived`. The daily inbox
 // triage adds and updates rows through its own account (TRIAGE_EMAIL).
+
+// Fetched when a spreadsheet is read or made: half the app uses something from this file, and the library is 400 KB.
+const loadXlsx = () => import('xlsx')
 
 export const TRIAGE_EMAIL = 'triage@pra.edu.vn'
 // What the database records as the account when the form on pra.edu.vn adds a family (adm_web_submit).
@@ -198,7 +201,8 @@ export function childrenFromLead(lead) {
   parts.push(cur)
   const rows = parts.flatMap((p) => p.split(/\s+(?:and|&|và)\s+(?![^(]*\))/i)).map((p) => p.trim()).filter(Boolean).map((p) => {
     const dob = birthdayIn(p)
-    const name = p.replace(/\(.*?\)/g, '').replace(/\b(b\.|born|sinh|age|tuổi)\b.*$/i, '').replace(/\d.*$/, '').trim()
+    // "b." only before a date ("John B. Smith" keeps his B), and "sinh" only as "born", not in a name ("Nguyễn Sinh An").
+    const name = p.replace(/\(.*?\)/g, '').replace(/\b(?:b\.?\s*(?=\d)|(?:born|age|tuổi)\b|sinh\s*(?=ngày|tháng|năm|:|\d)).*$/i, '').replace(/\d.*$/, '').trim()
     return { name, dob, note: name === p ? '' : p }
   }).reduce((out, r) => {
     // "Mia, 4 years": a piece with no name and no date belongs to the child before it.
@@ -224,6 +228,48 @@ export function studentsOfLead(lead, students = [], families = []) {
   const matched = students.filter((s) => !s.lead_id && (fams.has(s.family_id) || emailsOf(s.parents_email).some((e) => mine.includes(e))))
   return { linked, matched }
 }
+
+/**
+ * The families already in The Current that a lead belongs to: the ones its students are in
+ * (a walk-in may have no email to find them by), then any other with one of its addresses.
+ */
+export function familiesOfLead(lead, students = [], families = []) {
+  const { linked, matched } = studentsOfLead(lead, students, families)
+  const mine = emailsOf(lead?.email)
+  const has = (list) => (f) => list.some((s) => s.family_id === f.id)
+  const byEmail = (f) => [...emailsOf(f.email), ...(Array.isArray(f.contacts) ? f.contacts.map((c) => String(c.email || '').toLowerCase()) : [])].some((e) => mine.includes(e))
+  const first = families.filter(has(linked))
+  return [...first, ...families.filter((f) => !first.includes(f) && (has(matched)(f) || byEmail(f)))]
+}
+
+/**
+ * The children on a lead who have no student record yet, as rows to fill in: the ones in
+ * `known` (its students so far) are left out, so "Add another child" never offers a child
+ * a second time. There is always at least one row.
+ */
+export function childrenToMake(lead, known = []) {
+  const words = (s) => foldName(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const left = [...known]
+  const take = (test) => { const i = left.findIndex(test); if (i >= 0) left.splice(i, 1); return i >= 0 }
+  const named = childrenFromLead(lead).filter((r) => {
+    const mine = words(r.name)
+    return !mine.length || !take((s) => { const theirs = words([s.full_name, s.first_name, s.nickname].filter(Boolean).join(' ')); return mine.every((w) => theirs.includes(w)) })
+  })
+  // A row with no name ("Age 5", or only counted in # Kids) stands for one of the others.
+  const rows = named.filter((r) => r.name || !take(() => true))
+  return rows.length ? rows : [{ name: '', dob: '', note: '' }]
+}
+
+const sameValue = (a, b) => String(a ?? '') === String(b ?? '')
+/**
+ * The fields about to be saved that someone else (a colleague, or the inbox triage) has
+ * changed since the family was opened: `opened` as it was then, `now` as it is in the
+ * database, `changed` what was typed here.
+ */
+export const changedMeanwhile = (opened, now, changed) => Object.keys(changed).filter((k) => !sameValue(opened?.[k], now?.[k]) && !sameValue(changed[k], now?.[k]))
+
+/** Text as a search box compares it: lower case, no accents ("nguyen" finds "Nguyễn"), single spaces. */
+export const searchText = (s) => foldName(String(s ?? '').replace(/\s+/g, ' '))
 
 /** Waiting messages first (oldest at the top: it has waited longest), then the ones already dealt with, newest first. */
 export function byWaiting(a, b) {
@@ -297,7 +343,8 @@ function followUpFrom(text, from) {
  * Reads the Inquiries Tracker workbook (its Leads and Archive tabs) into lead
  * rows. Nothing is saved here. Every row has the same keys, as a bulk save needs.
  */
-export function parseTracker(buf) {
+export async function parseTracker(buf) {
+  const XLSX = await loadXlsx()
   const wb = XLSX.read(buf, { type: 'array' })
   const out = []
   for (const name of wb.SheetNames) {
@@ -385,7 +432,7 @@ const COLUMNS = [
   ['Changed by', 14, (l) => personName(l.updated_by)],
 ]
 
-function sheetOf(leads) {
+function sheetOf(XLSX, leads) {
   const serial = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000 + 25569 }
   const ws = XLSX.utils.aoa_to_sheet([COLUMNS.map((c) => c[0]), ...leads.map((l) => COLUMNS.map(([, , get, date]) => { const v = get(l); return date ? (v ? serial(v) : '') : v }))])
   COLUMNS.forEach(([, , , date], ci) => {
@@ -400,10 +447,11 @@ function sheetOf(leads) {
   return ws
 }
 
-export function exportLeads(leads) {
+export async function exportLeads(leads) {
+  const XLSX = await loadXlsx()
   const sorted = [...leads].sort(byFirstContact)
   const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, sheetOf(sorted.filter((l) => !l.archived)), 'Leads')
-  XLSX.utils.book_append_sheet(wb, sheetOf(sorted.filter((l) => l.archived)), 'Archive')
+  XLSX.utils.book_append_sheet(wb, sheetOf(XLSX, sorted.filter((l) => !l.archived)), 'Leads')
+  XLSX.utils.book_append_sheet(wb, sheetOf(XLSX, sorted.filter((l) => l.archived)), 'Archive')
   XLSX.writeFile(wb, `PRA-leads-${todayIso()}.xlsx`)
 }

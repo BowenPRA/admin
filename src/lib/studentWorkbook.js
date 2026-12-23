@@ -210,7 +210,9 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
   const M = (k, s) => `Students!$${L[k]}$${rowOf.get(s)}`
   const linked = (cell, k, s, result, style) => { paint(cell, style).value = { formula: `IF(${M(k, s)}="","",${M(k, s)})`, result: result ?? '' } }
   const range = (k) => `Students!$${L[k]}$${FIRST}:$${L[k]}$${LAST}`
-  const byLevel = LEVELS.concat([...new Set(current.map((s) => s.level))].filter((l) => !LEVELS.includes(l))).map((level) => [level, current.filter((s) => s.level === level)]).filter(([, ss]) => ss.length)
+  // A student with no year group yet has a block of their own at the end ('' matches the empty cells).
+  const byLevel = LEVELS.concat([...new Set(current.map((s) => s.level || ''))].filter((l) => !LEVELS.includes(l))).map((level) => [level, current.filter((s) => (s.level || '') === level)]).filter(([, ss]) => ss.length)
+  const levelName = (level) => level || 'No year group'
 
   // ======== Class lists: for teachers, one block per year group, prints a page each ========
   const wc = wb.addWorksheet('Class lists', { properties: { tabColor: { argb: 'FF5B2C87' } }, views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] })
@@ -224,7 +226,7 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
     const [bg, ink] = stageOf(level)
     wc.mergeCells(r, 1, r, CL.length)
     paint(wc.getCell(r, 1), { bg, ink, bold: true, size: 13 }).value = {
-      formula: `"${level.toUpperCase()}   •   "&COUNTIFS(${range('level')},"${level}",${range('status')},"<>Past")&" students"`, result: `${level.toUpperCase()}   •   ${ss.length} students`,
+      formula: `"${levelName(level).toUpperCase()}   •   "&COUNTIFS(${range('level')},"${level}",${range('status')},"<>Past")&" students"`, result: `${levelName(level).toUpperCase()}   •   ${ss.length} students`,
     }
     wc.getRow(r).height = 26
     if (gi > 0) wc.getRow(r - 1).addPageBreak()
@@ -342,7 +344,7 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
   byLevel.forEach(([level, ss], i) => {
     const row = 6 + i
     const [bg, ink] = stageOf(level)
-    paint(S.getCell(row, 1), { bg, ink, bold: true }).value = level
+    paint(S.getCell(row, 1), { bg, ink, bold: true }).value = levelName(level)
     const cells = [
       [count(level, `,${range('status')},"Enrolled"`), n(ss, (s) => statusOf(s) === 'active')],
       [count(level, `,${range('status')},"Pending"`), n(ss, (s) => statusOf(s) === 'pending')],

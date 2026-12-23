@@ -46,3 +46,10 @@ export async function saveAnswer({ school_year, quarter, week, class_key, questi
 
 /** The key the page keeps an answer under: '2|nursery|communication.1'. */
 export const answerId = (week, classKey, question) => `${week}|${classKey}|${question}`
+
+/** The answers just read (by answerId) laid over those on screen: one saved here while the reading was on its way is newer, and stays. */
+export function newestAnswers(shown, read) {
+  const out = new Map(shown || [])
+  for (const [id, r] of read) if (!(out.get(id)?.updated_at > r.updated_at)) out.set(id, r)
+  return out
+}

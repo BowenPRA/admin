@@ -8,7 +8,7 @@ import { useData } from '../../lib/DataContext'
 import { normalizeSchedule } from '../../lib/schedule'
 import { noClassDays } from '../../lib/studentDates'
 import { listTemplates } from '../../lib/mail'
-import { trialTemplate, flagDaysOf, trialFamilies, draftTrialMail, mailFrom, gapsIn, sendTrialMail, andList, trialDayText, withTimetable } from '../../lib/trialMail'
+import { trialTemplate, flagDaysOf, trialFamilies, draftTrialMail, mailFrom, gapsIn, sendTrialMail, trialMailNews, andList, trialDayText, withTimetable } from '../../lib/trialMail'
 import { callName } from '../../lib/supplyCheck'
 import { whoName } from '../../lib/todos'
 import { fmtDay } from '../../lib/leads'
@@ -75,6 +75,14 @@ export function TrialEmailModal({ group, ctx, me, onClose, onSent }) {
     if (!test && gaps.length) return setError(L(`Fill in or take out ${gaps.join(', ')} before sending it to the family.`, `Hãy điền hoặc xóa ${gaps.join(', ')} trước khi gửi cho gia đình.`))
     setBusy(test ? 'test' : 'send')
     try {
+      const news = test ? null : await trialMailNews(group)
+      if (news) {
+        await onSent?.() // the page reads the children again, so the window opens right the next time
+        const who = news.rec && (whoName(news.rec.by, ctx.teachers || [], lang) || news.rec.by)
+        return setError(news.kind === 'sent'
+          ? L(`Not sent: ${who} sent this family the email on ${fmtDay(news.rec.at, lang)}, after this window was opened. To send it again, close the window and open it once more.`, `Chưa gửi: ${who} đã gửi email cho gia đình này ngày ${fmtDay(news.rec.at, lang)}, sau khi bạn mở cửa sổ này. Nếu muốn gửi lại, hãy đóng cửa sổ và mở lại.`)
+          : L('Not sent: the trial days or the note were changed after this window was opened. Close the window and open it once more, so the email has the new ones.', 'Chưa gửi: ngày học thử hoặc ghi chú đã được đổi sau khi bạn mở cửa sổ này. Hãy đóng cửa sổ và mở lại để email có thông tin mới.'))
+      }
       await sendTrialMail(group, out, { test, me })
       if (test) toast(L(`Test sent to ${me?.email || 'you'}: it arrives within five minutes.`, `Đã gửi thử đến ${me?.email || 'bạn'}: email sẽ đến trong vòng năm phút.`))
       else { toast(L(`Sent to ${out.to}. It leaves admin@ within five minutes.`, `Đã gửi đến ${out.to}. Email rời admin@ trong vòng năm phút.`)); await onSent?.(); onClose() }

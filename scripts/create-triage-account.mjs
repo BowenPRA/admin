@@ -5,7 +5,7 @@
 //   node scripts/create-triage-account.mjs "<folder>"     (save the login somewhere else)
 //
 // The account is triage@pra.edu.vn with app_metadata.role = 'triage'. The
-// database lets that role read, add and update leads and nothing else
+// database lets that role read, add and update leads, tasks, lesson requests and the book list, never delete
 // (supabase/updates-2026-09-30-leads.sql); The Current treats it as view-only.
 // A new random password is set on every run and written, with the project's
 // address and public key, to `.the-current-triage.json` in the Admin Email

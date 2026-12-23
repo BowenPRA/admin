@@ -14,33 +14,42 @@ const IN = { en: 'English', vi: 'Tiếng Việt', bi: 'English and Tiếng Việ
 
 // Reports > Family emails (Super Admin): one Gmail draft per family in admin@'s Drafts, each
 // child's report attached as chosen under Send in, Mr. Seth in copy. Nothing is sent.
-export default function FamilyEmailsModal({ open, onClose, period, schoolYear, reports }) {
+export default function FamilyEmailsModal({ open, onClose, period, schoolYear }) {
+  // While drafts are being made the window stays open: closed half way, the work went on unseen,
+  // and opening it again to finish made some families a second draft.
+  const [busy, setBusy] = useState(false)
   return (
-    <Modal open={open} onClose={onClose} wide title={`${period} report emails to families`}
+    <Modal open={open} onClose={busy ? undefined : onClose} wide title={`${period} report emails to families`}
       subtitle="One Gmail draft per family in admin@’s Drafts, each child’s report attached in the language chosen under Send in. Nothing is sent: read each draft in Gmail and send it from there.">
-      {open && <FamilyEmails period={period} schoolYear={schoolYear} reports={reports} onClose={onClose} />}
+      {open && <FamilyEmails period={period} schoolYear={schoolYear} onClose={onClose} busy={busy} setBusy={setBusy} />}
     </Modal>
   )
 }
 
-function FamilyEmails({ period, schoolYear, reports, onClose }) {
+function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
   const { students, families, teachers, schedule, reportSettings: settings } = useData()
   const { me } = useAuth()
+  const [reports, setReports] = useState([])
   const [sends, setSends] = useState(null)
   const [failed, setFailed] = useState('')
   const [picked, setPicked] = useState(null) // family keys; null until the plan is first made
   const [cc, setCc] = useState(REPORT_CC)
   const [preview, setPreview] = useState('')
-  const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [results, setResults] = useState(null)
 
+  // The reports and Send in as they are now: the list behind this window may be hours old.
+  // Returns the families' plan made from them.
+  const reload = () => db.reports.list({ school_year: schoolYear, period_label: period }).then(async (now) => {
+    const rows = await db.reportSend.list(now.map((r) => r.id))
+    setReports(now); setSends(rows)
+    return familyPlan({ reports: now, students, families, sends: rows })
+  })
   // The first time, every family that is ready and has no draft yet is ticked.
-  const reload = () => db.reportSend.list(reports.map((r) => r.id)).then((rows) => {
-    setSends(rows)
-    setPicked((cur) => cur ?? new Set(familyPlan({ reports, students, families, sends: rows }).filter((p) => !p.problems.length && !p.drafted).map((p) => p.key)))
-  }).catch((e) => setFailed(e.message || String(e)))
-  useEffect(() => { prepareGmail(); reload() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, when the window opens
+  useEffect(() => {
+    prepareGmail()
+    reload().then((plan) => setPicked(new Set(plan.filter((p) => !p.problems.length && !p.drafted).map((p) => p.key)))).catch((e) => setFailed(e.message || String(e)))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, when the window opens
 
   const plans = useMemo(() => (sends ? familyPlan({ reports, students, families, sends }) : []), [sends, reports, students, families])
   // The draft columns come with supabase/updates-2026-10-23-report-drafts.sql (offline, rows hold any field).
@@ -60,9 +69,17 @@ function FamilyEmails({ period, schoolYear, reports, onClose }) {
     if (!list.length) return
     if (!test && !confirm(`Make ${list.length} draft${list.length === 1 ? '' : 's'} in ${SENDER}’s Drafts${cc.trim() ? `, with ${cc.trim()} in copy` : ''}? Nothing is sent.`)) return
     setBusy(true); setResults(null)
-    try { await getToken() } catch (e) { alert(e.message); setBusy(false); return }
+    let plansNow
+    try {
+      await getToken()
+      // Someone may have changed Send in since this window opened: each family is made as chosen now.
+      plansNow = await reload()
+    } catch (e) { alert(e.message); setBusy(false); return }
     const out = []
-    for (const [i, plan] of list.entries()) {
+    const notDone = new Set(list.map((p) => p.key))
+    for (const [i, was] of list.entries()) {
+      const plan = plansNow.find((p) => p.key === was.key)
+      if (!plan) { notDone.delete(was.key); continue } // its reports have been deleted
       const at = `${i + 1} of ${list.length}: ${plan.name}`
       setProgress(at)
       try {
@@ -76,14 +93,18 @@ function FamilyEmails({ period, schoolYear, reports, onClose }) {
           catch { note = 'The draft is in Gmail, but The Current could not note it (run supabase/updates-2026-10-23-report-drafts.sql).' }
         }
         out.push({ name: plan.name, ok: true, link: d.link, replaced: d.replaced, files: d.files, note })
+        notDone.delete(plan.key)
       } catch (e) {
-        out.push({ name: plan.name, ok: false, error: e.message || String(e) })
-        if (/sign-in|Google|Gmail: 40[13]/.test(e.message || '')) break // no point trying the rest without access
+        const stop = /sign-in|Google|Gmail: 40[13]/.test(e.message || '') // no point trying the rest without access
+        const left = list.length - i - 1
+        out.push({ name: plan.name, ok: false, error: `${e.message || String(e)}${stop && left ? ` The ${left} famil${left === 1 ? 'y' : 'ies'} after this one ${left === 1 ? 'was' : 'were'} not tried.` : ''}` })
+        if (stop) { setResults([...out]); break }
       }
       setResults([...out])
     }
     setProgress(''); setBusy(false)
-    if (!test) { setPicked(new Set()); reload() }
+    // The families still without their draft stay ticked, to try again.
+    if (!test) { setPicked(notDone); reload().catch((e) => setFailed(e.message || String(e))) }
   }
 
   return (

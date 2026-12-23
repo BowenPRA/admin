@@ -14,6 +14,7 @@ import { supabase, hasSupabase } from '../supabaseClient.js'
 import { genId } from '../db.js'
 import { BUCKET, PUBLIC_BUCKET } from './constants.js'
 import { newsletterError } from './data.js'
+import { todayHoiAn } from './dates.js'
 
 const LINK_SECONDS = 6 * 60 * 60
 const RENEW_MS = 60 * 60 * 1000
@@ -83,7 +84,7 @@ export async function addPhoto(issueId, source, { by = '', extra = {} } = {}) {
     const { data } = await supabase.storage.from(BUCKET).createSignedUrl(key, LINK_SECONDS)
     if (data?.signedUrl) links.set(key, { url: data.signedUrl, expires: Date.now() + LINK_SECONDS * 1000 })
   }
-  return { id, key, w, h, en: '', vi: '', cleared: false, source: 'upload', added_by: by, added_on: new Date().toISOString().slice(0, 10), ...extra }
+  return { id, key, w, h, en: '', vi: '', cleared: false, source: 'upload', added_by: by, added_on: todayHoiAn(), ...extra }
 }
 
 /** Removes a photo's file. A file that will not go is only logged: the part no longer shows it. */

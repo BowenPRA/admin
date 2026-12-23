@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Archive, Check, Copy, Download, Globe, HardDrive, ShieldCheck } from 'lucide-react'
 import { useT } from '../../lib/i18n'
+import { db } from '../../lib/db'
 import { useToast } from '../../lib/toast'
 import { Card, Chip } from '../ui'
-import { WEBSITE_URL, allKeys, canPublish, fileKey, fileUrl, finishPlan, onWebsite, saveBlob, websiteList } from '../../lib/eventPhotos'
+import { WEBSITE_URL, allKeys, canPublish, fileKey, fileUrl, finishPlan, fromTab, onWebsite, photoError, saveBlob, websiteList } from '../../lib/eventPhotos'
 
 function Step({ n, title, children }) {
   return (
@@ -18,7 +19,7 @@ function Step({ n, title, children }) {
 // look of each photo; a photo chosen for the public website moves there once
 // the website has it. Only photos checked against the no-photo list can be chosen.
 export default function WebsitePanel({ event, photos, onChoose, onChooseAll, onFinish, onMove }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const toast = useToast()
   const [busy, setBusy] = useState('')
   const [progress, setProgress] = useState(null)
@@ -29,6 +30,7 @@ export default function WebsitePanel({ event, photos, onChoose, onChooseAll, onF
   const moved = chosen.filter(onWebsite)
   const waiting = chosen.filter((p) => !onWebsite(p))
   const list = websiteList(event, photos)
+  const added = waiting.filter((p) => fromTab(event, p)).length // chosen, but not on the laptop, so not in the list
   const plan = finishPlan(photos)
   const stored = allKeys(photos).length
   const finished = event.notes?.finished
@@ -38,9 +40,14 @@ export default function WebsitePanel({ event, photos, onChoose, onChooseAll, onF
     setBusy(name)
     try { await fn() } catch (e) { toast.error(e.message) } finally { setBusy(''); setProgress(null) }
   }
-  const download = () => {
-    saveBlob(new Blob([JSON.stringify(list, null, 1)], { type: 'application/json' }), `website-${event.slug}.json`)
-    toast(t('phWebListSaved', { n: list.photos.length }))
+  // The list is what makes a photo public, so it is made from the photos as they are now: one may
+  // have been unchecked or delisted on another computer since this page was opened.
+  const download = async () => {
+    try {
+      const now = websiteList(event, await db.eventPhotos.list(event.id))
+      saveBlob(new Blob([JSON.stringify(now, null, 1)], { type: 'application/json' }), `website-${event.slug}.json`)
+      toast(t('phWebListSaved', { n: now.photos.length }))
+    } catch (e) { toast.error(photoError(e).message) }
   }
   const copy = async () => {
     try { await navigator.clipboard.writeText(command); toast(t('phWebCommandCopied')) } catch { toast.error('The browser did not allow copying. Select the text and copy it by hand.') }
@@ -71,6 +78,7 @@ export default function WebsitePanel({ event, photos, onChoose, onChooseAll, onF
               <code className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-slate-100">{command}</code>
               <button className="flex-none rounded p-1 text-slate-300 hover:bg-slate-700" onClick={copy} title={t('phWebCommandCopy')}><Copy size={14} /></button>
             </div>
+            {added > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{lang === 'vi' ? `${added} ảnh đã chọn được thêm ngay trong thẻ Ảnh nên không có trong danh sách: máy tính xách tay không có các ảnh này. Hãy nhờ Claude đưa chúng lên trang web.` : `${added} of the chosen photos were added in the Photos tab, so they are not in the list: the laptop does not have them. Ask Claude to put them on the website.`}</p>}
             {!!list.take_down.length && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{t('phWebTakeDown', { n: list.take_down.length })}</p>}
           </Step>
           <Step n={3} title={t('phWebStepMove')}>

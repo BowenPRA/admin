@@ -10,10 +10,13 @@ import { photoSrc } from '../lib/report/photo'
 import { isEnrolled, partialFrom, afterEnd, endDateOf } from '../lib/studentRecords'
 import { dayText } from '../lib/studentDates'
 import { isTrial, onTrial, trialOf, trialDay, trialDayLabel } from '../lib/trial'
-import { iso, todayIso, parseIso as parse, levelIndex, asMarked, attendancePeriods, defaultPeriod, summarizeAttendance, LOW_RATE } from '../lib/attendanceSummary'
+import { iso, todayIso, parseIso as parse, levelIndex, asMarked, attendancePeriods, defaultPeriod, summarizeAttendance, summaryGroups, LOW_RATE } from '../lib/attendanceSummary'
 import { TRAVEL, tripOn, statusOn, tripLine, blankTrip } from '../lib/travel'
 import { Card, Empty, Spinner, Avatar, Segmented, PageHeader } from '../components/ui'
 import { TripForm } from '../components/attendance/Trips'
+import { markQueue } from '../components/attendance/markQueue'
+import { Unread } from '../components/attendance/Unread'
+import { useToday } from '../components/attendance/useToday'
 
 // Daily attendance: one mark per student per school day. Separate from
 // progress reports, which deliberately leave attendance out.
@@ -44,12 +47,13 @@ export default function Attendance() {
   const [params] = useSearchParams()
   const [tab, setTab] = useState(() => (params.get('tab') === 'summary' ? 'summary' : 'take'))
   const scoped = !isOffice && !!myYearGroups
+  const today = useToday()
 
   const enrolled = useMemo(() => students.filter(isEnrolled), [students])
   // Trial students (lib/trial.js) join the register on their trial days. Their year group is
   // offered while a trial is still to come, even when nobody in it is enrolled yet.
   const register = useMemo(() => students.filter((s) => isEnrolled(s) || isTrial(s)), [students])
-  const groups = useMemo(() => [...new Set([...enrolled, ...register.filter((s) => isTrial(s) && trialOf(s).to >= todayIso())].map((s) => s.level).filter(Boolean))].sort((a, b) => levelIndex(a) - levelIndex(b)), [enrolled, register])
+  const groups = useMemo(() => [...new Set([...enrolled, ...register.filter((s) => isTrial(s) && trialOf(s).to >= today)].map((s) => s.level).filter(Boolean))].sort((a, b) => levelIndex(a) - levelIndex(b)), [enrolled, register, today])
   const myGroups = useMemo(() => {
     const allowed = groups.filter(canAttendance)
     // Homeroom year groups first for teachers.
@@ -69,7 +73,8 @@ export default function Attendance() {
       <Segmented className="flex w-full sm:hidden [&>button]:flex-1 [&>button]:py-2" value={tab} onChange={setTab} options={tabs} />
       {!myGroups.length && tab === 'take'
         ? <Empty text={groups.length ? t('noClassesToTake') : t('noData')} />
-        : tab === 'take' ? <TakeAttendance students={register} groups={myGroups} /> : <Summary students={students} groups={scoped ? myGroups : groups} />}
+        // A new day starts the register afresh, on that day: a phone keeps this page open from one morning to the next.
+        : tab === 'take' ? <TakeAttendance key={today} students={register} groups={myGroups} /> : <Summary students={students} canSee={canAttendance} />}
     </div>
   )
 }
@@ -83,9 +88,10 @@ function TakeAttendance({ students: register, groups }) {
   // Remember the last year group on this device, so a teacher reopening the app lands on their class.
   const [group, setGroupState] = useState(() => { try { return localStorage.getItem(GROUP_KEY) || groups[0] } catch { return groups[0] } })
   const setGroup = (g) => { setGroupState(g); try { localStorage.setItem(GROUP_KEY, g) } catch { /* ignore */ } }
-  // Marks for the loaded date: student_id -> row. `null` while another date loads.
+  // Marks for the loaded date: student_id -> row. `null` while another date loads, or when it could not be read.
   const [loaded, setLoaded] = useState({ date: null, map: {} })
-  const marks = loaded.date === date ? loaded.map : null
+  const marks = loaded.date === date && !loaded.failed ? loaded.map : null
+  const [again, setAgain] = useState(0) // Try again, after a day that could not be read
   // Who is in class on the day: the enrolled students, and trial students on a trial day (or
   // marked on that day already, should the trial days have moved since).
   const students = useMemo(() => register.filter((s) => isEnrolled(s) || onTrial(s, date) || !!marks?.[s.id]), [register, date, marks])
@@ -109,26 +115,32 @@ function TakeAttendance({ students: register, groups }) {
   // Who the day's numbers are out of: everyone expected, and anyone marked.
   const isCounted = (s) => !finished(s) || !!marks?.[s.id]
   const showTrip = (s, on = true) => { setTripOpen((o) => ({ ...o, [s.id]: on })); if (on) setNoteOpen((o) => ({ ...o, [s.id]: true })) }
-  const inFlight = useRef({}) // student_id -> the save still on its way
+  const [queue] = useState(() => markQueue({ mark: async (rows) => (await db.attendance.mark(rows)).map(asMarked), clear: db.attendance.clear }))
+  const [bulk, setBulk] = useState(false) // "Mark everyone else present" is at work
 
-  // Reads a day's marks. On a day already on screen, marks still on their way from this
-  // device stay as they are shown; everything else follows the database.
-  const readDay = async (day, alive = () => true) => {
-    const rows = await db.attendance.list({ date: day })
-    const server = Object.fromEntries(rows.map((r) => [r.student_id, asMarked(r)]))
-    const sending = (map) => Object.fromEntries(Object.entries(map).filter(([sid]) => inFlight.current[sid]))
-    if (alive()) setLoaded((cur) => ({ date: day, map: cur.date === day ? { ...server, ...sending(cur.map) } : server }))
-    return server
+  // Reads a day's marks. On a day already on screen, what was changed on this device since the
+  // reading began stays as it is shown; everything else follows the database.
+  // Answers { server: student_id -> row, kept(student_id) }.
+  const readDay = async (day, show) => {
+    const read = queue.reading()
+    const rows = (await db.attendance.list({ date: day })).map(asMarked)
+    const now = read(rows, (r) => r.date === day)
+    const kept = (sid) => now.kept({ date: day, student_id: sid })
+    const only = (map, fn) => Object.fromEntries(Object.entries(map).filter(([sid]) => fn(sid)))
+    const server = Object.fromEntries(now.rows.map((r) => [r.student_id, r]))
+    show((map) => (map ? { ...only(server, (sid) => !kept(sid)), ...only(map, kept) } : server))
+    return { server, kept }
   }
 
   useEffect(() => {
     let alive = true
-    readDay(date, () => alive).catch((e) => { toast.error(e.message); if (alive) setLoaded((cur) => (cur.date === date ? cur : { date, map: {} })) })
+    const show = (fn) => alive && setLoaded((cur) => ({ date, map: fn(cur.date === date && !cur.failed ? cur.map : null) }))
+    readDay(date, show).catch((e) => { if (alive) { toast.error(e.message); setLoaded((cur) => (cur.date === date && !cur.failed ? cur : { date, map: {}, failed: true })) } })
     // Marks made on another phone (the gate, the office) show when this one is looked at again.
-    const onShow = () => { if (document.visibilityState === 'visible') readDay(date, () => alive).catch(() => {}) }
+    const onShow = () => { if (document.visibilityState === 'visible') readDay(date, show).catch(() => {}) }
     document.addEventListener('visibilitychange', onShow)
     return () => { alive = false; document.removeEventListener('visibilitychange', onShow) }
-  }, [date]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [date, again]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Trial students come first, so the teacher sees who is new today; students past their expected end date come last.
   const place = (s) => (isTrial(s) ? 0 : afterEnd(s, date) ? 2 : 1)
@@ -137,26 +149,24 @@ function TakeAttendance({ students: register, groups }) {
 
   // Changes apply to the day they were made on: a slow reply never lands in another day's list.
   const applyTo = (day, fn) => setLoaded((cur) => (cur.date === day ? { date: day, map: fn(cur.map) } : cur))
+  // What the database holds once a change is done (or has failed); a student tapped again since is left alone.
+  const showSaved = (day, settled) => applyTo(day, (m) => {
+    const n = { ...m }
+    settled.forEach((x) => { if (x.row) n[x.student_id] = x.row; else delete n[x.student_id] })
+    return n
+  })
+  // A note that is saved is no longer a draft: kept as one, it would hide, and later save over, a colleague's change to it.
+  const noteSaved = (sid, note) => setNoteDraft((d) => { if ((d[sid] ?? '').trim() !== note) return d; const n = { ...d }; delete n[sid]; return n })
   const save = async (rows) => {
     const day = date
-    const before = Object.fromEntries(rows.map((r) => [r.student_id, marks[r.student_id]]))
     // The note is only sent when it is the note being changed: a status tap leaves a note written on another device alone.
     const full = rows.map((r) => ({ date: day, year_group: activeGroup, taken_by: displayName, ...r }))
     applyTo(day, (m) => { const n = { ...m }; full.forEach((r) => { n[r.student_id] = { ...(m[r.student_id] || {}), ...r } }); return n })
-    const sent = db.attendance.mark(full)
-    rows.forEach((r) => { inFlight.current[r.student_id] = sent })
-    try {
-      const saved = await sent
-      applyTo(day, (m) => { const n = { ...m }; saved.forEach((r) => { n[r.student_id] = asMarked(r) }); return n })
-      return true
-    } catch (e) {
-      // Put back only the rows that failed, so marks made in the meantime stay.
-      applyTo(day, (m) => { const n = { ...m }; rows.forEach((r) => { if (before[r.student_id]) n[r.student_id] = before[r.student_id]; else delete n[r.student_id] }); return n })
-      toast.error(e.message)
-      return false
-    } finally {
-      rows.forEach((r) => { if (inFlight.current[r.student_id] === sent) delete inFlight.current[r.student_id] })
-    }
+    const res = await queue.mark(full)
+    showSaved(day, res.settled)
+    if (res.ok) rows.forEach((r) => { if ('note' in r) noteSaved(r.student_id, r.note || '') })
+    else toast.error(res.error.message)
+    return res.ok
   }
   // Tapping the chosen status again takes the mark off (e.g. the wrong student was tapped).
   const clearMark = async (s) => {
@@ -164,24 +174,12 @@ function TakeAttendance({ students: register, groups }) {
     const row = marks[s.id]
     if (!row) return
     if (row.note && !confirm(t('clearMarkConfirm', { name: s.nickname || s.full_name }))) return
-    const drop = () => applyTo(day, (m) => { const n = { ...m }; delete n[s.id]; return n })
-    drop()
+    applyTo(day, (m) => { const n = { ...m }; delete n[s.id]; return n })
     setNoteDraft((d) => { const n = { ...d }; delete n[s.id]; return n })
     setNoteOpen((o) => ({ ...o, [s.id]: false }))
-    try {
-      // A mark still on its way (a quick second tap) is waited for: it brings the row to
-      // remove, and its reply has by then put the mark back on screen, so that is taken off again.
-      let id = row.id
-      const sent = inFlight.current[s.id]
-      if (sent) {
-        id = (await sent.catch(() => [])).find((r) => r.student_id === s.id)?.id || id
-        drop()
-      }
-      if (id) await db.attendance.clear(id)
-    } catch (e) {
-      applyTo(day, (m) => (m[s.id] ? m : { ...m, [s.id]: row }))
-      toast.error(e.message)
-    }
+    const res = await queue.clear({ date: day, student_id: s.id })
+    showSaved(day, res.settled)
+    if (!res.ok) toast.error(res.error.message)
   }
   // A note typed before any status is chosen waits, and is saved with the status when one is tapped.
   const waitingNote = (s) => (marks[s.id] ? '' : (noteDraft[s.id] || '').trim())
@@ -208,17 +206,22 @@ function TakeAttendance({ students: register, groups }) {
     return now.getHours() * 60 + now.getMinutes() < minutes(partialFrom(s))
   }
   const markRestPresent = async () => {
+    if (bulk) return
+    setBulk(true)
+    try { await markOthers() } catch (e) { toast.error(e.message) } finally { setBulk(false) }
+  }
+  const markOthers = async () => {
     // Someone else may have marked students since this page was opened (the gate, another
     // phone). The day is read again first, so their marks stay and only the students still
-    // unmarked are set present.
-    let known = marks
-    try { known = { ...marks, ...(await readDay(date)) } } catch { /* no connection for a moment: go by what is on screen */ }
+    // unmarked are set present. When it cannot be read nobody is marked: this phone does not
+    // know who a colleague has marked absent. A student tapped here while it is read is left alone too.
+    const { server, kept } = await readDay(date, (fn) => applyTo(date, fn))
     // A student who is traveling is A(T) already, and is left as that. A student past their
     // expected end date is not expected, so is left unmarked.
-    const open = kids.filter((s) => !known[s.id] && !tripFor(s) && !finished(s))
+    const open = kids.filter((s) => !server[s.id] && !kept(s.id) && !tripFor(s) && !finished(s))
     const waiting = open.filter(notArrived)
     const rest = open.filter((s) => !notArrived(s))
-    const later = waiting.length ? t('arrivesLater', { names: waiting.map((s) => s.nickname || s.full_name).join(', '), time: partialFrom(waiting[0]) }) : ''
+    const later = [...new Set(waiting.map(partialFrom))].map((time) => t('arrivesLater', { names: waiting.filter((s) => partialFrom(s) === time).map((s) => s.nickname || s.full_name).join(', '), time })).join('\n')
     if (!rest.length) { if (later) toast.info(later); return }
     const ok = await save(rest.map((s) => ({ student_id: s.id, status: 'present' })))
     // Notes typed before a status was chosen go with the mark.
@@ -233,8 +236,9 @@ function TakeAttendance({ students: register, groups }) {
   const unmarked = counted.filter((s) => !stateOf(s)).length
   const done = counted.length - unmarked
   const groupDone = (g) => { const ks = students.filter((s) => s.level === g && isCounted(s)); return { done: marks ? ks.filter((s) => stateOf(s)).length : 0, total: ks.length } }
-  const dateLabel = parse(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-  const shortDateLabel = parse(date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  const locale = lang === 'vi' ? 'vi-VN' : 'en-GB'
+  const dateLabel = parse(date).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+  const shortDateLabel = parse(date).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })
   // After finishing a class, offer the next one that still has students to mark.
   const nextGroup = marks && !unmarked && groups.length > 1
     ? [...groups.slice(groups.indexOf(activeGroup) + 1), ...groups.slice(0, groups.indexOf(activeGroup))].find((g) => { const p = groupDone(g); return p.total && p.done < p.total })
@@ -291,12 +295,12 @@ function TakeAttendance({ students: register, groups }) {
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {STATUSES.map((st) => <span key={st.key} className={`chip ${st.soft} ${counts[st.key] ? '' : 'opacity-60'}`}>{t(st.key)} · {counts[st.key]}</span>)}
             {counts[TRAVEL] > 0 && <span className={`chip ${AWAY.soft}`} title={t('absentTravelLong')}>{t('absentTravel')} · {counts[TRAVEL]}</span>}
-            {unmarked > 0 && <span className="chip bg-slate-100 text-slate-600">{t('notMarked')} · {unmarked}</span>}
-            <button className="btn-green ml-auto hidden !py-1.5 text-xs sm:inline-flex" disabled={!marks || !unmarked} onClick={markRestPresent}><CheckCheck size={15} /> {t('markAllPresent')}</button>
+            {marks && unmarked > 0 && <span className="chip bg-slate-100 text-slate-600">{t('notMarked')} · {unmarked}</span>}
+            <button className="btn-green ml-auto hidden !py-1.5 text-xs sm:inline-flex" disabled={!marks || !unmarked || bulk} onClick={markRestPresent}><CheckCheck size={15} /> {t('markAllPresent')}</button>
           </div>
           {counted.length > 0 && <ProgressBar counts={counts} total={counted.length} />}
         </div>
-        {!marks ? <Spinner /> : !kids.length ? <div className="p-4"><Empty text={t('noData')} /></div> : (
+        {loaded.date === date && loaded.failed ? <Unread onRetry={() => { setLoaded({ date: null, map: {} }); setAgain((n) => n + 1) }} /> : !marks ? <Spinner /> : !kids.length ? <div className="p-4"><Empty text={t('noData')} /></div> : (
           <ul className="divide-y divide-slate-100">
             {kids.map((s) => {
               const m = marks[s.id]
@@ -373,7 +377,7 @@ function TakeAttendance({ students: register, groups }) {
               <div className="mt-0.5 truncate text-[11px] font-semibold text-slate-500">{activeGroup}</div>
             </div>
             {unmarked > 0 ? (
-              <button type="button" className="btn-green h-12 flex-1 justify-center text-sm" onClick={() => tap(markRestPresent)}><CheckCheck size={18} /> {t('markAllPresent')}</button>
+              <button type="button" className="btn-green h-12 flex-1 justify-center text-sm" disabled={bulk} onClick={() => tap(markRestPresent)}><CheckCheck size={18} /> {t('markAllPresent')}</button>
             ) : nextGroup ? (
               <button type="button" className="btn-primary h-12 flex-1 justify-center text-sm" onClick={() => { setGroup(nextGroup); chipsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }}>
                 <Check size={18} /> {t('nextGroup', { group: nextGroup })} <ChevronRight size={16} />
@@ -396,17 +400,21 @@ function ProgressBar({ counts, total }) {
   )
 }
 
-function Summary({ students, groups }) {
+function Summary({ students, canSee }) {
   const { t, lang } = useT()
   const toast = useToast()
   const { calendar, travel: trips } = useData()
   const periods = useMemo(() => attendancePeriods(calendar, lang), [calendar, lang])
   const [periodKey, setPeriodKey] = useState(() => todayIso().slice(0, 7))
   const period = defaultPeriod(periods, periodKey)
-  const [group, setGroup] = useState('')
+  const [picked, setGroup] = useState('')
   const rangeKey = period ? `${period.from}|${period.to}` : ''
-  const [loaded, setLoaded] = useState({ key: null, rows: [] })
+  const [loaded, setLoaded] = useState({ key: null, rows: null })
+  const [again, setAgain] = useState(0)
   const rows = loaded.key === rangeKey ? loaded.rows : null
+  const failed = loaded.key === rangeKey && !loaded.rows
+  const groups = useMemo(() => summaryGroups(students, rows).filter(canSee), [students, rows, canSee])
+  const group = groups.includes(picked) ? picked : ''
 
   useEffect(() => {
     if (!rangeKey) return
@@ -414,9 +422,9 @@ function Summary({ students, groups }) {
     const [from, to] = rangeKey.split('|')
     db.attendance.between(from, to)
       .then((r) => alive && setLoaded({ key: rangeKey, rows: r }))
-      .catch((e) => { toast.error(e.message); if (alive) setLoaded({ key: rangeKey, rows: [] }) })
+      .catch((e) => { if (alive) { toast.error(e.message); setLoaded({ key: rangeKey, rows: null }) } })
     return () => { alive = false }
-  }, [rangeKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rangeKey, again]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Students who have left still show in the periods they were marked in (see summarizeAttendance).
   const sum = useMemo(() => (rows && period ? summarizeAttendance({ rows, students, groups: group ? [group] : groups, period, calendar, trips }) : null), [rows, students, groups, group, period, calendar, trips])
@@ -440,7 +448,7 @@ function Summary({ students, groups }) {
         {period.days ? <span className="col-span-2 text-xs text-slate-500">{lang === 'vi' ? `${period.days} ngày học theo lịch` : `${period.days} days in the PRA calendar`}</span> : null}
       </div>
 
-      {!table ? <Spinner /> : (<>
+      {failed ? <Card className="!p-0"><Unread onRetry={() => { setLoaded({ key: null, rows: null }); setAgain((n) => n + 1) }} /></Card> : !table ? <Spinner /> : (<>
         <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           {byGroup.map((x) => (
             <button key={x.g} type="button" onClick={() => setGroup(group === x.g ? '' : x.g)} className={`card p-3 text-left transition-colors hover:border-pra-blue active:bg-slate-50 sm:p-4 ${group === x.g ? 'border-pra-blue ring-1 ring-pra-blue' : ''}`}>

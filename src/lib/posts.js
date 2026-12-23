@@ -23,6 +23,12 @@ export function postState(post) {
   return post?.status === 'posted' ? 'posted' : 'draft'
 }
 
+/**
+ * What Restore writes on a deleted post: posted again if it had gone out (or is on Facebook), else a
+ * draft. As a draft, a post that is already public would invite someone to post it a second time.
+ */
+export const restored = (post) => ({ status: post.posted_at || post.facebook?.post_id ? 'posted' : 'draft' })
+
 /** A new draft post with these photos (their ids, in order). */
 export async function createLoosePost({ photoIds, title }) {
   const loose = (await db.eventPosts.list()).filter(isLoose)

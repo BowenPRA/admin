@@ -57,7 +57,8 @@ export function fileUrl(file) {
 
 // ---------------------------------------------------------------- finding things
 
-const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
+// "Units 1–3" in a title is typed "units 1-3".
+const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/–/g, '-')
 
 /** Everything a search can match for one item, in English and Vietnamese. */
 export function haystack(item) {
@@ -67,10 +68,11 @@ export function haystack(item) {
   const kind = KINDS[item.kind]?.join(' ') || ''
   const extra = {
     end_of_unit: 'end-of-unit unit test eou', mid_year: 'mid-year midpoint mid-point', end_of_year: 'end-of-year eoy final',
-    progress_review: 'semester review exam', review_packet: 'review packet revision practice quarter q1 on tap', diagnostic: 'diagnostic check', progression_test: 'progression', checkpoint: 'checkpoint',
+    progress_review: 'semester review exam', review_packet: 'review packet revision practice on tap', diagnostic: 'diagnostic check', progression_test: 'progression', checkpoint: 'checkpoint',
   }[item.kind] || ''
+  const quarter = /^Quarter (\d)/.exec(item.session || '')
   const files = item.files.map((f) => f.label).join(' ')
-  return norm([item.title, years, subj, kind, extra, item.course, item.session, item.note, item.source, files].filter(Boolean).join(' '))
+  return norm([item.title, years, quarter && `q${quarter[1]}`, subj, kind, extra, item.course, item.session, item.note, item.source, files].filter(Boolean).join(' '))
 }
 
 /** Every word typed must match: "y5 unit 3", "science mid", "checkpoint 2024". */
@@ -80,7 +82,8 @@ export function matches(item, query, hay = haystack(item)) {
     const yr = /^y(\d)$/.exec(w)
     if (yr) return item.years.includes(Number(yr[1]))
     if (/^\d+$/.test(w)) return new RegExp(`(^|[^a-z0-9])${w}([^0-9]|$)`).test(hay)
-    return hay.includes(w)
+    // "unit tests" and "q1 reviews" find what is called a test or a review.
+    return hay.includes(w) || (w.length > 3 && w.endsWith('s') && hay.includes(w.slice(0, -1)))
   })
 }
 

@@ -18,6 +18,7 @@ import UploadSheet from '../components/signatures/UploadSheet'
 
 const ROLE_ORDER = { head: 0, teacher: 1, office: 2, other: 3 }
 const needsSql = (msg) => /adm_signatures|does not exist|schema cache/i.test(msg || '')
+const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const labelOf = (p) => (p.title ? `${p.title} ${p.name}` : p.name)
 
 export default function Signatures() {
@@ -69,7 +70,8 @@ export default function Signatures() {
     const p = people.find((x) => x.key === e) || OFFICE_ACCOUNTS.find((o) => o.email === e)
     return p ? (p.label || p.name) : e
   }
-  const dateOf = (row) => fmtDate(String(row.updated_at || row.created_at || '').slice(0, 10), lang)
+  // The day here: saved before 07:00, the stored time (UTC) still has the day before.
+  const dateOf = (row) => { const at = row.updated_at || row.created_at; return at ? fmtDate(isoOf(new Date(at)), lang) : '' }
 
   const save = (p) => async (png) => {
     try {

@@ -41,16 +41,18 @@ export function RichText({ value, onChange, placeholder = '', disabled = false, 
 
   // What is stored is cleaned again before it goes into the page: nothing saved some other way can run here.
   useLayoutEffect(() => { if (ref.current) ref.current.innerHTML = cleanHtml(value) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
+  const sync = () => {
     if (!focused.current && ref.current && (value || '') !== last.current) { ref.current.innerHTML = cleanHtml(value); last.current = value || '' }
-  }, [value])
+  }
+  useEffect(sync, [value])
 
-  // Saves only a real change: clicking into a box and out again changes nothing.
+  // Saves only a real change: clicking into a box and out again changes nothing. Returns whether there was one.
   const emit = () => {
     const html = cleanHtml(ref.current.innerHTML)
-    if (html === cleanHtml(last.current)) return
+    if (html === cleanHtml(last.current)) return false
     last.current = html
     onChange(html)
+    return true
   }
   const cmd = (name, arg = null) => { ref.current.focus(); document.execCommand(name, false, arg); emit() }
   const startLink = () => {
@@ -93,7 +95,8 @@ export function RichText({ value, onChange, placeholder = '', disabled = false, 
         className="px-3 py-2 text-sm leading-relaxed text-slate-800 outline-none empty:before:text-slate-400 empty:before:content-[attr(data-ph)] [&_a]:text-pra-blue [&_a]:underline [&_p:last-child]:mb-0 [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
         style={{ minHeight }}
         onFocus={() => { focused.current = true }}
-        onBlur={() => { focused.current = false; emit() }}
+        // What someone else saved while the cursor sat in this box shows now. Otherwise the next word typed here would put the old text back.
+        onBlur={() => { focused.current = false; if (!emit()) sync() }}
         onInput={emit}
         onPaste={(e) => {
           e.preventDefault()

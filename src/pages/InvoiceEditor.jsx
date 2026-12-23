@@ -7,10 +7,10 @@ import ProofPicker from '../components/ProofPicker'
 import { gmailConfigured, draftLink, getToken, prepareGmail } from '../lib/gmail'
 import { draftInvoice, logDraft, lastDraft, invoiceRecipients } from '../lib/invoiceDraft'
 import { db, genId, isDuplicate } from '../lib/db'
-import { INVOICE_STATUSES, statusFields, statusWithPayments } from '../lib/invoiceStatus'
+import { CHANGED_ELSEWHERE, INVOICE_STATUSES, contentKey, paidTotal, statusFields, statusWithPayments } from '../lib/invoiceStatus'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
-import { docTotals, recomputeRow, columnTotal, buildDocument, withStudentChoice, defaultQ4Full, smartDueDate } from '../lib/pricing'
+import { CASH_NOTE, docTotals, keepBilled, recomputeRow, columnTotal, buildDocument, withStudentChoice, defaultQ4Full, smartDueDate } from '../lib/pricing'
 import { LEVELS, PROGRAMS } from '../lib/fees'
 import { fmt, todayISO, fmtDate } from '../lib/money'
 import { dayEcho, addDays } from '../lib/invoiceDates'
@@ -63,6 +63,7 @@ export default function InvoiceEditor() {
   const [dirty, setDirty] = useState(false)
   const edits = useRef(0) // counts changes, so a save that finishes late does not hide newer ones
   const levelPicked = useRef(new Set()) // students whose year was changed on this page
+  const savedKey = useRef('') // the invoice as this page last read or saved it (contentKey)
   const touch = () => { edits.current++; setDirty(true) }
   const [busy, setBusy] = useState(false)
   const [editHeads, setEditHeads] = useState(false)
@@ -91,6 +92,7 @@ export default function InvoiceEditor() {
       if (!alive) return
       setMissing(!i)
       setInv(i); setPayments(ps)
+      savedKey.current = contentKey(i)
       setDirty(false)
     }).catch((e) => { if (alive) { setMissing(true); toast.error(e.message || String(e)) } })
     return () => { alive = false }
@@ -132,19 +134,19 @@ export default function InvoiceEditor() {
         doc.sections.unshift(newTui)
       } else if (oldIdx >= 0 && newTui) {
         const old = doc.sections[oldIdx]
-        const keys = newTui.columns.map((c) => c.key)
-        const keptBilled = old.billedKeys.filter((k) => /^(q\d|p\d)$/.test(k) && keys.includes(k))
         doc.sections[oldIdx] = {
           ...newTui,
           id: old.id, heading: old.heading, subheading: old.subheading, summaryLabel: old.summaryLabel,
           columns: newTui.columns.map((c) => ({ ...c, label: old.columns.find((o) => o.key === c.key)?.label ?? c.label })),
-          billedKeys: keptBilled.length ? keptBilled : newTui.billedKeys,
+          billedKeys: keepBilled(old, newTui),
           note: newTui.note || /Acellus/.test(old.note || '') ? newTui.note : old.note,
         }
       }
-      const entry = inputs.students.find((e) => e.student.id === studentId)
-      doc.sections.filter((x) => x.kind === 'meals').forEach((sec) => sec.rows.forEach((r) => {
-        if (r.meta?.studentId === studentId) { r.cells.rate = entry.opts.mealRate; recomputeRow(sec, r) }
+      // The meals follow only when the year or program has another meal rate: one typed by hand stays.
+      const rateOf = (list) => list.find((e) => e.student.id === studentId)?.opts.mealRate
+      const mealRate = rateOf(inputs.students)
+      if (mealRate !== rateOf(cur.inputs.students)) doc.sections.filter((x) => x.kind === 'meals').forEach((sec) => sec.rows.forEach((r) => {
+        if (r.meta?.studentId === studentId) { r.cells.rate = mealRate; recomputeRow(sec, r, 'rate') }
       }))
       // Re-pricing can change who is the most expensive: keep every table in that order.
       const order = fresh.sections.flatMap((s) => s.rows.map((r) => r.meta?.studentId)).filter((v, i, a) => v && a.indexOf(v) === i)
@@ -161,8 +163,8 @@ export default function InvoiceEditor() {
 
   // Switch the invoice between English and Vietnamese: the document is rebuilt
   // from the choices made in the builder, in the other language. Which columns
-  // are billed now, the deductions and the flags are kept; numbers typed by hand
-  // into the tables are replaced.
+  // are billed now, the deductions, the notes and the flags are kept; numbers typed
+  // by hand into the tables are replaced.
   const switchLang = (lang) => {
     if (!inv || lang === inv.lang) return
     if (inv.inputs?.students?.length && !confirm(t('confirmSwitchLang'))) return
@@ -176,35 +178,40 @@ export default function InvoiceEditor() {
       fresh.sections.forEach((s) => {
         const i = (seen[s.kind] = (seen[s.kind] ?? -1) + 1)
         const old = oldByKind[s.kind]?.[i]
-        if (!old) return
-        const keys = s.columns.map((c) => c.key)
-        const kept = old.billedKeys.filter((key) => keys.includes(key))
-        if (kept.length) s.billedKeys = kept
+        if (old) s.billedKeys = keepBilled(old, s)
       })
       fresh.deductions = structuredClone(cur.doc.deductions || [])
+      // The notes as they are on this page, in the words they were typed in; the cash note has both languages.
+      if (cur.doc.notes) fresh.notes = cur.doc.notes.map((n) => (n === CASH_NOTE.en || n === CASH_NOTE.vi ? CASH_NOTE[lang] : n))
       fresh.flags = { ...fresh.flags, ...(cur.doc.flags || {}) }
       return { ...cur, lang, inputs, doc: fresh, period_label: lang === 'vi' ? fresh.periodLabelVi : fresh.periodLabelEn }
     })
     touch()
   }
 
-  // Writes what this page edits and nothing else, so a status or a draft noted
-  // from the invoice list in the meantime is not put back.
+  // Writes what this page edits and nothing else, so a status, a payment or a draft noted
+  // elsewhere in the meantime is not put back: the status and what is paid are worked out from
+  // the invoice and its payments as they are now. Changes to the invoice itself are asked about.
   const persist = async () => {
     const at = edits.current
+    const [now, ps] = await Promise.all([db.invoices.get(id), db.payments.forInvoice(id)])
+    if (!now) throw new Error(t('invoiceMissing'))
+    if (contentKey(now) !== savedKey.current && !confirm(CHANGED_ELSEWHERE[uiLang === 'vi' ? 'vi' : 'en'])) return
     // A year picked on this page is the student's year now: keep the record in step.
     // The year an older invoice was made with is left alone (the student may have moved up since).
     const moved = (inv.inputs?.students || []).filter((e) => levelPicked.current.has(e.student.id))
       .map((e) => [students.find((s) => s.id === e.student.id), e.student.level]).filter(([rec, lvl]) => rec && lvl && rec.level !== lvl)
     if (moved.length) { for (const [rec, level] of moved) await db.students.patch(rec.id, { level }); await refresh() }
     levelPicked.current.clear()
-    const paid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+    const paid = paidTotal(ps)
     const total = docTotals(inv.doc).total
     const saved = await db.invoices.patch(id, {
       lang: inv.lang, period_label: inv.period_label, issue_date: inv.issue_date, due_date: inv.due_date, notes: inv.notes,
-      inputs: inv.inputs, doc: inv.doc, total, paid, status: statusWithPayments(inv.status, paid, total),
+      inputs: inv.inputs, doc: inv.doc, total, paid, status: statusWithPayments(now.status, paid, total),
     })
-    setInv((cur) => ({ ...cur, total: saved.total, paid: saved.paid, status: saved.status, updated_at: saved.updated_at }))
+    savedKey.current = contentKey(saved)
+    setPayments(ps)
+    setInv((cur) => ({ ...cur, total: saved.total, paid: saved.paid, status: saved.status, sent_at: saved.sent_at, sent_to: saved.sent_to, updated_at: saved.updated_at }))
     if (edits.current === at) setDirty(false)
   }
   const save = async () => {
@@ -264,14 +271,14 @@ export default function InvoiceEditor() {
   }
 
   const openPayment = () => {
-    const bal = Math.max(0, totals.total - payments.reduce((s, p) => s + (Number(p.amount) || 0), 0))
-    const period = inv.lang === 'vi' ? inv.doc.periodLabelVi : inv.doc.periodLabelEn
+    const bal = Math.max(0, totals.total - paidTotal(payments))
     setPayModal({
+      id: genId(), // one window, one payment: pressing Save again after an error does not make a second one
       amount: bal, paid_on: todayISO(), method: 'transfer', reference: '', note: '',
       receipt: {
         student: inv.student_names, address: fees.school.receiptAddress,
         forVi: `Thu học phí và các khoản phí ${inv.doc.periodLabelVi}, năm học ${inv.school_year}`,
-        forEn: `Receipt confirming payment of tuition and fees for ${period}, academic year ${inv.school_year}`,
+        forEn: `Receipt confirming payment of tuition and fees for ${inv.doc.periodLabelEn}, academic year ${inv.school_year}`,
         cashier: '', accountant: '', payer: '',
       },
     })
@@ -284,11 +291,12 @@ export default function InvoiceEditor() {
       setPayModal((m) => (m ? { ...m, files: [...(m.files || []), ...ready].slice(0, MAX_PROOFS) } : m))
     } catch (e) { toast.error(e.message) }
   }
-  // Payments changed: read them again and bring the invoice's paid amount and status in step.
+  // Payments changed: read them again and bring the invoice's paid amount and status in step. The total
+  // is the saved one: edits on this page count once they are saved, and the save works it out again.
   const afterPayments = async () => {
-    const ps = await db.payments.forInvoice(id)
-    const paid = ps.reduce((s, p) => s + (Number(p.amount) || 0), 0)
-    let status = statusWithPayments(inv.status, paid, docTotals(inv.doc).total)
+    const [now, ps] = await Promise.all([db.invoices.get(id), db.payments.forInvoice(id)])
+    const paid = paidTotal(ps)
+    let status = statusWithPayments(now?.status ?? inv.status, paid, Number((now || inv).total) || 0)
     if (!paid && (status === 'paid' || status === 'partial')) status = 'sent'
     const saved = await db.invoices.patch(id, { paid, status })
     setInv((cur) => ({ ...cur, paid: saved.paid, status: saved.status, updated_at: saved.updated_at }))
@@ -299,20 +307,22 @@ export default function InvoiceEditor() {
     const proof = []
     try {
       const { files = [], ...fields } = payModal
-      const paymentId = genId()
-      for (const f of files) proof.push(await uploadProof(paymentId, f))
+      let saved
+      for (const f of files) proof.push(await uploadProof(fields.id, f))
       // Someone else recording a payment at the same moment can take the number first: ask for the next one.
       for (let attempt = 0; ; attempt++) {
         const receipt_number = await db.nextNumber('receipt', inv.school_year)
         try {
           // `proof` is only sent when there is some, so payments still save before the proof SQL has run.
-          await db.payments.save({ ...fields, id: paymentId, invoice_id: inv.id, student_names: inv.student_names, receipt_number, ...(proof.length ? { proof } : {}) })
+          saved = await db.payments.save({ ...fields, invoice_id: inv.id, student_names: inv.student_names, receipt_number, ...(proof.length ? { proof } : {}) })
           break
         } catch (e) { if (attempt >= 2 || !isDuplicate(e)) throw e }
       }
       proof.length = 0
-      await afterPayments()
+      // The payment is recorded: the window closes and the list shows it even if the status cannot be saved next.
       setPayModal(null)
+      setPayments((ps) => [...ps, saved])
+      await afterPayments()
     } catch (e) {
       removeProofs(proof).catch(() => {}) // uploaded, but the payment was not saved
       toast.error(e.message || String(e))
@@ -355,7 +365,7 @@ export default function InvoiceEditor() {
   if (loading || !inv) return <Spinner />
   const doc = inv.doc
   const vi = inv.lang === 'vi'
-  const paidSum = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+  const paidSum = paidTotal(payments)
   const pill = 'rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600 transition-colors hover:border-pra-blue hover:text-pra-blue'
   const bin = 'btn-ghost p-1 text-slate-400 hover:text-red-600'
 
@@ -488,7 +498,7 @@ export default function InvoiceEditor() {
                               const entry = s.kind === 'tuition' && c.key === 'curriculum' && r.meta?.item !== 'acellus' && inv.inputs?.students?.find((e) => e.student.id === r.meta?.studentId)
                               return (
                               <td key={c.key} className="p-1 align-top" style={{ minWidth: c.type === 'text' ? 120 : 90 }}>
-                                {entry ? <CurriculumPicker entry={entry} quarterly={inv.inputs.plan === 'quarterly'} lang={uiLang} t={t} onChange={(ch) => repriceStudent(entry.student.id, ch)} /> : <CellEditor col={c} value={r.cells[c.key]} onChange={(v) => patchDoc((d) => { const row = d.sections[si].rows[ri]; row.cells[c.key] = v; if (c.key !== 'total' && c.key !== 'disc') recomputeRow(d.sections[si], row) })} />}
+                                {entry ? <CurriculumPicker entry={entry} quarterly={inv.inputs.plan === 'quarterly'} lang={uiLang} t={t} onChange={(ch) => repriceStudent(entry.student.id, ch)} /> : <CellEditor col={c} value={r.cells[c.key]} onChange={(v) => patchDoc((d) => { const row = d.sections[si].rows[ri]; row.cells[c.key] = v; if (c.type !== 'text' && c.key !== 'disc') recomputeRow(d.sections[si], row, c.key) })} />}
                               </td>
                               )
                             })}

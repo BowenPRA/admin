@@ -32,7 +32,7 @@ function Section({ title, children }) {
 
 /**
  * Add / edit a student (office accounts), or a read-only summary for teachers.
- * `onSave(row)` and `onDelete(row)` return promises; the modal stays open on error.
+ * `onSave(row, opened)` and `onDelete(row)` return promises; the modal stays open on error.
  * `checklist` = { ctx, me, onChanged } shows the new-student checklist (office accounts).
  * `focusTrial` scrolls to the trial days on opening (Students > Make trial), past the checklist.
  */
@@ -40,6 +40,9 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   const [s, setS] = useState(value)
   // The row as saved: ticks on the checklist are written straight away, apart from Save.
   const [saved, setSaved] = useState(value)
+  // The student as in the list when the window opened (`value` may hold trial days not saved yet): Save
+  // writes only what differs from it, so what a colleague changes meanwhile stays.
+  const [opened, setOpened] = useState(() => students.find((x) => x.id === value.id) || null)
   const [busy, setBusy] = useState(false)
   const set = (k) => (v) => setS((cur) => ({ ...cur, [k]: v }))
   const isNew = !s.id
@@ -47,8 +50,10 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   // After a write from the checklist: keep what it changed, and the rest of the form as typed.
   const onChecklistSaved = (row) => {
     if (!row) return
+    const written = { onboarding: row.onboarding, ...('lead_id' in row ? { lead_id: row.lead_id } : {}) }
     setSaved((cur) => ({ ...cur, ...row }))
-    setS((cur) => ({ ...cur, onboarding: row.onboarding, ...('lead_id' in row ? { lead_id: row.lead_id } : {}) }))
+    setS((cur) => ({ ...cur, ...written }))
+    setOpened((cur) => cur && { ...cur, ...written })
   }
   // A past student brought back (To-Do #38): an expected end date that has gone by is cleared,
   // or it would keep them off the register and the invoices; one still to come is kept, and the
@@ -171,7 +176,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
     if (!trialOf(row) && !('trial_from' in value)) { delete row.trial_from; delete row.trial_to }
     // And the trial's time or note (supabase/updates-2026-11-18-trial-email.sql).
     if (!trialNote(row) && !('trial_note' in value)) delete row.trial_note
-    try { await onSave(row) } finally { setBusy(false) }
+    try { await onSave(row, opened) } finally { setBusy(false) }
   }
   // The photo is framed on the face before it is kept (PhotoFramer, lib/studentPhoto.js): a picture
   // from the computer, a website form's photo (Documents > Use as student photo) or the photo already
