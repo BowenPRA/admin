@@ -185,7 +185,7 @@ Quarter 1, 2026-2027: Mr. David's comments came by email to admin@ on 23 October
 | Quarter 1 | 4 August 2026 | 8 October 2026 | 23 October 2026 |
 | Quarter 2 | 15 October 2026 | 17 December 2026 | 15 January 2027 |
 | Quarter 3 | 5 January 2027 | 24 March 2027 | 9 April 2027 |
-| Quarter 4 | 29 March 2027 | 4 June 2027 | 3 June 2027 |
+| Quarter 4 | 25 March 2027 | 4 June 2027 | 3 June 2027 |
 
 - These are the 2026-2027 report periods, kept in Report settings. The app picks the current period from today's date.
 - A quarter that has ended stays the current period until its reports go out, that day included, even once the next quarter has started: Quarter 2 stays current until 15 January 2027, ten days into Quarter 3, so teachers still see the Quarter 2 work they have left (since 3 November 2026; before then the app moved on when the next quarter started). The date is **Reports go out** beside each period in Report settings.
@@ -201,16 +201,15 @@ Agreed by Bowen and the head teacher on 3 November 2026, and raised from half to
 | Quarter 1 | 45 | 27 | 14 September 2026 | 28 August 2026 |
 | Quarter 2 | 45 | 27 | 20 November 2026 | 10 November 2026 |
 | Quarter 3 | 45 | 27 | 26 February 2027 | 16 February 2027 |
-| Quarter 4 | 44 | 27 | 12 May 2027 | 22 April 2027 |
+| Quarter 4 | 45 | 27 | 11 May 2027 | 22 April 2027 |
 
 - **Create reports** does the counting. With whole year groups it leaves out every child under 60% and lists them in amber with their dates and their number of days.
 - It includes a child already set to Past whose expected end date falls in the quarter, when they were on the roll for at least 60% of it. A child set to Past with no end date is never included, so give every leaver an end date.
 - To make a report for a child under 60% as an agreed exception, choose them under **One student only**. The window warns, then creates it.
 - The 60% rule does not apply to Global Program students: their report covers the stay, however short (see [Global Program reports](#/handbook/reports?s=global-program-reports)).
-- The same rule sets the Program (since 11 December 2026): a stay with both dates that is under 60% of every quarter it touches is the Global Program, and gets a Global Program report instead of none. A stay across two quarters is Regular if it is at least 60% of either: 18 January to 16 April 2027 (36 of Quarter 3's 45 days, 14 of Quarter 4's 44) gets a Quarter 3 report and none for Quarter 4.
+- The same rule sets the Program (since 11 December 2026): a stay with both dates that is under 60% of every quarter it touches is the Global Program, and gets a Global Program report instead of none. A stay across two quarters is Regular if it is at least 60% of either: 18 January to 16 April 2027 (36 of Quarter 3's 45 days, 15 of Quarter 4's 45) gets a Quarter 3 report and none for Quarter 4.
 - Not yet decided: whether a leaver's report is written in their last week or with everyone else's, and when it is sent.
 - The closed days come from the calendar in `src/lib/fees.js` (`closed` and `makeup`, the same dates as the website's calendar). A new academic year needs them along with the rest of the calendar.
-- Quarter 4 counts 44 class days where the calendar in Settings says 45. The website's calendar closes 16 April and 26 to 30 April, which leaves 16 class days in April; The Current's calendar has 17. Settle it together with the Quarter 4 start date (25 or 29 March).
 
 ## Who writes what
 
@@ -435,7 +434,7 @@ Since 23 December 2026 each Vietnamese box remembers the English it was made fro
 - A course description is shared by the year group, so its note shows on every report of that year group until one person deals with it.
 - Vietnamese written before this, all of Quarter 1 included, has no such record and is never marked. It gets one the next time it is typed in or replaced from a translation file. Vietnamese put in by an SQL file gets one only if the file also fills the `_vi_from` column beside it.
 - **Family emails** and the PDFs do not check this. Look for amber **Tiếng Việt** lines, or open **Translate** and read the count, before the reports go out.
-- The record needs `supabase/updates-2026-12-23-report-vi.sql`. Until Bowen has run it, everything saves as before and nothing stays marked.
+- The record is kept by four columns from `supabase/updates-2026-12-23-report-vi.sql`, run on 23 December 2026.
 
 ### The review step
 

@@ -11,7 +11,9 @@ import { pathToFileURL } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_CALENDAR } from '../src/lib/fees.js'
 import { isClassDay } from '../src/lib/studentDates.js'
-import { EY_CLASSES, EY_FORMS, quarterWeeks } from '../src/lib/newsletter/eyQuestions.js'
+import { EY_CLASSES, EY_FORMS } from '../src/lib/newsletter/eyQuestions.js'
+import { answerWeek } from '../src/lib/newsletter/eyAnswers.js'
+import { addDays } from '../src/lib/newsletter/dates.js'
 
 const PGLITE = join(homedir(), 'learn', 'node_modules', '@electric-sql', 'pglite', 'dist')
 const here = existsSync(join(PGLITE, 'index.js'))
@@ -343,7 +345,7 @@ describe.skipIf(!here)('database rules', () => {
     it('knows the same class days as The Current, every day of the year', async () => {
       const { rows } = await db.query(`select to_char(g, 'YYYY-MM-DD') d, adm_class_day(g::date) c from generate_series('2026-07-27'::date, '2027-06-20'::date, interval '1 day') g`)
       expect(rows.filter((r) => r.c).map((r) => r.d)).toEqual(rows.filter((r) => isClassDay(DEFAULT_CALENDAR, r.d) && DEFAULT_CALENDAR.quarters.some((q) => q.start <= r.d && r.d <= q.end)).map((r) => r.d))
-      expect(rows.filter((r) => r.c).length).toBeGreaterThan(170)
+      expect(rows.filter((r) => r.c).length).toBe(180)
     })
     it('asks for the same sections as the page, Cooking once', async () => {
       const { rows } = await db.query('select class_key, year_group, section, en, vi, area, shared from adm_ey_sections() order by n')
@@ -385,14 +387,21 @@ describe.skipIf(!here)('database rules', () => {
       for (const d of ['2026-12-24', '2026-12-31', '2027-02-04', '2027-02-11', '2027-04-29', '2027-07-01']) expect(await at(`${d} 15:00`)).toBe(0)
     }))
     it('counts the week as the newsletter does', () => early(async () => {
-      for (const quarter of [3, 4]) {
-        for (const w of quarterWeeks(DEFAULT_CALENDAR, quarter)) {
-          const days = [0, 1, 2, 3, 4].map((i) => new Date(Date.parse(w.monday) + i * 864e5).toISOString().slice(0, 10)).filter((d) => d >= w.from && d <= w.to && isClassDay(DEFAULT_CALENDAR, d))
-          if (days.length < 2) continue
-          expect(await at(`${days.at(-2)} 15:00`)).toBeGreaterThan(0)
-          expect((await db.query(`select extra ->> 'key' k from adm_mail_queue where kind = 'ey_reminder' order by (extra ->> 'quarter')::int desc, (extra ->> 'week')::int desc limit 1`)).rows[0].k).toBe(`2026-2027 q${quarter} w${w.week} ask`)
-        }
+      const seen = []
+      for (let monday = '2027-01-04'; monday < '2027-06-05'; monday = addDays(monday, 7)) {
+        const days = [0, 1, 2, 3, 4].map((i) => addDays(monday, i)).filter((d) => isClassDay(DEFAULT_CALENDAR, d))
+        if (days.length < 2) continue
+        const w = answerWeek(days.at(-2), DEFAULT_CALENDAR)
+        const last = async () => (await db.query(`select extra ->> 'key' k from adm_mail_queue where kind = 'ey_reminder' order by (extra ->> 'quarter')::int desc, (extra ->> 'week')::int desc, extra ->> 'step' desc limit 1`)).rows[0].k
+        expect(await at(`${days.at(-2)} 15:00`)).toBeGreaterThan(0)
+        expect(await last()).toBe(`2026-2027 q${w.quarter} w${w.week} ask`)
+        // The next morning asks about the same week, also when a quarter began in between.
+        expect(await at(`${days.at(-1)} 08:00`)).toBe(1)
+        expect(await last()).toBe(`2026-2027 q${w.quarter} w${w.week} missing`)
+        seen.push(`${days.at(-2)} q${w.quarter} w${w.week}`)
       }
+      expect(seen).toContain('2027-03-24 q4 w1')
+      expect(seen).toContain('2027-04-01 q4 w2')
     }), 60000)
     it('stays quiet once the issue is out, when it is switched off, and when the mailer was late', () => early(async () => {
       expect(await at('2027-01-07 17:00')).toBe(0)

@@ -366,10 +366,10 @@ export const PERIODS = [
   { index: 1, label: 'Quarter 1', start: '2026-08-04', end: '2026-10-08', reports: '2026-10-23' },
   { index: 2, label: 'Quarter 2', start: '2026-10-15', end: '2026-12-17', reports: '2027-01-15' },
   { index: 3, label: 'Quarter 3', start: '2027-01-05', end: '2027-03-24', reports: '2027-04-09' },
-  { index: 4, label: 'Quarter 4', start: '2027-03-29', end: '2027-06-04', reports: '2027-06-03' },
+  { index: 4, label: 'Quarter 4', start: '2027-03-25', end: '2027-06-04', reports: '2027-06-03' },
 ]
 
-const SETTINGS_VERSION = 21
+const SETTINGS_VERSION = 22
 
 // The default names before version 14, which that upgrade replaces with today's.
 const NAMES_BEFORE_14 = {
@@ -660,6 +660,8 @@ export function normalizeReportSettings(stored) {
       templates[k] = { ...t, byTeacher: true, levelOnly: [...TEMPLATES.global.levelOnly], titles, optional: (t.optional || []).filter((x) => x !== 'homeroom') }
     }
   }
+  // Quarter 4 starts on 25 March 2027, not the fee sheet's 29 March (Bowen, 23 December 2026).
+  if ((Number(v.version) || 1) < 22) s.periods = (s.periods || []).map((p) => (p.start === '2027-03-29' && Number(p.index) === 4 ? { ...p, start: '2027-03-25' } : p))
   for (const sub of subjects) if (!tierKeys.includes(sub.kind)) sub.kind = 'vocational'
   for (const [k, t] of Object.entries(templates)) {
     if (!t.areas) templates[k] = { ...t, areas: [...(t.academic || []), ...(t.specialist || []), ...(t.vocational || [])] }

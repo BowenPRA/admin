@@ -1,6 +1,8 @@
 -- PRA Admin: a reminder to whoever has not answered the Early Years questions (23 December 2026).
 -- Run once in Supabase > SQL Editor, after updates-2026-10-22-ey-questions.sql,
 -- updates-2026-10-22-mail.sql and updates-2026-11-18-trial-email.sql. Safe to run again.
+-- Run on 23 December 2026. The same day Quarter 4's first day was corrected to 25 March, and the
+-- week is now that of its Friday, as the newsletter's: run the file again for those.
 --
 -- Bowen, 23 December 2026: "having like an end of day check. They'll email the people who
 -- haven't added their parts for the early years newsletter".
@@ -39,7 +41,7 @@ language sql stable security definer set search_path = public as $$
       { "id": "q1", "start": "2026-08-04", "end": "2026-10-08" },
       { "id": "q2", "start": "2026-10-15", "end": "2026-12-17" },
       { "id": "q3", "start": "2027-01-05", "end": "2027-03-24" },
-      { "id": "q4", "start": "2027-03-29", "end": "2027-06-04" }],
+      { "id": "q4", "start": "2027-03-25", "end": "2027-06-04" }],
     "closed": [["2026-08-31", "2026-09-02"], ["2026-10-09", "2026-10-14"], ["2026-11-24"], ["2026-12-18", "2027-01-04"],
       ["2027-02-03", "2027-02-15"], ["2027-03-26"], ["2027-04-16"], ["2027-04-26", "2027-04-30"]],
     "makeup": ["2027-01-29", "2027-02-01", "2027-02-02"]
@@ -172,9 +174,9 @@ begin
                when today = last_day and local_now::time < '11:00' then 'missing' end;
   if step is null then return 0; end if;
 
-  -- The quarter and week, counted as the newsletter counts them (quarterWeek in dates.js).
+  -- The quarter and week, counted as the newsletter counts them: from the week's Friday (answerWeek in eyAnswers.js).
   cal := adm_calendar();
-  select x into q from jsonb_array_elements(cal -> 'quarters') x where (x ->> 'start')::date <= today order by x ->> 'start' desc limit 1;
+  select x into q from jsonb_array_elements(cal -> 'quarters') x where (x ->> 'start')::date <= monday + 4 order by x ->> 'start' desc limit 1;
   v_year := cal ->> 'schoolYear';
   v_quarter := regexp_replace(q ->> 'id', '\D', '', 'g')::int;
   v_week := (monday - date_trunc('week', (q ->> 'start')::timestamp)::date) / 7 + 1;

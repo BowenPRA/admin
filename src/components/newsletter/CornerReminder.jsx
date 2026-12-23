@@ -4,10 +4,10 @@ import { ArrowRight, Check, Newspaper, PencilLine } from 'lucide-react'
 import { useAuth } from '../../lib/AuthContext'
 import { useData } from '../../lib/DataContext'
 import { listIssues, listParts } from '../../lib/newsletter/data'
-import { listAnswers } from '../../lib/newsletter/eyAnswers'
+import { answerWeek, listAnswers } from '../../lib/newsletter/eyAnswers'
 import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, classAnswers, progress, quarterWeeks } from '../../lib/newsletter/eyQuestions'
 import { EDITIONS, HIDDEN_PARTS } from '../../lib/newsletter/constants'
-import { enDay, quarterWeek, todayHoiAn } from '../../lib/newsletter/dates'
+import { enDay, todayHoiAn } from '../../lib/newsletter/dates'
 import { plain } from '../../lib/newsletter/text'
 import { ownsCorner } from './status'
 import { useL } from './bits'
@@ -30,7 +30,7 @@ function EyReminder({ groups }) {
   const { L } = useL()
   const { calendar } = useData()
   const [rows, setRows] = useState(null)
-  const now = quarterWeek(todayHoiAn(), calendar)
+  const now = answerWeek(todayHoiAn(), calendar)
   const weeks = quarterWeeks(calendar, now.quarter)
   const week = Math.min(now.week, weeks.length || now.week)
   useEffect(() => {

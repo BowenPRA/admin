@@ -7,7 +7,7 @@ import { buildPayload, enSnapshot, fingerprint, issueChecks, statusOf, viState }
 import { newsletterEmail, photoRows, chatMessage } from '../src/lib/newsletter/email.js'
 import { addDays, calendarLink, dateRange, fridayOf, quarterWeek, slugFor, timeSpan, todayHoiAn } from '../src/lib/newsletter/dates.js'
 import { answersText, classAnswers, holderOf, progress, quarterWeeks } from '../src/lib/newsletter/eyQuestions.js'
-import { newestAnswers } from '../src/lib/newsletter/eyAnswers.js'
+import { answerWeek, newestAnswers } from '../src/lib/newsletter/eyAnswers.js'
 import { newIssue, nextFreeFriday } from '../src/lib/newsletter/newIssue.js'
 import { applyEdit } from '../src/lib/newsletter/data.js'
 import { defaultSendTime, fmtWhen, fromInput, toLocalInput } from '../src/components/newsletter/ScheduleBits.jsx'
@@ -178,6 +178,14 @@ describe('wording and answers', () => {
     const read = new Map([['a', { answer: 'old', updated_at: '2026-12-10T05:00:00+00:00' }], ['c', { answer: 'theirs', updated_at: '2026-12-10T05:00:01+00:00' }]])
     expect(Object.fromEntries([...newestAnswers(shown, read)].map(([k, r]) => [k, r.answer]))).toEqual({ a: 'new', b: 'just added', c: 'theirs' })
     expect(newestAnswers(null, read).get('a').answer).toBe('old')
+  })
+})
+
+describe('Early Years: the week being answered', () => {
+  it('is the newsletter\'s, also in the week that two quarters share', () => {
+    const q = (d) => { const w = answerWeek(d, CAL); return `Q${w.quarter}W${w.week}` }
+    expect(['2027-03-22', '2027-03-24', '2027-03-25', '2027-03-28'].map(q)).toEqual(['Q4W1', 'Q4W1', 'Q4W1', 'Q4W1'])
+    expect(['2027-03-19', '2027-03-21', '2027-03-29', '2026-12-16', '2027-01-05'].map(q)).toEqual(['Q3W11', 'Q3W11', 'Q4W2', 'Q2W10', 'Q3W1'])
   })
 })
 

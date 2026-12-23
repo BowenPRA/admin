@@ -9,9 +9,9 @@ The academic year runs from Tuesday 4 August 2026 to Friday 4 June 2027: 180 cla
 | Quarter 1 | Tuesday 4 August 2026 | Thursday 8 October 2026 | 45 |
 | Quarter 2 | Thursday 15 October 2026 | Thursday 17 December 2026 | 45 |
 | Quarter 3 | Tuesday 5 January 2027 | Wednesday 24 March 2027 | 45 |
-| Quarter 4 | Monday 29 March 2027 (see the warning below) | Friday 4 June 2027 | 45 |
+| Quarter 4 | Thursday 25 March 2027 | Friday 4 June 2027 | 45 |
 
-> **Careful:** the sources disagree on when Quarter 4 starts. The fee sheet says Monday 29 March 2027, and The Current uses 29 March for invoices, attendance and reports. The academic calendar PDF and the calendar grid on the website say Thursday 25 March. Ask Seth which is right, then have Claude correct whichever is wrong. A smaller one of the same kind: the calendar PDF colours Monday 4 January as Quarter 3, while The Current and the website both start Quarter 3 on Tuesday 5 January.
+> **Careful:** the fee sheet still says that Quarter 4 starts on Monday 29 March 2027. It starts on **Thursday 25 March** (Bowen, 23 December 2026), as on the academic calendar and the website: only that gives its 45 class days, because Friday 26 March is closed. The Current used 29 March until then. Ask Seth or Hien to correct the fee sheet. A smaller one of the same kind: the calendar PDF colours Monday 4 January as Quarter 3, while The Current and the website both start Quarter 3 on Tuesday 5 January.
 
 ### Days PRA is closed
 

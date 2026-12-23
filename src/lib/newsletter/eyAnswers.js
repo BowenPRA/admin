@@ -4,6 +4,7 @@
 // Without Supabase (offline development) the answers are kept in this browser.
 
 import { supabase, hasSupabase } from '../supabaseClient.js'
+import { addDays, quarterWeek, toDate } from './dates.js'
 
 const TABLE = 'adm_ey_answers'
 const LS = 'pra-admin-ey-answers-v1'
@@ -42,6 +43,16 @@ export async function saveAnswer({ school_year, quarter, week, class_key, questi
   const { data, error } = await supabase.from(TABLE).upsert(row, { onConflict: CONFLICT }).select('*').single()
   if (error) throw answersError(error)
   return data
+}
+
+/**
+ * The quarter and week being answered on `today`: that of its Friday, as the newsletter counts the
+ * issue the answers are for. Only a week shared by two quarters differs from the day's own (22 to
+ * 26 March 2027: Quarter 3 ends on the Wednesday, and the newsletter is Quarter 4 Week 1).
+ */
+export function answerWeek(today, calendar) {
+  const monday = addDays(today, -((toDate(today).getUTCDay() + 6) % 7))
+  return quarterWeek(addDays(monday, 4), calendar)
 }
 
 /** The key the page keeps an answer under: '2|nursery|communication.1'. */

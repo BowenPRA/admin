@@ -121,7 +121,9 @@ export const DEFAULT_FEES = {
 }
 
 // School days per month, August 2026 to June 2027, from the academic calendar.
-// Quarter boundaries: Q1 Aug 4-Oct 8, Q2 Oct 15-Dec 17, Q3 Jan 5-Mar 24, Q4 Mar 29-Jun 4.
+// Quarter boundaries: Q1 Aug 4-Oct 8, Q2 Oct 15-Dec 17, Q3 Jan 5-Mar 24, Q4 Mar 25-Jun 4.
+// Quarter 4 began on Mar 29 here until 23 December 2026, as on the fee sheet; the academic calendar
+// says Thursday Mar 25, and only that gives its 45 class days (Bowen).
 // October and March are split between two quarters, so those months carry two numbers.
 export const DEFAULT_CALENDAR = {
   schoolYear: SCHOOL_YEAR,
@@ -135,8 +137,8 @@ export const DEFAULT_CALENDAR = {
     { key: '2026-12', en: 'December', vi: 'Tháng 12', days: 13 },
     { key: '2027-01', en: 'January', vi: 'Tháng 1', days: 18 },
     { key: '2027-02', en: 'February', vi: 'Tháng 2', days: 9 },
-    { key: '2027-03', en: 'March', vi: 'Tháng 3', days: 21 },
-    { key: '2027-04', en: 'April', vi: 'Tháng 4', days: 17 },
+    { key: '2027-03', en: 'March', vi: 'Tháng 3', days: 22 },
+    { key: '2027-04', en: 'April', vi: 'Tháng 4', days: 16 },
     { key: '2027-05', en: 'May', vi: 'Tháng 5', days: 21 },
     { key: '2027-06', en: 'June', vi: 'Tháng 6', days: 4 },
   ],
@@ -147,8 +149,8 @@ export const DEFAULT_CALENDAR = {
       rangeEn: 'October 15th to December 17th, 2026', rangeVi: '15.10.2026 - 17.12.2026' },
     { id: 'q3', en: 'Quarter 3', vi: 'Quý 3', start: '2027-01-05', end: '2027-03-24', days: 45, months: 3, // Jan 18 + Feb 9 + Mar 18
       rangeEn: 'January 5th to March 24th, 2027', rangeVi: '05.01.2027 - 24.03.2027' },
-    { id: 'q4', en: 'Quarter 4', vi: 'Quý 4', start: '2027-03-29', end: '2027-06-04', days: 45, months: 3, // Mar 3 + Apr 17 + May 21 + Jun 4
-      rangeEn: 'March 29th to June 4th, 2027', rangeVi: '29.03.2027 - 04.06.2027' },
+    { id: 'q4', en: 'Quarter 4', vi: 'Quý 4', start: '2027-03-25', end: '2027-06-04', days: 45, months: 3, // Mar 4 + Apr 16 + May 21 + Jun 4
+      rangeEn: 'March 25th to June 4th, 2027', rangeVi: '25.03.2027 - 04.06.2027' },
   ],
   // Weekdays with no classes (a single day or [first, last]) and the make-up days kept for
   // bad weather, which are not class days unless they are used. The same dates as the

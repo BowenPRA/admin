@@ -76,7 +76,7 @@ A weekly invoice starts at 4 weeks and has no Acellus row.
 
 Semester 2 has no date of its own: an invoice for Quarters 3 and 4 is due with Quarter 3. (A "Semester 2" date of 10 December was in Settings until 23 December 2026, and nothing used it.)
 
-The quarters themselves run 4 August to 8 October 2026, 15 October to 17 December 2026, 5 January to 24 March 2027 and 29 March to 4 June 2027.
+The quarters themselves run 4 August to 8 October 2026, 15 October to 17 December 2026, 5 January to 24 March 2027 and 25 March to 4 June 2027.
 
 ## The rules the app applies
 
@@ -122,8 +122,6 @@ How the days are counted:
 A worked example: a Kindergarten student starts on Wednesday 18 November 2026, in Quarter 2 (15 October to 17 December). Tuition is charged from Monday 16 November, which is 23 class days because 24 November is closed: 44,000,000 × 23 ÷ 45 = 22,489,000. Meals are the 21 days from 18 November: 21 × 75,000 = 1,575,000.
 
 The same rules are in the builder, under **How the days are counted** in the Prorated quarters box. The counting is in the code (`src/lib/invoiceDates.js`); changing the rule means asking Claude and a deploy.
-
-> **Careful:** the calendar's closed days give 44 class days for Quarter 4, where the schedule says 45 (April has 17 class days in the month list and 16 by the closed days). The Current takes the quarter's 45 and subtracts the class days missed, so a full quarter is always 45 of 45. A Quarter 4 proration can be one day higher than a count by hand until the calendar is corrected (found 11 November 2026).
 
 ### A student who joins after Quarter 1
 

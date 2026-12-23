@@ -3,6 +3,8 @@
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_CALENDAR as CAL } from '../src/lib/fees.js'
 import { billedDays } from '../src/lib/pricing.js'
+import { classDaysBetween, isClassDay } from '../src/lib/studentDates.js'
+import { normalizeReportSettings } from '../src/lib/report/defaults.js'
 import { billingQuarter, customPeriod, dateShares, mealDaysFor, quartersAfterDates, weekEndOf, weekStartOf, withDates } from '../src/lib/invoiceDates.js'
 
 const share = (opts, id) => dateShares(opts, CAL).find((c) => c.id === id)
@@ -72,5 +74,33 @@ describe('meal days when the plan or the period changes', () => {
   it('any other plan: the period itself', () => {
     expect(mealDaysFor({ plan: 'earlyBird', periodId: 'year' }, opts, CAL)).toBe(180)
     expect(mealDaysFor({ plan: 'split', periodId: 'sem1' }, opts, CAL)).toBe(90)
+  })
+})
+
+describe('the calendar adds up', () => {
+  it('every quarter has the class days it says, by its own dates, and every month too', () => {
+    expect(CAL.quarters.map((q) => [q.id, q.days, classDaysBetween(CAL, q.start, q.end)])).toEqual(['q1', 'q2', 'q3', 'q4'].map((id) => [id, 45, 45]))
+    const inMonth = (key) => CAL.quarters.reduce((n, q) => {
+      const from = `${key}-01` > q.start ? `${key}-01` : q.start, end = `${key}-${new Date(Date.UTC(+key.slice(0, 4), +key.slice(5), 0)).getUTCDate()}`
+      return n + classDaysBetween(CAL, from, end < q.end ? end : q.end)
+    }, 0)
+    expect(CAL.months.map((m) => [m.key, m.days])).toEqual(CAL.months.map((m) => [m.key, inMonth(m.key)]))
+  })
+  it('Quarter 4 starts on Thursday 25 March: the whole quarter, its first day missed, its last day', () => {
+    const share = (dates) => withDates({}, dates, CAL).prorate?.q4
+    expect(isClassDay(CAL, '2027-03-25')).toBe(true)
+    expect(share({ startOn: '2027-03-25' })).toBe(undefined)
+    expect(classDaysBetween(CAL, '2027-03-29', '2027-06-04')).toBe(44)
+    expect(classDaysBetween(CAL, '2027-04-19', '2027-06-04')).toBe(30)
+    expect(share({ startOn: '2027-05-10' })).toBe(20)
+  })
+  it('the report periods have the same dates, also in settings saved with the old one', () => {
+    const dates = (list) => list.map((x) => [x.start, x.end])
+    expect(dates(normalizeReportSettings(null).periods)).toEqual(dates(CAL.quarters))
+    const saved = { ...normalizeReportSettings(null), version: 21 }
+    saved.periods = saved.periods.map((x) => (x.index === 4 ? { ...x, start: '2027-03-29' } : x))
+    expect(dates(normalizeReportSettings(saved).periods)).toEqual(dates(CAL.quarters))
+    // A date the head chose since then stays.
+    expect(normalizeReportSettings({ ...saved, version: 22 }).periods[3].start).toBe('2027-03-29')
   })
 })

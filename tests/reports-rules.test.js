@@ -23,7 +23,7 @@ const make = (student, teachers = []) => {
 
 describe('who gets a report: 60% of the class days', () => {
   // quarter, class days, leaving on or after, starting on or before (the handbook's table)
-  const table = [[1, 45, '2026-09-14', '2026-08-28'], [2, 45, '2026-11-20', '2026-11-10'], [3, 45, '2027-02-26', '2027-02-16'], [4, 44, '2027-05-12', '2027-04-22']]
+  const table = [[1, 45, '2026-09-14', '2026-08-28'], [2, 45, '2026-11-20', '2026-11-10'], [3, 45, '2027-02-26', '2027-02-16'], [4, 45, '2027-05-11', '2027-04-22']]
   const dayBefore = (iso) => { const d = new Date(`${iso}T00:00:00`); do d.setDate(d.getDate() - 1); while (d.getDay() % 6 === 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
   const dayAfter = (iso) => { const d = new Date(`${iso}T00:00:00`); do d.setDate(d.getDate() + 1); while (d.getDay() % 6 === 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
   for (const [n, of, leave, start] of table) {

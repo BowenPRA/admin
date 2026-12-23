@@ -157,7 +157,6 @@ A commit that is not pushed exists only on the laptop. Push once the work is che
 
 | Since | Decision | Notes |
 |---|---|---|
-| September 2026 | Quarter 4 start date | The fee sheet says 29 March 2027; the PRA calendar says 25 March. The website gives the 22 March payment date and starts Quarter 4 on 25 March in its calendar grid |
 | 5 October 2026 | Trial-day price | The fee sheet and the website say 1,600,000 VND; the admissions SOP document still says 1,500,000. The triage's notes were corrected on 5 October. The SOP document needs the same fix |
 | 29 September 2026 | Staff titles | Should Mr. David stay "Deputy Head Teacher"? The Vietnamese titles "Chủ sở hữu" and "Phó giáo viên trưởng" read stiffly; "Lễ tốt nghiệp" for graduation is unconfirmed |
 | 30 September 2026 | Enrollment form wording | "Summer Program 2026" is still offered under "I am enrolling for"; should a birth certificate be named for a child with no passport or ID card? |
@@ -190,7 +189,6 @@ All of these were his to do; none was confirmed done (not checked since 15 Octob
 
 From the website's own plan and notes, as of 16 October 2026. [The website chapter](#/handbook/website) has the detail.
 
-- The Quarter 4 start date (see the decisions above).
 - Parent and teacher meeting dates for 2026-2027 are not on the calendar.
 - Whether to keep a promotion slot on the home page.
 - A calendar file to add to phones (`.ics`): planned, not built.

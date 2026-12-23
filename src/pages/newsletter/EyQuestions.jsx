@@ -5,8 +5,8 @@ import { useAuth } from '../../lib/AuthContext'
 import { useData } from '../../lib/DataContext'
 import { useToast } from '../../lib/toast'
 import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, EY_FORMS, answered, answersText, areaName, areaText, holderOf, progress, questionKey, quarterWeeks, weekRange, writersOf } from '../../lib/newsletter/eyQuestions'
-import { answerId, listAnswers, newestAnswers, saveAnswer } from '../../lib/newsletter/eyAnswers'
-import { quarterWeek, todayHoiAn } from '../../lib/newsletter/dates'
+import { answerId, answerWeek, listAnswers, newestAnswers, saveAnswer } from '../../lib/newsletter/eyAnswers'
+import { todayHoiAn } from '../../lib/newsletter/dates'
 import { PageHeader, Segmented, Spinner } from '../../components/ui'
 import { useL, Note } from '../../components/newsletter/bits'
 import { SaveLine } from '../../components/newsletter/EditorBits'
@@ -141,7 +141,7 @@ export default function EyQuestions() {
   const [params, setParams] = useSearchParams()
   const today = todayHoiAn()
   const schoolYear = calendar?.schoolYear || '2026-2027'
-  const now = quarterWeek(today, calendar)
+  const now = answerWeek(today, calendar)
   const quarter = Number(params.get('q')) || now.quarter
   const weeks = useMemo(() => quarterWeeks(calendar, quarter), [calendar, quarter])
   const thisWeek = quarter === now.quarter ? Math.min(now.week, weeks.length || now.week) : 1

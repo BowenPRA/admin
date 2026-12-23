@@ -296,7 +296,7 @@ In PowerShell run one command at a time with full paths; `&&` does not work ther
 As of 16 October 2026, from `PLAN.md` and the repository notes:
 
 - The Quarter 1 Showcase page carries a Year 1 slides PDF with many photos of children. It went live on Bowen's word on 16 October 2026 without a check against the no-photo list. Have the office check it, or take the PDF off the page.
-- Quarter 4 start: the fee sheet says 29 March, the calendar 25 March. The site gives the 22 March payment date and uses 25 March as the Quarter 4 start.
+- Quarter 4 starts on 25 March, on the site as in The Current (settled 23 December 2026). The fee sheet still says 29 March.
 - Trial day price: settled at 1,600,000 VND (Seth, 2 October 2026). The site and the triage use it; the Word original of the admissions SOP said 1,500,000 (not checked since 15 October 2026).
 - Parent and teacher meeting dates for 2026-27 are not on the calendar.
 - Ages: the Global Program says 2 to 14; the Early Years page says 20 months to 4. Bowen to confirm.
