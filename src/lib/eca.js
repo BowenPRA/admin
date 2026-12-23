@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LEVELS } from './fees'
 import { academicCalendar } from './newsletter/calendarFeed'
-import { isEnrolled, partialFrom, afterEnd } from './studentRecords'
+import { isEnrolled, partialFrom, afterEnd, notExpected } from './studentRecords'
 import { hasLogin } from '../data/staff'
 import { tripOn, statusOn, TRAVEL } from './travel'
 
@@ -106,8 +106,8 @@ export function sessionState(date, marked, size, today = todayLocal()) {
   return date < today ? 'missing' : 'future'
 }
 
-/** Whether a student on a list is due at a session: enrolled, and not past their expected end date. */
-export const dueOn = (s, date) => isEnrolled(s) && !afterEnd(s, date)
+/** Whether a student on a list is due at a session: enrolled, their start date has come, and not past their expected end date. */
+export const dueOn = (s, date) => isEnrolled(s) && !notExpected(s, date)
 
 /**
  * Where one session's register stands: { state, covered, size }. `marked(s)` says whether a student

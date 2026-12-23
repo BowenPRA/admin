@@ -19,19 +19,24 @@
 // any new photos and posts. It leaves alone what the office may have changed in
 // the tab: titles, captions, the chosen look, delisting, the no-photo sign-off,
 // and the text of posts. --replace-text overwrites titles, captions and post
-// text as well; it never undoes a sign-off or a delisting.
+// text as well; it never undoes a delisting.
+//
+// A sign-off comes off only when the photo's picture is another one now, such as
+// a new crop: nobody has checked that one yet. The run prints which photos.
 //
 // --delist-missing is for an album that has been redone: every photo of this
 // event that The Current still lists but the new album does not contain is
 // delisted (kept, with its sign-off, but out of the album, the cover and the
-// posts, and no longer the hero). The dry run lists the ones the last package
+// posts, and no longer the hero). Photos added in the tab are left alone: no
+// package has them. The dry run lists the ones the last package
 // knows were sent before; the real run asks The Current itself and prints what
 // it delisted. A delisted photo can be listed again from its card in the tab.
 
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
+import { fromTab, goneFromAlbum, pictureChanged, uncheckedFields } from '../src/lib/photoPackage.js'
 
 const BUCKET = 'adm-event-photos'
 const args = process.argv.slice(2)
@@ -63,7 +68,7 @@ if (dryRun) {
     console.log(gone.length
       ? `Would delist ${gone.length} photos sent up before and not in this album: ${gone.join(' ')}`
       : 'Would delist nothing that earlier packages sent up.')
-    console.log('  (The real run asks The Current and delists any listed photo of this event not in this album, including ones added there by hand.)')
+    console.log('  (The real run asks The Current and delists any listed photo of this event not in this album, except those added in the tab.)')
   } else if (gone.length) {
     console.log(`${gone.length} photos sent up before are not in this album and would stay listed: ${gone.join(' ')}. Add --delist-missing to delist them.`)
   }
@@ -104,6 +109,20 @@ async function rest(method, path, body, prefer) {
   if (!res.ok) throw new Error(`${method} ${path.split('?')[0]}: ${data?.message || res.statusText}. ${hint}`)
   return data
 }
+/** Every file in the event's folder in Storage: its key -> its size in bytes (storedSizes in src/lib/eventPhotos.js). */
+async function storedSizes(slug) {
+  const files = new Map()
+  for (let offset = 0; ; offset += 1000) {
+    const res = await fetch(`${url}/storage/v1/object/list/${BUCKET}`, {
+      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefix: slug, limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } }),
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok || !Array.isArray(data)) throw new Error(`The pictures already in Storage could not be read, so nothing was sent: ${data?.message || res.statusText}`)
+    for (const f of data) if (f.id) files.set(`${slug}/${f.name}`, f.metadata?.size)
+    if (data.length < 1000) return files
+  }
+}
 const upsert = (table, rows, conflict) => rest('POST', `${table}?on_conflict=${conflict}`, rows, 'resolution=merge-duplicates,return=representation')
 
 try {
@@ -114,7 +133,7 @@ try {
   if (was) {
     const codes = new Set(photos.map((p) => p.code))
     const clash = (await rest('GET', `adm_event_photos?event_id=eq.${was.id}&select=code,tags`))
-      .filter((r) => codes.has(r.code) && (was.notes?.made_in_tab || r.tags?.drive_id || r.tags?.file_size)).map((r) => r.code).sort()
+      .filter((r) => codes.has(r.code) && fromTab(was, r)).map((r) => r.code).sort()
     if (clash.length) throw new Error(`Nothing was sent. ${clash.length} photos added to this album in the Photos tab have the same numbers as other photos in this folder: ${clash.join(' ')}. Remove them from the album first, or package the event under another name.`)
   }
   const evRow = { ...event, updated_at: new Date().toISOString() }
@@ -130,6 +149,20 @@ try {
   } catch { /* the website column is not there yet, so nothing has moved */ }
   const sending = uploads.filter((u) => !moved.has(u.key.split('/').pop().split('-')[0]))
   if (moved.size) console.log(`  ${moved.size} photos are on the website already; their pictures are not sent again`)
+
+  // 1b. A photo already checked whose picture is another one now loses its check (toCheckAgain in
+  // src/lib/eventUpload.js is the same rule). Before the pictures go: if this stops half way, the next
+  // run finds the new picture there and sees no change.
+  const packed = new Map(photos.map((p) => [p.code, p]))
+  const checked = was ? (await rest('GET', `adm_event_photos?event_id=eq.${ev.id}&cleared=is.true&select=*`)).filter((r) => packed.has(r.code) && !moved.has(r.code)) : []
+  let recheck = []
+  if (checked.length) {
+    const stored = await storedSizes(event.slug)
+    const sizes = new Map(uploads.map((u) => [u.key, statSync(u.file).size]))
+    recheck = checked.filter((r) => pictureChanged(r, packed.get(r.code), (k) => stored.get(k), (k) => sizes.get(k)))
+    for (const r of recheck) await rest('PATCH', `adm_event_photos?id=eq.${r.id}`, { ...uncheckedFields(r), updated_at: new Date().toISOString() }, 'return=minimal')
+    if (recheck.length) console.log(`  ${recheck.length} photos already checked have a new crop or picture, so their check was taken off: ${recheck.map((r) => r.code).sort().join(' ')}`)
+  }
 
   // 2. The pictures.
   let failed = 0
@@ -170,15 +203,14 @@ try {
   // 3b. With --delist-missing: photos still listed for this event that the new album leaves out.
   let delisted = []
   if (delistMissing) {
-    const inAlbum = new Set(photos.map((p) => p.code))
-    const rows = await rest('GET', `adm_event_photos?event_id=eq.${ev.id}&select=code,listed,hero`)
-    delisted = rows.filter((r) => !inAlbum.has(r.code) && (r.listed !== false || r.hero)).map((r) => r.code).sort()
+    const rows = await rest('GET', `adm_event_photos?event_id=eq.${ev.id}&select=code,listed,hero,tags`)
+    delisted = goneFromAlbum(was, rows, photos).map((r) => r.code).sort()
     if (delisted.length) {
       const list = delisted.map((c) => `"${c}"`).join(',')
       await rest('PATCH', `adm_event_photos?event_id=eq.${ev.id}&code=in.(${list})`, { listed: false, hero: false, updated_at: now }, 'return=minimal')
       console.log(`Delisted ${delisted.length} photos that are not in the new album: ${delisted.join(' ')}`)
     } else {
-      console.log('Nothing to delist: every listed photo of this event is in the new album.')
+      console.log('Nothing to delist: every listed photo of this event is in the new album, or was added in the tab.')
     }
   }
   // With --replace-text, photos that have left the album get their corrected title and caption too.
@@ -198,7 +230,7 @@ try {
   }).map((p) => ({ ...p, seq: p.seq || 1, event_id: ev.id, updated_at: now }))
   if (send.length) await upsert('adm_event_posts', send, 'event_id,kind,seq')
 
-  console.log(`Done. ${fresh.length} new photos, ${again.length} refreshed, ${delisted.length} delisted, ${send.length} posts written, ${posts.length - send.length} posts left as they were.`)
+  console.log(`Done. ${fresh.length} new photos, ${again.length} refreshed, ${delisted.length} delisted, ${recheck.length} to check again, ${send.length} posts written, ${posts.length - send.length} posts left as they were.`)
   console.log('Open The Current > Photos to review them.')
 } catch (e) {
   console.error(e.message)

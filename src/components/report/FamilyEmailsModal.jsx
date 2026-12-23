@@ -30,6 +30,7 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
   const { students, families, teachers, schedule, reportSettings: settings } = useData()
   const { me } = useAuth()
   const [reports, setReports] = useState([])
+  const [sections, setSections] = useState([])
   const [sends, setSends] = useState(null)
   const [failed, setFailed] = useState('')
   const [picked, setPicked] = useState(null) // family keys; null until the plan is first made
@@ -38,12 +39,13 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
   const [progress, setProgress] = useState('')
   const [results, setResults] = useState(null)
 
-  // The reports and Send in as they are now: the list behind this window may be hours old.
+  // The reports, their parts and Send in as they are now: the list behind this window may be hours old.
   // Returns the families' plan made from them.
   const reload = () => db.reports.list({ school_year: schoolYear, period_label: period }).then(async (now) => {
-    const rows = await db.reportSend.list(now.map((r) => r.id))
-    setReports(now); setSends(rows)
-    return familyPlan({ reports: now, students, families, sends: rows })
+    const ids = now.map((r) => r.id)
+    const [rows, parts] = await Promise.all([db.reportSend.list(ids), ids.length ? db.sections.list({ report_id: ids }) : []])
+    setReports(now); setSections(parts); setSends(rows)
+    return familyPlan({ reports: now, students, families, sends: rows, settings, sections: parts, teachers })
   })
   // The first time, every family that is ready and has no draft yet is ticked.
   useEffect(() => {
@@ -51,11 +53,11 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
     reload().then((plan) => setPicked(new Set(plan.filter((p) => !p.problems.length && !p.drafted).map((p) => p.key)))).catch((e) => setFailed(e.message || String(e)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, when the window opens
 
-  const plans = useMemo(() => (sends ? familyPlan({ reports, students, families, sends }) : []), [sends, reports, students, families])
+  const plans = useMemo(() => (sends ? familyPlan({ reports, students, families, sends, settings, sections, teachers }) : []), [sends, reports, students, families, settings, sections, teachers])
   // The draft columns come with supabase/updates-2026-10-23-report-drafts.sql (offline, rows hold any field).
   const draftsReady = dbMode === 'local' || !sends?.length || 'draft_id' in sends[0]
 
-  if (failed) return <div className="text-sm text-red-600">Send in could not be read: {failed}</div>
+  if (failed) return <div className="text-sm text-red-600">The reports could not be read: {failed}</div>
   if (!sends || !picked) return <Spinner />
 
   const chosen = plans.filter((p) => picked.has(p.key) && !p.problems.length)
@@ -72,7 +74,7 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
     let plansNow
     try {
       await getToken()
-      // Someone may have changed Send in since this window opened: each family is made as chosen now.
+      // Someone may have changed Send in or a report since this window opened: each family is made as it is now.
       plansNow = await reload()
     } catch (e) { alert(e.message); setBusy(false); return }
     const out = []

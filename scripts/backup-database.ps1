@@ -14,6 +14,7 @@
 # reads the whole copy back with pg_restore, checks that adm_students is in it, and adds a
 # line to backup-log.txt (OK or FAILED, whatever went wrong). Every copy is kept
 # (about 2 MB each in October 2026); -Keep 30 would keep only the newest 30. The handbook chapter "Behind the scenes" says how to read a copy back.
+# The result is also written into The Current, for the line on Bowen's Home page (Save-Note).
 # Needs PostgreSQL 18's command-line tools (C:\Program Files\PostgreSQL\18\bin).
 # Plain ASCII on purpose: Windows PowerShell 5.1 reads files without a BOM as ANSI.
 
@@ -51,6 +52,24 @@ function Set-PgPassword([Security.SecureString]$secure) {
   $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
   try { $env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
+
+# Writes how this run ended where Bowen's Home page in The Current reads it (adm_settings, key
+# 'backups'; src/lib/backups.js). It comes last, after the log line, and whatever goes wrong here
+# is only a line in the log: it never changes the result of the backup.
+function Save-Note([bool]$ok) {
+  try {
+    if (-not $config -or -not $env:PGPASSWORD) { return } # it stopped before it could reach the database
+    $said = if ($ok) { "'ok', true, 'good_at', now()" } else { "'ok', false" }
+    # No double quotes in the SQL: Windows PowerShell does not pass them through to psql.
+    $sql = "insert into public.adm_settings as s (key, value) values ('backups', jsonb_build_object('database', jsonb_build_object('at', now(), $said))) " +
+           "on conflict (key) do update set updated_at = now(), value = coalesce(s.value, '{}') || jsonb_build_object('database', coalesce(s.value -> 'database', '{}') || (excluded.value -> 'database'))"
+    $note = Invoke-Native (Find-PgTool 'psql') @('--no-password', '--no-psqlrc', '--quiet', '--dbname', $config.url, '--command', $sql)
+    if ($note.Code -ne 0) { throw ($note.Output -join ' ') }
+  }
+  catch {
+    try { Write-Log "NOTE    the Home page of The Current could not be told: $(($_.Exception.Message -split "`n")[0])" } catch { }
+  }
 }
 
 $env:PGSSLMODE = 'require'
@@ -149,6 +168,7 @@ try {
   if ($dump.Output) { $line += "  (pg_dump said: " + (($dump.Output | Select-Object -First 3) -join ' | ') + ')' }
   Write-Log $line
   Write-Host "Done: $mb MB, $tables tables with data."
+  Save-Note $true
 
   if ($Keep -gt 0) {
     $old = @(Get-ChildItem $Folder -Filter 'the-current-*.dump' | Sort-Object Name -Descending | Select-Object -Skip $Keep)
@@ -160,6 +180,8 @@ catch {
   $reason = (($_.Exception.Message -split "`n") | Select-Object -First 2) -join ' | '
   Write-Log "FAILED  $name  $reason"
   Write-Host $_.Exception.Message -ForegroundColor Red
+  # Not after a refused password: Supabase blocks a computer that tries it again.
+  if ($_.Exception.Message -notmatch 'password') { Save-Note $false }
   exit 1
 }
 finally {

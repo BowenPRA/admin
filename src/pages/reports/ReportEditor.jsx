@@ -5,10 +5,11 @@ import { useData } from '../../lib/DataContext'
 import { photoSrc } from '../../lib/report/photo'
 import { partialFrom } from '../../lib/studentRecords'
 import { useAuth } from '../../lib/AuthContext'
+import { useT } from '../../lib/i18n'
 import { db, genId } from '../../lib/db'
 import { loadReportBundle } from '../../lib/report/loaders'
 import { createAutosave, savesSettled, takeUnsaved, skillField, withReportFields, reportFields, saveReportFields } from '../../lib/report/autosave'
-import { subjectByKey, completion, charCount, levelInfo, hasNum, sectionsByTier, missingAreas, buildSection, pctFromRaw, isNA, teacherNameFor, sectionTeacher, hasReviewScores, scheduledHomeroom, reportHomeroom, isHomeroomSignature, templateOf, skillGroupsFor, textLimits, textMinimums, writingFor, fixedDescription, classScores, avg, isPublished, isProgramReport, stayLine, optionalPart, ownLayout, tierOf, teacherGroups } from '../../lib/report/utils'
+import { subjectByKey, completion, charCount, levelInfo, hasNum, sectionsByTier, missingAreas, buildSection, pctFromRaw, overHundred, isNA, teacherNameFor, sectionTeacher, hasReviewScores, scheduledHomeroom, reportHomeroom, isHomeroomSignature, templateOf, skillGroupsFor, textLimits, textMinimums, writingFor, fixedDescription, classScores, avg, isPublished, isProgramReport, stayLine, optionalPart, ownLayout, tierOf, teacherGroups } from '../../lib/report/utils'
 import { TIERS } from '../../lib/report/defaults'
 import { reportTitle } from '../../lib/report/strings'
 import { Card, Field, TextInput, TextArea, NumberInput, Select, Spinner, LevelPicker, SaveState, ReportStatusChip } from '../../components/ui'
@@ -592,6 +593,12 @@ function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, 
   )
 }
 
+/** Beside a score: a percentage over 100 is saved as typed, but it cannot be right. */
+function OverHundred({ pct }) {
+  const { t } = useT()
+  return overHundred(pct) ? <p role="alert" className="flex max-w-[16rem] items-center gap-1 text-xs font-semibold text-amber-700"><AlertTriangle size={13} className="flex-none" /> {t('scoreOver100')}</p> : null
+}
+
 function SubjectCard({ tier, section: s, reviewScores, settings, levels, bi, teachers, isHead, editable, onPatch, classList, note, onNote, signName, yearGroup, isLastPeriod, lastLabel, name, viAll, limits, minimums, report, prompts = [] }) {
   const sub = subjectByKey(settings, s.subject_key, yearGroup)
   // The teacher comes from the Teachers page; a typed name is only used while nobody is linked.
@@ -669,6 +676,7 @@ function SubjectCard({ tier, section: s, reviewScores, settings, levels, bi, tea
                   <Field label="Raw score"><TextInput value={s.score_raw} onChange={(v) => rawPatch(v, 'score_raw', 'score_pct')} placeholder="45/50" /></Field>
                   <Field label="%" hint="Auto from raw"><NumberInput value={s.score_pct} onChange={(v) => onPatch({ score_pct: v })} disabled={isNA(s.score_raw)} min={0} max={100} /></Field>
                 </div>
+                <OverHundred pct={s.score_pct} />
                 <p className="max-w-[16rem] text-xs text-slate-500">
                   {classList.length
                     ? <>Class average <b className="font-semibold text-slate-700">{avg(classList)}%</b>, from {classList.length} score{classList.length === 1 ? '' : 's'} in {yearGroup} so far. It updates by itself as scores are entered.</>
@@ -681,6 +689,7 @@ function SubjectCard({ tier, section: s, reviewScores, settings, levels, bi, tea
                       <Field label="Raw score"><TextInput value={s.summative_raw} onChange={(v) => rawPatch(v, 'summative_raw', 'summative_pct')} placeholder="88/100" /></Field>
                       <Field label="%" hint="Type N/A if not taken"><NumberInput value={s.summative_pct} onChange={(v) => onPatch({ summative_pct: v })} disabled={isNA(s.summative_raw)} min={0} max={100} /></Field>
                     </div>
+                    <OverHundred pct={s.summative_pct} />
                   </div>
                 ) : <p className="max-w-[16rem] text-[11px] text-slate-400">Type N/A if the student was not reviewed. The summative end-of-year assessment score is entered on the {lastLabel} report.</p>}
               </div>

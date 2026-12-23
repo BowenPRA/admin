@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { db } from '../src/lib/db.js'
 import { trialOf, isTrial, onTrial, trialOutcome, canRemoveTrial, trialMarks, addSchoolDays, schoolDays, nextSchoolDay, trialDay, trialMailState, trialsFor } from '../src/lib/trial.js'
-import { trialFamilies, trialDaysText, noteHours, trialClassDays, timetableLines, draftTrialMail, withTimetable, trialMailNews, gapsIn } from '../src/lib/trialMail.js'
+import { trialFamilies, trialMailFamilies, trialDaysText, noteHours, trialClassDays, timetableLines, draftTrialMail, withTimetable, trialMailNews, gapsIn } from '../src/lib/trialMail.js'
 import { calendarEntries, monthWeeks, shiftMonth } from '../src/lib/trialCalendar.js'
 import { writeOnboarding } from '../src/lib/onboarding.js'
 
@@ -53,6 +53,18 @@ describe('the trial calendar', () => {
     expect(Object.keys(calendarEntries([kid({ trial_to: '2026-11-30' })], opts)).sort()).toEqual(['2026-11-25', '2026-11-27', '2026-11-30'])
     expect(calendarEntries([kid({ status: 'active' })], { ...opts, records: false })).toEqual({})
   })
+  it('shows a Pending child’s first day once the trial has ended', () => {
+    const starts = (extra, today) => {
+      const out = calendarEntries([kid({ start_date: '2027-01-05', ...extra })], { from: '2026-11-01', to: '2027-01-31', today, records: false })
+      return Object.entries(out).filter(([, list]) => list.some((e) => e.kind === 'start')).map(([d]) => d)
+    }
+    expect(starts({}, '2026-11-28')).toEqual(['2027-01-05'])
+    expect(starts({}, '2026-11-27')).toEqual([]) // the last trial day: still on trial
+    expect(starts({}, TODAY)).toEqual([])
+    expect(starts({ start_date: '2026-11-26' }, '2026-11-28')).toEqual([]) // a start date inside the trial is a trial day
+    expect(starts({ start_date: '2026-11-27' }, '2026-11-28')).toEqual([])
+    expect(starts({ status: 'active' }, '2026-11-28')).toEqual(['2027-01-05'])
+  })
 })
 
 describe('the trial day email', () => {
@@ -65,6 +77,15 @@ describe('the trial day email', () => {
     expect(trialMailState(kid({ onboarding: rec('2026-11-24') }), { today: TODAY })).toMatchObject({ sent: false, moved: true })
     expect(trialMailState(kid(), { today: '2026-11-26' })).toBeNull()
     expect(trialMailState(kid({ status: 'active' }), { today: TODAY })).toBeNull()
+  })
+  it('Home does not list a trial that started with no email sent', () => {
+    const listed = (list, today) => trialMailFamilies(list, [], { today }).map((g) => g.kids[0].s.id)
+    expect(listed([kid()], TODAY)).toEqual(['a'])
+    expect(listed([kid()], '2026-11-25')).toEqual(['a']) // the first morning: it can still go
+    expect(listed([kid()], '2026-11-26')).toEqual([])
+    expect(listed([kid({ onboarding: rec('2026-11-25') })], '2026-11-26')).toEqual(['a']) // it went
+    // One child under way, a brother still to come: the family still needs the email.
+    expect(listed([kid({ family_id: 'f' }), kid({ id: 'b', family_id: 'f', trial_from: '2026-11-30', trial_to: '2026-11-30' })], '2026-11-26')).toEqual(['a'])
   })
   it('goes to one family’s own addresses, with every child on trial in it', () => {
     const list = [kid({ family_id: 'f', parents_email: 'old@example.com' }), kid({ id: 'b', full_name: 'Ben Test', family_id: 'f', trial_from: '2026-11-26' }), kid({ id: 'c', full_name: 'Test Cal', parents_email: 'cal@example.com' }), kid({ id: 'd', family_id: 'f', status: 'active' })]

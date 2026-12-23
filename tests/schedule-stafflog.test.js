@@ -1,7 +1,7 @@
 // The staff log: the month sheet's codes and totals worked by hand, late arrivals, and two people on one day.
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
-  addMonths, cleanPerson, daysText, isoWeekday, jobLabel, lateBy, markPatch, monthDates, monthTotals, peopleToAdd, sortStaff, STATUS_OF, today, wdShort, worksOn,
+  addMonths, cleanPerson, daysText, isoWeekday, jobLabel, lateBy, markExtras, markPatch, monthDates, monthTotals, peopleToAdd, sortStaff, STATUS_OF, today, wdShort, worksOn,
 } from '../src/lib/staffLog.js'
 import { db } from '../src/lib/db.js'
 
@@ -63,6 +63,14 @@ describe('two people on one day', () => {
   it('only what was changed is sent; an emptied box is sent empty', () => {
     expect(markPatch('p1', DAY, { time_in: '' })).toEqual({ staff_id: 'p1', on_date: DAY, time_in: null })
     expect(markPatch('p1', DAY, { status: 'sick' })).toEqual({ staff_id: 'p1', on_date: DAY, status: 'sick' })
+  })
+})
+
+describe('taking a mark off', () => {
+  it('names the times and the note that go with it, and nothing for a bare mark', () => {
+    expect(markExtras({ status: 'in', time_in: '07:40:00', time_out: '11:30:00', note: ' Dentist ' })).toBe('in 07:40, out 11:30, "Dentist"')
+    expect(markExtras({ status: 'sick', time_in: null, note: 'Fever' }, (en, vi) => vi)).toBe('"Fever"')
+    expect([markExtras({ status: 'in', time_in: null, time_out: null, note: ' ' }), markExtras(undefined)]).toEqual(['', ''])
   })
 })
 

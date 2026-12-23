@@ -9,12 +9,12 @@ import { useToast } from '../lib/toast'
 import { fmt, fmtDate } from '../lib/money'
 import { LEVELS } from '../lib/fees'
 import { splitSubjectKey } from '../data/staff'
-import { isEnrolled, activeFamilies, afterEnd, partialFrom } from '../lib/studentRecords'
+import { isEnrolled, activeFamilies, notExpected, partialFrom } from '../lib/studentRecords'
 import { onTrial, trialsFor, trialDay, trialLine, trialDayLabel, trialNote, trialMailState } from '../lib/trial'
 import { trialFamilies, flagDaysOf, useTrialTemplate } from '../lib/trialMail'
 import { TrialEmailList, TrialMailChip } from '../components/students/TrialEmail'
 import { photoSrc } from '../lib/report/photo'
-import { finishingThisQuarter } from '../lib/studentDates'
+import { finishingThisQuarter, isClassDay } from '../lib/studentDates'
 import { withOpenSteps } from '../lib/onboarding'
 import { summarize } from '../lib/leads'
 import { summarizeTodos } from '../lib/todos'
@@ -29,6 +29,7 @@ import { WritingTags, WRITING_PARTS } from '../components/report/WritingTags'
 import CornerReminder from '../components/newsletter/CornerReminder'
 import HomeLessonsCard from '../components/lessons/HomeLessonsCard'
 import HomeCoverCard from '../components/cover/HomeCoverCard'
+import BackupLine from '../components/BackupLine'
 import { useToday } from '../components/attendance/useToday'
 import { savesSettled } from '../lib/report/autosave'
 
@@ -51,8 +52,10 @@ const DescriptionIcon = WRITING_PARTS[1].Icon
  * A trial student on a trial day is in class, so on the register (lib/trial.js).
  * Read again when the page is looked at again: the registers fill in during the morning, and a tab
  * left open overnight must not show yesterday's as today's.
+ * `off`: no classes today (a weekend, or closed on the academic calendar), so nothing to register,
+ * unless someone has been marked: a make-up day that is used.
  */
-function useTodayAttendance(students, trips) {
+function useTodayAttendance(students, trips, calendar) {
   const day = useToday()
   const [read, setRead] = useState({ day: null, marks: null })
   useEffect(() => {
@@ -67,20 +70,21 @@ function useTodayAttendance(students, trips) {
   }, [day])
   const marks = read.day === day ? read.marks : null
   const failed = read.day === day && !read.marks
+  const off = !isClassDay(calendar, day) && !marks?.size
   return (groups) => groups.map((g) => {
     const markOf = (k) => marks?.get(k.id)
-    // After an expected end date a student is not expected, unless someone marked them (as on the register).
-    const kids = students.filter((s) => (isEnrolled(s) || onTrial(s, day)) && s.level === g && (!afterEnd(s, day) || markOf(s)))
+    // Before a start date or after an expected end date a student is not expected, unless someone marked them (as on the register).
+    const kids = students.filter((s) => (isEnrolled(s) || onTrial(s, day)) && s.level === g && (!notExpected(s, day) || markOf(s)))
     const states = kids.map((k) => statusOn(markOf(k), tripOn(trips, k.id, day))).filter(Boolean)
-    return { g, total: kids.length, marked: states.length, absent: states.filter((st) => st === 'absent' || st === TRAVEL).length, travel: states.filter((st) => st === TRAVEL).length, loaded: !!marks, failed }
+    return { g, total: kids.length, marked: states.length, absent: states.filter((st) => st === 'absent' || st === TRAVEL).length, travel: states.filter((st) => st === TRAVEL).length, loaded: !!marks, failed, off }
   })
 }
 
 /** 'Traveling: Helios (Australia · until Fri 30 Oct)' for the greeting band, or nothing when nobody is away today. */
 function travelFact(trips, students, t, lang) {
-  // After an expected end date a student is not expected, so a trip then is not listed (as on the register).
+  // Before a start date or after an expected end date a student is not expected, so a trip then is not listed (as on the register).
   const day = todayIso()
-  const away = travelingOn(trips, students.filter((s) => isEnrolled(s) && !afterEnd(s, day)), day)
+  const away = travelingOn(trips, students.filter((s) => isEnrolled(s) && !notExpected(s, day)), day)
   if (!away.length) return null
   const names = away.slice(0, 4).map((x) => `${x.s.nickname || x.s.full_name} (${tripLine(x.trip, lang)})`).join(', ')
   return { icon: Plane, to: '/attendance', text: t('travelingNow', { names: away.length > 4 ? `${names} +${away.length - 4}` : names }) }
@@ -293,12 +297,13 @@ function TrialCard({ trials, office, mail = null, onOutcome = null }) {
   )
 }
 
-/** Today's register, one row per class: how many are marked, who is absent, and whether it is done. */
+/** Today's register, one row per class: how many are marked, who is absent, and whether it is done. One line on a day with no classes. */
 function AttendanceCard({ rows: all, homerooms = [] }) {
   const { t } = useT()
   // Only classes with someone to register; a year group with no enrolled students is left out.
   const rows = all.filter((r) => r.total > 0)
   const loaded = all[0]?.loaded
+  const off = !!all[0]?.off
   const marked = rows.reduce((n, r) => n + r.marked, 0)
   const total = rows.reduce((n, r) => n + r.total, 0)
   const status = (r) => {
@@ -309,9 +314,9 @@ function AttendanceCard({ rows: all, homerooms = [] }) {
   }
   return (
     <Section icon={CalendarCheck} tone="bg-amber-100 text-amber-700" title={t('attendanceToday')}
-      subtitle={loaded ? t('markedOf', { done: marked, total }) : undefined}
+      subtitle={loaded && !off ? t('markedOf', { done: marked, total }) : undefined}
       action={<Link to="/attendance" className="btn-ghost text-xs">{t('takeAttendance')} <ArrowRight size={14} /></Link>}>
-      {all[0]?.failed ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !loaded ? <Spinner /> : !rows.length ? <p className="text-sm text-slate-500">{t('noStudentsYet')}</p> : (
+      {all[0]?.failed ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !loaded ? <Spinner /> : off ? <p className="text-sm text-slate-500">{t('noClassesToday')}</p> : !rows.length ? <p className="text-sm text-slate-500">{t('noStudentsYet')}</p> : (
         <ul className="divide-y divide-slate-100">
           {rows.map((r) => {
             const s = status(r)
@@ -503,7 +508,7 @@ function OfficeHome() {
   const [mailer, setMailer] = useState(null)
   const trialTpl = useTrialTemplate()
   const toast = useToast()
-  const today = useTodayAttendance(data.students, data.travel)
+  const today = useTodayAttendance(data.students, data.travel, data.calendar)
   const reports = useReportWork()
   const lessons = useTodayLessons()
   // Set to Enrolled / Didn't join on the trial card: the status only, the trial days stay (lib/trial.js).
@@ -577,7 +582,7 @@ function OfficeHome() {
     <div className="space-y-6">
       <Hero name={me?.name} subtitle={`${data.fees?.schoolYear} · ${enrolled.length} ${t('students').toLowerCase()}${invoices ? ` · ${live.length} ${t('invoiceCount')}` : ''}`}
         facts={[
-          att[0]?.loaded && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
+          att[0]?.loaded && !att[0].off && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
           !reports.hidden && reports.work && !reports.work.error && reports.work.total > 0 && { icon: ClipboardList, text: `${reports.period.label}: ${reports.work.total - reports.work.done ? t('nLeft', { n: reports.work.total - reports.work.done }) : t('reportsAllDone')}` },
           leads && (leads.new || leads.due || webWaiting) && { icon: Sprout, to: '/leads', text: `${t('leadsNav')}: ${[leads.new && t('ldNewShort', { n: leads.new }), leads.due && t('ldDueShort', { n: leads.due }), webWaiting && t('ldWebShort', { n: webWaiting })].filter(Boolean).join(' · ')}` },
           trialFact(trials, t),
@@ -591,6 +596,8 @@ function OfficeHome() {
           mailStuck && { icon: MailWarning, to: '/emails', text: t('mailStuckHome', { n: mailer.ready }) },
           todos && (todos.mine || todos.late || todos.check) > 0 && { icon: ListTodo, to: '/todo', text: `${t('todoNav')}: ${[todos.mine && t('tdHomeMine', { n: todos.mine }), todos.late && t('tdHomeLate', { n: todos.late }), todos.check && t('tdHomeCheck', { n: todos.check })].filter(Boolean).join(' · ')}` },
         ]} />
+
+      <BackupLine />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <QuickLink to="/invoices/new" icon={PlusCircle} tone="bg-green-100 text-green-700" title={t('newInvoice')} hint={t('quickStart')} />
@@ -649,7 +656,7 @@ function TeacherHome() {
   const data = useData()
   const { me, displayName, isHead, myYearGroups } = useAuth()
   const offDays = useOffDays()
-  const today = useTodayAttendance(data.students, data.travel)
+  const today = useTodayAttendance(data.students, data.travel, data.calendar)
   const reports = useReportWork()
   const lessons = useTodayLessons()
   if (data.loading) return <Spinner />
@@ -673,7 +680,7 @@ function TeacherHome() {
         subtitle={`${data.reportSettings?.schoolYear || ''}${isHead ? ' · Head teacher' : groups.length ? ` · ${groups.length} ${groups.length === 1 ? 'class' : 'classes'}` : ''}`}
         facts={[
           lessons.onSchedule && { icon: CalendarDays, text: lessons.items.length === 1 ? t('lessonToday') : lessons.items.length ? t('lessonsToday', { n: lessons.items.length }) : t('noLessonsToday') },
-          groups.length > 0 && att[0]?.loaded && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
+          groups.length > 0 && att[0]?.loaded && !att[0].off && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
           trialFact(trials, t),
           travelFact(data.travel, data.students.filter((s) => groups.includes(s.level)), t, lang),
           ecaFact(data.eca, offDays, { email: me?.email, office: false }, t, lang),

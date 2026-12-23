@@ -232,6 +232,14 @@ The accounts behind the triage are listed in [The inbox and the triage](#/handbo
 
 > **Careful:** Supabase itself keeps no backups. Bowen's notes record Supabase's free plan, which has none, pauses the project after a week with no use, and has 1 GB for files. Paying for a plan with backups is a decision in [Known problems and open items](#/handbook/open).
 
+**The line on Home** (23 December 2026). After each run both scripts write into The Current how it went. The super admin's Home shows one amber line when the last run failed, or when the last good copy is more than 2 days old (the database) or 8 days old (the files). No line means all is well. What to do when it shows:
+
+1. Is the laptop on, online and signed in to Windows? A copy that is only old usually means it was off at noon.
+2. Run the command below by hand (the database copy or the file copy) and read its last line. The line on Home goes when a run ends well.
+3. If it fails again, open `backup-log.txt` in that copy's folder: the last FAILED line says why. A line starting NOTE is only about Home: The Current could not be told how the run went. The line above it says whether the copy was made.
+
+> **Ask Claude:** "Home says a backup failed. Read both backup-log.txt files and tell me why."
+
 ### The database copy
 
 Since 27 October 2026 a script on the laptop makes a full copy of the database: every table, every login and the database's own rules. It does not copy the files in the storage buckets (photos, proof of payment, documents); [the file copy](#/handbook/behind?s=the-file-copy) below does.
@@ -364,6 +372,7 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 - Bowen set it up; there is no other written owner. The setup steps are in `supabase/functions/facebook-post/README.md`. See [Photos and Facebook](#/handbook/photos).
 - A second function, `newsletter-build`, is written to rebuild the website when a newsletter is published, or when a scheduled one goes up. It needs a GitHub key in its secrets and is deployed with **Verify JWT** off, because it checks its callers itself (an office login, or the mailer's key). Set up on 22 October 2026: the key is the fine-grained GitHub token "The Current: rebuild website" (BowenPRA account, Actions read and write on BowenPRA/website only), saved as the `GH_TOKEN` secret. When it expires, GitHub emails Bowen; make a new one the same way (`supabase/functions/newsletter-build/README.md`) and replace the secret. Until then, published and scheduled issues wait for the nightly build at 02:30.
 - A third function, `web-stats`, reads the website's visitor numbers from Cloudflare for the **Website** page (see [The website](#/handbook/website?s=visitor-numbers)). Its secret `CF_API_TOKEN` is a Cloudflare key named "The Current: website numbers", made on 24 October 2026 under admin@palmriveracademy.edu.vn's Cloudflare account, that can only read analytics and does not expire. It is deployed with **Verify JWT** off and checks itself that the caller is an office account. Setup: `supabase/functions/web-stats/README.md`.
+- Another, `staff-login`, makes teachers' logins for **Create login** on the Teachers page (23 December 2026). It checks itself that the caller is an office account or a head teacher, makes a login only for an active teacher on that page, and never gives a role above Teacher. No secrets of its own; **Verify JWT** off. Deploying it, checking it and then closing sign-up: `supabase/functions/staff-login/README.md`. Until it is deployed the button uses the open sign-up, as before.
 
 ### The mailer in admin@
 
@@ -372,7 +381,7 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 - Changed on 3 November 2026: archiving a sent newsletter in admin@ is now in its own step, so an error there can no longer mark a sent email as failed and send it again. The new copy needs pasting into Apps Script (open the project, select everything in `Code.gs`, paste the whole file, Ctrl+S); until then the old copy runs.
 - Its three settings are **Script Properties** in the project: the database address, the public key, and the mailer's own key (`MAILER_KEY`, printed by the SQL file). The mailer's key is private.
 - **Is it running?** **Office** → **Emails** → **Outbox** says when it last checked in. Office accounts also see a line on Home when emails are waiting and it has not checked in for 20 minutes.
-- Nothing is ever sent twice by itself. If a run took an email and never reported, the email shows "Sending did not finish": look in admin@'s Sent before **Send again**.
+- Nothing is ever sent twice by itself. If a run took an email and never reported, the email shows "Sending did not finish": look in admin@'s Sent before **Send again**, which asks you whether you have. When that email is a newsletter, Seth and Bowen get an email about it, as for the other ways a newsletter can fail (since 23 December 2026).
 - The Google Cloud project above is a separate thing: The Current uses it only to save drafts. Sending is the mailer's.
 
 ### The triage's login

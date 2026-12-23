@@ -132,14 +132,13 @@ function SettingsForm({ data }) {
           {M('Staff · development fee', 'staff.developmentFee')}
           <Field label="Sibling discount %"><NumberInput value={fees.siblingDiscountPct} onChange={(v) => setFees({ ...fees, siblingDiscountPct: v })} /></Field>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
+        <div className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {T('Early bird deadline', 'deadlines.earlyBird', 'date')}
           {T('Standard deadline', 'deadlines.standard', 'date')}
           {T('Q1 due', 'deadlines.q1', 'date')}
           {T('Q2 due', 'deadlines.q2', 'date')}
           {T('Q3 due', 'deadlines.q3', 'date')}
           {T('Q4 due', 'deadlines.q4', 'date')}
-          {T('Semester 2 due', 'deadlines.semester2', 'date')}
         </div>
       </Card>
 

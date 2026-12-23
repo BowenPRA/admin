@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { NextStep } from '../src/components/newsletter/EditorBits.jsx'
 import { ClaudePanel, SuggestionBox } from '../src/components/newsletter/ClaudeBits.jsx'
+import GoesOutNotes from '../src/components/newsletter/GoesOutNotes.jsx'
 import { fingerprint } from '../src/lib/newsletter/payload.js'
 
 const L = (en) => en
@@ -18,6 +19,11 @@ describe('what to do next', () => {
     expect(html).toMatch(/Emailed to families Fri,? 8 Jan, 16:31/)
     expect(html).not.toMatch(/Save the email|Drafts/)
   })
+  it('changed after that email, it says that no new email is made', () => {
+    const changed = { ...issue, settings: { published_print: 'older' } }
+    expect(step({ status: 'sent', sent_at: '2027-01-08T09:31:00Z' }, changed)).toMatch(/no email is made/)
+    expect(step(null, changed)).toMatch(/the email match/)
+  })
   it('while a schedule waits, it says so and nothing about publishing by hand', () => {
     expect(step({ status: 'ready', send_at: '2027-01-08T09:30:00Z' }, { ...issue, status: 'english_done' })).toMatch(/goes to families by itself/)
     expect(step({ status: 'waiting', send_at: '2027-01-08T09:30:00Z' }, { ...issue, status: 'draft' })).toMatch(/once Seth or Bowen approves it/)
@@ -25,6 +31,18 @@ describe('what to do next', () => {
   it('published by hand, with no schedule, it still asks for the email', () => {
     expect(step(null)).toMatch(/Save the email in Gmail/)
     expect(step({ status: 'cancelled' })).toMatch(/Save the email in Gmail/)
+  })
+})
+
+describe('before an issue goes out', () => {
+  const notes = (unread, kb) => renderToStaticMarkup(<GoesOutNotes unread={unread} kb={kb} L={L} />)
+  it('names how many parts have Vietnamese nobody has read', () => {
+    expect(notes(3, 54)).toMatch(/3 parts have Vietnamese by Claude that nobody has read/)
+    expect(notes(1, 54)).toMatch(/1 part has Vietnamese/)
+  })
+  it('warns over 90 KB, and says nothing when there is nothing to say', () => {
+    expect(notes(0, 96.4)).toMatch(/96 KB/)
+    expect(notes(0, 90)).toBe('')
   })
 })
 

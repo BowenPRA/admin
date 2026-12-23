@@ -65,6 +65,11 @@ describe('where a register stands', () => {
     expect(at('2026-11-02', ['an', 'bo', 'cy'], [], list)).toBe('taken 3/3')
     expect([dueOn(list[1], '2026-11-05'), dueOn(list[1], '2026-11-06'), dueOn(list[2], '2026-11-02')]).toEqual([true, false, false])
   })
+  it('a student whose start date is still to come is not waited for', () => {
+    const list = [kids[0], { ...kids[1], start_date: '2026-11-09' }]
+    expect(at('2026-11-02', ['an'], [], list)).toBe('taken 1/1')
+    expect([dueOn(list[1], '2026-11-08'), dueOn(list[1], '2026-11-09')]).toEqual([false, true])
+  })
   it('today counts as held once someone is marked', () => {
     const s = ['2026-11-02', '2026-11-09', '2026-11-16']
     expect(heldSessions(s, [], '2026-11-09')).toEqual(['2026-11-02'])

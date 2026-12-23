@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
-import { DEFAULT_TEMPLATES, SPOTS, listMail, listNewsletterJobs, mergeWording, queueTrialMail, renderFamily, retryMail, sampleVars, saveTemplate, listTemplates } from '../src/lib/mail.js'
+import { DEFAULT_TEMPLATES, SPOTS, listMail, listNewsletterJobs, mayHaveGone, mergeWording, queueTrialMail, renderFamily, retryMail, sampleVars, saveTemplate, listTemplates } from '../src/lib/mail.js'
 
 describe('the wording', () => {
   it('fills every spot it offers, in both languages', () => {
@@ -11,6 +11,12 @@ describe('the wording', () => {
         for (const s of SPOTS[k]) expect(`${out.subject}${out.text}`).not.toContain(`{${s.key}}`)
       }
     }
+  })
+  it('shows the contact form\'s thank-you as it goes: "parents", never the name typed', () => {
+    const vars = [sampleVars('web_family', 'en'), sampleVars('web_family', 'vi')]
+    expect(renderFamily(DEFAULT_TEMPLATES.web_family, 'en', ...vars).text).toMatch(/^Dear parents,/)
+    const mine = { subject: { en: '', vi: 'Chào {name}' }, body: { en: '', vi: 'Kính gửi {name},' } }
+    expect(renderFamily(mine, 'vi', ...vars)).toMatchObject({ subject: 'Chào ba mẹ', text: 'Kính gửi ba mẹ,' })
   })
   it('puts the family\'s language first and never lets a name become HTML', () => {
     const tpl = { subject: { en: 'Hello {child}', vi: 'Chào {child}' }, body: { en: 'EN {child}', vi: 'VI {child}' } }
@@ -36,6 +42,15 @@ describe('the outbox', () => {
     const row = await queueTrialMail({ studentIds: ['s1'], mail: { to: 'parent@example.com', subject: 'Trial', text: 't', html: 'h' } })
     await expect(retryMail(row.id)).rejects.toThrow('Only an email that was not sent')
     expect((await listMail({ refs: ['s1'] })).map((r) => r.kind)).toEqual(['trial_family'])
+  })
+  it('asks before sending again only when the email may have gone', () => {
+    // The sentence the database writes, read from its own file, so the two cannot drift apart.
+    const [, unsure] = readFileSync('supabase/updates-2026-10-22-mail.sql', 'utf8').match(/error = '(Sending did not finish[^']*)'/)
+    expect(mayHaveGone({ status: 'failed', error: unsure })).toBe(true)
+    expect(mayHaveGone({ status: 'failed', error: 'Gmail refused the address' })).toBe(false)
+    expect(mayHaveGone({ status: 'failed', error: null })).toBe(false)
+    expect(mayHaveGone({ status: 'skipped', error: 'Not sent: more than two days late (the admin@ script was not running).' })).toBe(false)
+    expect(mayHaveGone({ status: 'ready', error: unsure })).toBe(false)
   })
   it('sends a test to the sender, never to the family', async () => {
     const row = await queueTrialMail({ studentIds: ['s2'], mail: { to: 'parent@example.com', subject: 'Trial', text: 't', html: 'h' }, test: true, me: { email: 'office@pra.edu.vn' } })

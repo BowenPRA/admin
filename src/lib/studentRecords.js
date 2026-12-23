@@ -39,6 +39,12 @@ export const afterEnd = (s, date) => !!endDateOf(s) && date > endDateOf(s)
  * the Students page warns about it.
  */
 export const startsLater = (s, today = localToday()) => isEnrolled(s) && String(s?.start_date || '').slice(0, 10) > today
+/**
+ * Not expected on the register that day: before the start date or after the expected end date. They are
+ * still listed and can be marked, but are not counted as unmarked and not marked by "Mark everyone else
+ * present" (before the start date since 23 December 2026, Bowen).
+ */
+export const notExpected = (s, date) => afterEnd(s, date) || startsLater(s, date)
 /** Pending students are billed like enrolled ones — that is how they start. */
 export const isBillable = (s) => statusOf(s) !== 'inactive'
 export const withStatus = (s, status) => ({ ...s, status, active: status === 'active' })

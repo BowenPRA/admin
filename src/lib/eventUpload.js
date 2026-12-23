@@ -10,11 +10,13 @@
 // adds new photos and posts. It keeps what the office has changed in the tab
 // (titles, captions, the chosen look, delisting, the no-photo sign-off, the text
 // of posts) unless "replace the text" is chosen, and it never touches a post
-// that has been posted or undoes a sign-off.
+// that has been posted. A sign-off goes only when the photo's picture is another
+// one now, such as a new crop: nobody has checked that one yet (photoPackage.js).
 
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { db, dbMode } from './db.js'
-import { fromTab, onWebsite, photoError } from './eventPhotos.js'
+import { fromTab, onWebsite, photoError, storedSizes } from './eventPhotos.js'
+import { goneFromAlbum, pictureChanged, uncheckedFields } from './photoPackage.js'
 
 const BUCKET = 'adm-event-photos'
 const GOOD_KEY = /^[a-z0-9-]+\/p\d{4}-(original|A|B|C)(_thumb)?\.jpg$/
@@ -56,15 +58,27 @@ function refuseClash(event, rows, photos) {
   if (clash.length) throw new Error(`Nothing was sent. ${clash.length} photos added to this album in the Photos tab have the same numbers as other photos in this folder (${clash.slice(0, 5).join(', ')}${clash.length > 5 ? ', …' : ''}). Sending it would put different pictures under photos already checked. Remove those photos from the album first, or ask Claude to package the event under another name.`)
 }
 
+/** A photo that has moved to the website keeps living there: the upload leaves its pictures alone. */
+const keepsWebPicture = (r) => onWebsite(r) && r.website?.want
+
+/** The photos already checked whose picture this package replaces with another one. */
+async function toCheckAgain(event, rows, photos, uploads) {
+  const packed = new Map(photos.map((p) => [p.code, p]))
+  const checked = rows.filter((r) => r.cleared && packed.has(r.code) && !keepsWebPicture(r))
+  if (!checked.length) return []
+  const stored = hasSupabase ? await storedSizes(event.slug) : null
+  const sizes = new Map(uploads.map((u) => [u.key, u.file.size]))
+  return checked.filter((r) => pictureChanged(r, packed.get(r.code), stored && ((k) => stored.get(k)), (k) => sizes.get(k)))
+}
+
 /** What an upload would do, worked out from what the tab already holds. Changes nothing. */
-export async function planUpload(bundle) {
+export async function planUpload(bundle, uploads = []) {
   const events = await db.photoEvents.list()
   const was = events.find((e) => e.slug === bundle.event.slug) || null
   const rows = was ? await db.eventPhotos.list(was.id) : []
   if (was) refuseClash(was, rows, bundle.photos)
   const posts = was ? await db.eventPosts.list(was.id) : []
   const byCode = new Map(rows.map((r) => [r.code, r]))
-  const inAlbum = new Set(bundle.photos.map((p) => p.code))
   const state = new Map(posts.map((p) => [`${p.kind}/${p.seq || 1}`, p]))
   const postPlan = bundle.posts.map((p) => ({ post: p, had: state.get(`${p.kind}/${p.seq || 1}`) || null }))
   const titleOf = (code) => byCode.get(code)?.title || code
@@ -72,7 +86,8 @@ export async function planUpload(bundle) {
     was,
     fresh: bundle.photos.filter((p) => !byCode.has(p.code)).length,
     again: bundle.photos.filter((p) => byCode.has(p.code)).length,
-    delist: rows.filter((r) => !inAlbum.has(r.code) && (r.listed !== false || r.hero)).map((r) => ({ code: r.code, title: titleOf(r.code) })),
+    delist: goneFromAlbum(was, rows, bundle.photos).map((r) => ({ code: r.code, title: titleOf(r.code) })),
+    recheck: was ? (await toCheckAgain(was, rows, bundle.photos, uploads)).map((r) => ({ code: r.code, title: titleOf(r.code) })) : [],
     postsNew: postPlan.filter((x) => !x.had).length,
     postsDraft: postPlan.filter((x) => x.had?.status === 'draft').length,
     postsDone: postPlan.filter((x) => x.had && x.had.status !== 'draft').length,
@@ -82,7 +97,8 @@ export async function planUpload(bundle) {
 
 /**
  * Sends the package. `step` is called with { stage, done, total } as it goes.
- * @returns {Promise<{ event: object, fresh: number, again: number, delisted: string[], postsWritten: number, pictures: number }>}
+ * @returns {Promise<{ event: object, fresh: number, again: number, delisted: string[], rechecked: string[], postsWritten: number, pictures: number }>}
+ *   rechecked: photos whose check came off, because their picture is another one now
  */
 export async function runUpload({ bundle, uploads, replaceText = false, delistMissing = false, step = () => {} }) {
   const { event } = bundle
@@ -99,9 +115,14 @@ export async function runUpload({ bundle, uploads, replaceText = false, delistMi
 
   // A photo that has moved to the website keeps living there: its pictures are not sent
   // to Storage again and its record keeps pointing at the website.
-  const moved = new Set(before.filter((r) => onWebsite(r) && r.website?.want).map((r) => r.code))
+  const moved = new Set(before.filter(keepsWebPicture).map((r) => r.code))
   const codeOf = (key) => key.split('/').pop().split('-')[0]
   uploads = uploads.filter((u) => !moved.has(codeOf(u.key)))
+
+  // Before the pictures go: an upload that stops half way must not leave a check on a picture nobody has
+  // seen, and the next try would find the new picture already there and see no change.
+  const recheck = was ? await toCheckAgain(was, before, bundle.photos, uploads) : []
+  for (const r of recheck) await db.eventPhotos.patch(r.id, uncheckedFields(r))
 
   // 2. The pictures, a few at a time. Offline there is no storage: the pictures are read from private/event-photos.
   let sent = 0
@@ -158,7 +179,7 @@ export async function runUpload({ bundle, uploads, replaceText = false, delistMi
   const inAlbum = new Set(bundle.photos.map((p) => p.code))
   const delisted = []
   if (delistMissing) {
-    for (const r of rows.filter((r) => !inAlbum.has(r.code) && (r.listed !== false || r.hero))) {
+    for (const r of goneFromAlbum(was, rows, bundle.photos)) {
       // As when it is delisted by hand: no longer chosen for the website, or it could never be removed.
       await db.eventPhotos.patch(r.id, { listed: false, hero: false, ...(r.website?.want ? { website: { ...r.website, want: false } } : {}) })
       delisted.push(r.code)
@@ -179,5 +200,5 @@ export async function runUpload({ bundle, uploads, replaceText = false, delistMi
   if (send.length) await db.eventPosts.saveMany(send)
 
   step({ stage: 'done', done: 1, total: 1 })
-  return { event: ev, fresh: fresh.length, again: again.length + onSite.length, delisted, postsWritten: send.length, pictures: sent }
+  return { event: ev, fresh: fresh.length, again: again.length + onSite.length, delisted, rechecked: recheck.map((r) => r.code), postsWritten: send.length, pictures: sent }
 }

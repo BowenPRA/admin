@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   childrenFromLead, childrenToMake, familiesOfLead, studentsOfLead, changedMeanwhile, searchText,
-  isDue, summarize, todayIso, fmtDay, leadForMessage, leadFromMessage, byWaiting, planImport,
+  isDue, summarize, todayIso, fmtDay, leadForMessage, leadFromMessage, byWaiting, planImport, stageOnceMade, stageForStudent, STAGES,
 } from '../src/lib/leads.js'
 import { db, genId } from '../src/lib/db.js'
 
@@ -65,6 +65,17 @@ describe('the family a lead belongs to', () => {
   it('keeps linked and same-address students apart', () => {
     const r = studentsOfLead({ id: 'L1', email: 'parent@example.com' }, students, families)
     expect([r.linked.map((s) => s.id), r.matched.map((s) => s.id)]).toEqual([['S1'], ['S2']])
+  })
+})
+
+describe('the stage a lead gets', () => {
+  it('making the records sets Trial, or keeps Trial and Enrolled', () => {
+    expect(STAGES.map((x) => [x.id, stageOnceMade(x.id)])).toEqual([
+      ['new', 'trial'], ['contacted', 'trial'], ['tour_booked', 'trial'], ['tour_done', 'trial'], ['trial', 'trial'], ['enrolled', 'enrolled'], ['lost', 'trial'],
+    ])
+  })
+  it('added from a student, it is Enrolled only when the child is', () => {
+    expect([stageForStudent({ status: 'pending', active: false }), stageForStudent({ status: 'active', active: true })]).toEqual(['trial', 'enrolled'])
   })
 })
 

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, ChevronUp, Gamepad2, Languages, MessageSquareText, Presentation, Send, StepForward } from 'lucide-react'
 import { genId } from '../../lib/db'
 import {
-  GAME_TYPES, REQUEST_KINDS, bookPagesOf, bookPagesSource, className, hasSource, kindOf, pageRange, pagesLabel, pagesOf, pickerBooks, requestTitle,
+  GAME_TYPES, REQUEST_KINDS, bookPagesOf, bookPagesSource, className, formMark, hasSource, kindOf, pageRange, pagesLabel, pagesOf, pickerBooks, requestTitle,
   teacherName, teachersOf, useL, wantOf,
 } from '../../lib/lessons'
 import { prepareLessonFile, removeLessonFiles, uploadLessonFile } from '../../lib/lessonFiles'
@@ -80,6 +80,12 @@ export default function RequestForm({ value, classes, teachers, sources, profile
   const keptPicks = picks.filter((p) => !p.shown || p.pages.length).map(({ shown, ...p }) => p) // eslint-disable-line no-unused-vars
   const source = tidy({ ...value.source, ...bookPagesSource(keptPicks), topic: String(topic).trim(), links })
   const sourced = hasSource({ source, files })
+  // A click beside the window, Escape or the cross would lose what was typed: asked first, when something was.
+  const mark = formMark(s, { kind, picks: keptPicks, topic, links })
+  const [opened] = useState(mark)
+  const close = () => {
+    if (mark === opened || confirm(L('Close without saving? What you filled in here will be lost.', 'Đóng mà không lưu? Những gì thầy cô vừa điền sẽ bị mất.'))) onClose()
+  }
   const profileBooks = profiles.find((p) => p.class_key === s.class_key)?.profile?.book_ids || []
   const forWhom = useMemo(() => {
     const list = teachersOf(s.class_key, teachers).map((t) => t.email.toLowerCase())
@@ -169,7 +175,7 @@ export default function RequestForm({ value, classes, teachers, sources, profile
       'Ví dụ:\n• Mở đầu bằng phần ôn nhanh từ vựng tuần trước, sau đó làm hoạt động ở trang 56.\n• Bài đọc ngắn thôi, thêm nghĩa tiếng Việt cho từ mới.\n• Nhiều em hay nhầm khối lượng và trọng lượng, cần nhiều ví dụ.')
 
   return (
-    <Modal open wide onClose={onClose} title={title}
+    <Modal open wide onClose={close} title={title}
       subtitle={<span className="inline-flex items-center gap-1.5"><Languages size={13} />{L('Write in English or Vietnamese, whichever is easier.', 'Thầy cô có thể viết bằng tiếng Anh hoặc tiếng Việt.')}</span>}
       footer={<>
         {tried && !sourced && <p className="mr-auto basis-full text-sm font-semibold text-red-600 sm:basis-auto">{L('Pick the book pages, or add a file, a link or the topic.', 'Thầy cô chọn trang sách, hoặc thêm tệp, đường dẫn hay chủ đề.')}</p>}

@@ -293,7 +293,7 @@ export function bookPagesOf(source) {
 
 /**
  * The source fields for a list of book pages: book_pages itself, and the first one also in
- * the single book_id / unit / section / pages fields (the builder's script reads those).
+ * the single book_id / unit / section / pages fields, as older requests have it.
  */
 export function bookPagesSource(picks) {
   const list = (picks || []).filter((p) => p?.book_id).map((p) => ({ book_id: p.book_id, unit: String(p.unit ?? ''), section: String(p.section ?? ''), pages: [...new Set((p.pages || []).map(Number))].sort((a, b) => a - b) }))
@@ -368,6 +368,16 @@ export const hasSource = (x) => {
   return !!(s.book_id || (s.book_pages || []).length || String(s.topic || '').trim() || (s.links || []).some((l) => String(l).trim()) || (x?.files || []).length)
 }
 
+/**
+ * What a request form holds, as text: two that differ mean something was typed, picked or added in
+ * between. Empty boxes, spaces at the ends, and pages shown but not ticked do not count.
+ */
+export function formMark({ class_key, teacher_email, details, files }, { kind, picks, topic, links }) {
+  const filled = Object.entries(details || {}).map(([k, v]) => [k, String(v ?? '').trim()]).filter(([, v]) => v).sort(([a], [b]) => a.localeCompare(b))
+  return JSON.stringify([class_key || '', teacher_email || '', kind, filled, (files || []).map((f) => [f.path || '', f.name || '', f.size || 0]),
+    (picks || []).map((p) => [p.book_id, String(p.unit ?? ''), String(p.section ?? ''), p.pages || []]), String(topic || '').trim(), links || []])
+}
+
 /** A link as the browser needs it: one typed without https:// would open a page of The Current instead. */
 export const linkHref = (l) => { const s = String(l || '').trim(); return /^https?:\/\//i.test(s) ? s : `https://${s}` }
 
@@ -396,6 +406,8 @@ export const QUEUE_TABS = [
   { id: 'question', en: 'Questions', vi: 'Câu hỏi', statuses: ['question'], on: 'border-violet-600 text-violet-700', badge: 'bg-violet-600 text-white', soft: 'bg-violet-100 text-violet-800' },
   { id: 'ready', en: 'Ready to check', vi: 'Sẵn sàng để xem', statuses: ['ready'], on: 'border-teal-600 text-teal-700', badge: 'bg-teal-600 text-white', soft: 'bg-teal-100 text-teal-800' },
   { id: 'done', en: 'Done', vi: 'Hoàn tất', statuses: ['done'], on: 'border-green-600 text-green-700', badge: 'bg-green-600 text-white', soft: 'bg-green-100 text-green-800' },
+  // Last, so the queue never opens on it while anything else waits. An office account with no classes has no My requests to find its drafts in.
+  { id: 'draft', en: 'Drafts', vi: 'Bản nháp', statuses: ['draft'], on: 'border-slate-500 text-slate-700', badge: 'bg-slate-600 text-white', soft: 'bg-slate-200 text-slate-700' },
 ]
 
 /** The order a teacher's own requests are grouped in: what needs them first. */

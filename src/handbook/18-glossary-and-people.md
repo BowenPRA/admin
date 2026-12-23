@@ -93,7 +93,7 @@ Each entry is one or two sentences. Where a word has a chapter of its own, the e
 | Early bird | The lower full-year price, for paying the whole year before the early-bird deadline (20 May 2026 for 2026-2027). Standard is the full-year price paid later (by 30 June 2026). |
 | Legacy student | A returning student who keeps last year's early-bird price (one flat amount, 150M VND in 2026-2027). Ticked on the student record. |
 | Reduced Quarter 4 | Quarter 4 costs less than the other quarters for the students on the enrolled roster when the 2026-2027 fees were published. A new or returning student pays a full quarter: the **Full-price Quarter 4** box. |
-| Sibling discount | 5% off the cheapest child's tuition when two or more children with tuition are on one invoice. Children are listed priciest first so it lands on the cheapest. |
+| Sibling discount | 5% off the cheapest child's tuition when two or more children with tuition are on one invoice. Children are listed priciest first so it usually lands on the last one. A child with a free place does not take it. |
 | Admission fee | A one-time fee of 10,000,000 VND for a new student, added by the **New student** box. None for the Global Program. |
 | Prorated | A quarter charged only for part of its class days: the quarter price times the days, divided by 45, rounded to 1,000 VND. Tuition counts whole weeks from the Monday of the week the student joins; meals count the days attended. |
 | Invoice number | PRA-2627-0001 onwards. The middle part is the academic year, and the numbers start again at 0001 in a new year. |

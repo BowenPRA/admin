@@ -7,7 +7,7 @@ import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { photoSrc } from '../lib/report/photo'
-import { isEnrolled, partialFrom, afterEnd, endDateOf } from '../lib/studentRecords'
+import { isEnrolled, partialFrom, afterEnd, startsLater, notExpected, endDateOf } from '../lib/studentRecords'
 import { dayText } from '../lib/studentDates'
 import { isTrial, onTrial, trialOf, trialDay, trialDayLabel } from '../lib/trial'
 import { iso, todayIso, parseIso as parse, levelIndex, asMarked, attendancePeriods, defaultPeriod, summarizeAttendance, summaryGroups, LOW_RATE } from '../lib/attendanceSummary'
@@ -106,14 +106,14 @@ function TakeAttendance({ students: register, groups }) {
     setNoteOpen({}); setNoteDraft({}); setTripOpen({})
   }
   const activeGroup = groups.includes(group) ? group : groups[0]
-  // After a student's expected end date they are not expected: listed last, not counted
-  // as unmarked, not marked by "Mark everyone else present". They can still be marked.
-  const finished = (s) => afterEnd(s, date)
+  // Before a student's start date and after their expected end date they are not expected: listed last,
+  // not counted as unmarked, not marked by "Mark everyone else present". They can still be marked.
+  const unexpected = (s) => notExpected(s, date)
   // The trip a student is on that day, and what the day counts as: a mark, or A(T) from the trip.
   const tripFor = (s) => tripOn(trips, s.id, date)
-  const stateOf = (s) => (finished(s) && !marks?.[s.id] ? null : statusOn(marks?.[s.id], tripFor(s)))
+  const stateOf = (s) => (unexpected(s) && !marks?.[s.id] ? null : statusOn(marks?.[s.id], tripFor(s)))
   // Who the day's numbers are out of: everyone expected, and anyone marked.
-  const isCounted = (s) => !finished(s) || !!marks?.[s.id]
+  const isCounted = (s) => !unexpected(s) || !!marks?.[s.id]
   const showTrip = (s, on = true) => { setTripOpen((o) => ({ ...o, [s.id]: on })); if (on) setNoteOpen((o) => ({ ...o, [s.id]: true })) }
   const [queue] = useState(() => markQueue({ mark: async (rows) => (await db.attendance.mark(rows)).map(asMarked), clear: db.attendance.clear }))
   const [bulk, setBulk] = useState(false) // "Mark everyone else present" is at work
@@ -142,8 +142,8 @@ function TakeAttendance({ students: register, groups }) {
     return () => { alive = false; document.removeEventListener('visibilitychange', onShow) }
   }, [date, again]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Trial students come first, so the teacher sees who is new today; students past their expected end date come last.
-  const place = (s) => (isTrial(s) ? 0 : afterEnd(s, date) ? 2 : 1)
+  // Trial students come first, so the teacher sees who is new today; students who have not started or have finished come last.
+  const place = (s) => (isTrial(s) ? 0 : notExpected(s, date) ? 2 : 1)
   const kids = useMemo(() => students.filter((s) => s.level === activeGroup)
     .sort((a, b) => place(a) - place(b) || (a.nickname || a.full_name).localeCompare(b.nickname || b.full_name)), [students, activeGroup, date]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -216,9 +216,9 @@ function TakeAttendance({ students: register, groups }) {
     // unmarked are set present. When it cannot be read nobody is marked: this phone does not
     // know who a colleague has marked absent. A student tapped here while it is read is left alone too.
     const { server, kept } = await readDay(date, (fn) => applyTo(date, fn))
-    // A student who is traveling is A(T) already, and is left as that. A student past their
-    // expected end date is not expected, so is left unmarked.
-    const open = kids.filter((s) => !server[s.id] && !kept(s.id) && !tripFor(s) && !finished(s))
+    // A student who is traveling is A(T) already, and is left as that. A student before their start
+    // date or past their expected end date is not expected, so is left unmarked.
+    const open = kids.filter((s) => !server[s.id] && !kept(s.id) && !tripFor(s) && !unexpected(s))
     const waiting = open.filter(notArrived)
     const rest = open.filter((s) => !notArrived(s))
     const later = [...new Set(waiting.map(partialFrom))].map((time) => t('arrivesLater', { names: waiting.filter((s) => partialFrom(s) === time).map((s) => s.nickname || s.full_name).join(', '), time })).join('\n')
@@ -307,23 +307,24 @@ function TakeAttendance({ students: register, groups }) {
               const trip = tripFor(s)
               const state = stateOf(s)
               const away = state === TRAVEL
-              const ended = finished(s) && !m
+              const idle = unexpected(s) && !m
               const showNote = noteOpen[s.id] || !!m?.note
               const trial = isTrial(s) ? trialOf(s) : null
               const tday = trial && onTrial(s, date) ? trialDay(trial, date) : null
               return (
-                <li key={s.id} className={`px-3 py-3 sm:px-4 sm:py-2.5 ${state ? STATUS[state]?.stripe || '' : ended ? 'bg-slate-50' : 'bg-amber-50/40'}`}>
+                <li key={s.id} className={`px-3 py-3 sm:px-4 sm:py-2.5 ${state ? STATUS[state]?.stripe || '' : idle ? 'bg-slate-50' : 'bg-amber-50/40'}`}>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-                    <Avatar src={photoSrc(s.photo)} name={s.full_name} size={40} className={ended ? 'opacity-60' : ''} />
+                    <Avatar src={photoSrc(s.photo)} name={s.full_name} size={40} className={idle ? 'opacity-60' : ''} />
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className={`truncate font-semibold ${ended ? 'text-slate-500' : 'text-slate-800'}`}>{s.nickname || s.full_name}</span>
+                        <span className={`truncate font-semibold ${idle ? 'text-slate-500' : 'text-slate-800'}`}>{s.nickname || s.full_name}</span>
                         {trial && <span className="inline-flex flex-none items-center gap-0.5 rounded bg-teal-100 px-1.5 text-[11px] font-semibold text-teal-800"><Footprints size={11} />{t('trialTag')}</span>}
                         {partialFrom(s) && <span className="flex-none rounded bg-amber-50 px-1.5 text-[11px] font-semibold text-amber-700" title={t('partialDay')}>{t('fromTime', { time: partialFrom(s) })}</span>}
                       </div>
                       <div className="truncate text-xs text-slate-500">{s.nickname ? s.full_name : ''} {s.student_code && <span className="font-mono">{s.student_code}</span>}</div>
-                      {finished(s) && <div className="text-xs font-semibold text-slate-500">{t('endedRegister', { date: dayText(endDateOf(s), lang) })}</div>}
-                      {!finished(s) && isEnrolled(s) && !!endDateOf(s) && <div className="flex items-center gap-1 truncate text-xs font-semibold text-sky-700"><Calendar size={12} className="flex-none" /><span className="truncate">{untilLine(endDateOf(s), lang)}</span></div>}
+                      {startsLater(s, date) && <div className="text-xs font-semibold text-slate-500">{t('startsRegister', { date: dayText(String(s.start_date).slice(0, 10), lang) })}</div>}
+                      {afterEnd(s, date) && <div className="text-xs font-semibold text-slate-500">{t('endedRegister', { date: dayText(endDateOf(s), lang) })}</div>}
+                      {!afterEnd(s, date) && isEnrolled(s) && !!endDateOf(s) && <div className="flex items-center gap-1 truncate text-xs font-semibold text-sky-700"><Calendar size={12} className="flex-none" /><span className="truncate">{untilLine(endDateOf(s), lang)}</span></div>}
                       {tday && <div className="truncate text-xs font-semibold text-teal-700">{tday.of > 1 ? t('trialDayOf', tday) : t('trialDayOne')}{trial.to > date ? ` · ${t('trialUntil', { date: trialDayLabel(trial.to, lang) })}` : ''}</div>}
                       {trip && <div className={`flex items-center gap-1 truncate text-xs font-semibold ${away ? 'text-violet-700' : 'text-slate-400'}`}><Plane size={12} className="flex-none" /><span className="truncate">{t('traveling')}: {tripLine(trip, lang)}</span></div>}
                     </div>

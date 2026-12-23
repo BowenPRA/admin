@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  allClasses, bookPagesOf, bookPagesSource, byNeeded, canDeleteRequest, canEditRequest, compactPages, dayText, dayTone, hasSource, inLessonsPilot,
+  allClasses, QUEUE_TABS, bookPagesOf, bookPagesSource, byNeeded, canDeleteRequest, canEditRequest, compactPages, dayText, dayTone, formMark, hasSource, inLessonsPilot,
   isLessonClass, kindOf, lessonsError, linkHref, mergeFields, myClasses, nextPreview, nextRequest, nextStep, pagesLabel, parsePages, partnerBook, pickerBooks,
   requestTitle, statusLabel,
 } from '../src/lib/lessons.js'
@@ -48,6 +48,34 @@ describe('Next lesson', () => {
     expect(nextRequest(request([pick('gone', '1', '1.1')]), BOOKS).source).toEqual({ book_id: 'gone' })
     expect(nextRequest({ ...request([]), source: { topic: 'Sound' } }, BOOKS).source).toEqual({})
     expect(nextStep(null, '1', '1.1')).toBe(null)
+  })
+})
+
+describe('the request form', () => {
+  const value = { class_key: 'science:Year 7', teacher_email: 'teacher@example.org', details: { length_min: 45 }, files: [] }
+  const rest = { kind: 'lesson', picks: [], topic: '', links: [] }
+  const opened = formMark(value, rest)
+  it('has nothing to lose when it was only opened, or what was typed is gone again', () => {
+    expect(formMark({ ...value, details: { length_min: 45, instructions: '  ', teach_on: '' } }, { ...rest, topic: ' ' })).toBe(opened)
+  })
+  it('has something to lose after typing, picking pages or adding a file', () => {
+    const now = [
+      [{ ...value, details: { ...value.details, instructions: 'Start with a game.' } }, rest],
+      [value, { ...rest, topic: 'Sound' }],
+      [value, { ...rest, picks: [pick('wb', '1', '1.1', [8])] }],
+      [value, { ...rest, links: ['drive.google.com/x'] }],
+      [{ ...value, files: [{ name: 'page.jpg', size: 9 }] }, rest],
+      [{ ...value, details: { ...value.details, teach_on: '2027-01-12' } }, rest],
+      [value, { ...rest, kind: 'game' }],
+    ]
+    for (const [s, more] of now) expect(formMark(s, more)).not.toBe(opened)
+  })
+})
+
+describe('the queue', () => {
+  it('has a tab for drafts, last, so the page does not open on it', () => {
+    expect(QUEUE_TABS.filter((t) => t.statuses.includes('draft')).map((t) => t.en)).toEqual(['Drafts'])
+    expect(QUEUE_TABS.at(-1).id).toBe('draft')
   })
 })
 

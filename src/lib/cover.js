@@ -12,7 +12,7 @@
 // of 15 December 2026: "Year 5 Math: Seth (Vi to cover TEENS)".
 
 import { teacherDay, teacherDayOn, teachersIn, parseTime, sameTeacher, startOf } from './schedule'
-import { staffName, minutesOf, longDay, isAway, jobKey } from './staffLog'
+import { staffName, minutesOf, longDay, isAway, jobKey, STAFF_STATUSES } from './staffLog'
 
 const norm = (s) => String(s || '').trim().replace(/^(mr|ms|mrs|dr)(\.\s*|\s+)/i, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').trim().toLowerCase().replace(/\s+/g, ' ')
 const overlap = (a, b) => !!(a && b && a.start < b.end && b.start < a.end)
@@ -68,17 +68,35 @@ export function pruneKnocks(slots) {
 /**
  * The slots made again from the Schedule, keeping who covers each one that is
  * still there, and the handed-on lessons whose cover is still there. With
- * `on` = { schedule, date }, a handed-on lesson must also still be on the
- * Schedule that day (another day's, when the cover is copied to it).
+ * `on` = { schedule, date, bookings }, a handed-on lesson must also still be on
+ * the Schedule that day (another day's, when the cover is copied to it), and
+ * takes the class and room it has there.
  * { slots, dropped: slots with a cover that are no longer there }.
  */
 export function mergeSlots(fresh, old = [], on = null) {
   const byId = new Map(old.map((s) => [s.id, s]))
   const slots = fresh.map((s) => { const o = byId.get(s.id); return o ? { ...s, cover: o.cover || '', none: !!o.none, note: o.note || '' } : s })
-  const there = (s) => !on || teacherDay(on.schedule, s.usual, dayIndexOf(on.date)).some((x) => slotId(x.time, whatOf(x), s.usual) === s.id)
-  const all = pruneKnocks([...slots, ...old.filter((s) => s.knock && there(s))])
+  const again = (s) => {
+    if (!on) return [s]
+    const x = teacherDayOn(on.schedule, s.usual, dayIndexOf(on.date), on).find((y) => !y.booking && slotId(y.time, whatOf(y), s.usual) === s.id)
+    return x ? [{ ...s, classes: [...(x.classes || [])], room: x.room || '' }] : []
+  }
+  const all = pruneKnocks([...slots, ...old.filter((s) => s.knock).flatMap(again)])
   const dropped = old.filter((s) => (s.cover || s.none) && !all.some((p) => p.id === s.id))
   return { slots: sortSlots(all), dropped }
+}
+
+/**
+ * Whether a saved cover for `today` or later no longer has the lessons, classes
+ * and rooms that the Schedule gives that day, room bookings included: what
+ * "From the Schedule again" would change. A past cover is left as it was.
+ */
+export function outOfDate(c, schedule, { bookings = [], today }) {
+  if (!c.id || !schedule || c.on_date < today || badPart(c)) return false
+  const old = c.slots || []
+  const { slots } = mergeSlots(slotsFor(schedule, c.absent, c.on_date, { bookings, from_time: c.from_time, to_time: c.to_time }), old, { schedule, date: c.on_date, bookings })
+  const lessons = (list) => list.map((s) => JSON.stringify([s.id, [...(s.classes || [])].sort(), s.room || ''])).sort().join()
+  return lessons(slots) !== lessons(old)
 }
 
 export const sortSlots = (slots) => [...slots].sort((a, b) => startOf(a.time) - startOf(b.time) || (a.knock ? 1 : 0) - (b.knock ? 1 : 0))
@@ -248,6 +266,9 @@ export function coverConflict(c, now) {
   if (!row) return { why: 'deleted', row: null }
   return row.updated_at !== c.updated_at ? { why: 'changed', row } : null
 }
+
+/** The staff log marks a cover can set on saving: the ones for someone away, and Half day when it is for part of the day. */
+export const coverMarks = (c) => STAFF_STATUSES.filter((s) => s.away || (s.key === 'half' && partOfDay(c)))
 
 /** Office and head make and change covers; everyone on staff reads them. */
 export const canEditCovers = ({ isOffice, isHead }) => !!(isOffice || isHead)

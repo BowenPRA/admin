@@ -56,7 +56,6 @@ Every quarter has the same shape. Fees for the next quarter are announced near t
 | Quarter 2 | Thursday 8 October 2026 |
 | Quarter 3 | Thursday 17 December 2026 |
 | Quarter 4 | Monday 22 March 2027 |
-| Semester 2 | 10 December 2026 |
 
 - The announcement of the next quarter's fees goes out about two to three weeks before the current quarter ends, and is due on the current quarter's last day. The Quarter 2 announcements were sent from 21 September to 2 October 2026, due 8 October. Expect the Quarter 3 run in late November (due 17 December) and the Quarter 4 run in early March.
 - Quarter 4 is the exception: it is due Monday 22 March 2027, two days before Quarter 3 ends. The Current, the website's tuition page and its calendar all say 22 March.

@@ -5,7 +5,7 @@ import { LEVELS } from '../../lib/fees'
 import { suggestClass } from '../../lib/placement'
 import { blankStudent } from '../../lib/studentRecords'
 import { familyNameFor, looksVietnamese } from '../../lib/families'
-import { childrenToMake, emailsOf, familiesOfLead, fmtDay, studentsOfLead, todayIso, STAGES, stageOf } from '../../lib/leads'
+import { childrenToMake, emailsOf, familiesOfLead, fmtDay, studentsOfLead, todayIso, STAGES, stageOf, stageOnceMade } from '../../lib/leads'
 import { startedBy } from '../../lib/onboarding'
 import { Field, TextInput, Select, Modal } from '../ui'
 import EmailSlip from '../EmailSlip'
@@ -35,8 +35,8 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
   const [email, setEmail] = useState(emails.join(', '))
   const [language, setLanguage] = useState('en')
   const [famName, setFamName] = useState('')
-  // The family's stage once the records are made: they have agreed (Enrolled) or booked a trial.
-  const [stage, setStage] = useState(['trial', 'enrolled'].includes(lead.stage) ? lead.stage : 'enrolled')
+  // The family's stage once the records are made. The children are only Pending, so it starts on Trial (or stays as it is after that).
+  const [stage, setStage] = useState(stageOnceMade(lead.stage))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   // A family made on a try that then failed is used again on the next try, not made twice (as in Students.jsx).

@@ -31,7 +31,7 @@
 
 import { supabase, hasSupabase } from '../supabaseClient.js'
 import { applyEdit, setIssueSetting, newsletterError } from './data.js'
-import { enSnapshot, viState } from './payload.js'
+import { enSnapshot, issueChecks, viState } from './payload.js'
 import { plain } from './text.js'
 
 /** When the routine looks for work by itself, besides being started by the button. */
@@ -185,6 +185,9 @@ export const keepEdits = (s, me) => [[['claude', 'suggest', s.id, 'outcome'], { 
 
 /** Whether this part's Vietnamese was written by Claude and nobody has read it since. */
 export const viUnread = (part) => !!part?.data?.claude?.vi && !part.data.claude.vi.read
+
+/** The parts of an issue that go out with such Vietnamese (not a hidden, skipped or empty part). */
+export const viToRead = (issue, parts) => issueChecks(issue, parts).counted.filter(viUnread)
 
 /** "Read, it's fine" (also made by writing in the Vietnamese yourself). */
 export const readEdits = (me) => [[['claude', 'vi', 'read'], { by: me?.email || '', on: nowIso() }]]

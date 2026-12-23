@@ -6,7 +6,7 @@ import { useToast } from '../lib/toast'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
 import { LEVELS, PROGRAMS, QUARTER_IDS, hasProgram, periodInfo, periodQuarters, periodForQuarters, mealRateFor, nextLevel, rangeText } from '../lib/fees'
-import { annualTuition, buildDocument, CASH_NOTE, defaultStudentOptions, docTotals, PERIOD_OPTIONS, PLAN_OPTIONS, studentDisplayName, quarterDays, billedDays, withStudentChoice, onRoster, defaultQ4Full, orderedStudents, smartDueDate, quartersBeforeStart, defaultNewStudentFee } from '../lib/pricing'
+import { annualTuition, buildDocument, CASH_NOTE, defaultStudentOptions, docTotals, PERIOD_OPTIONS, PLAN_OPTIONS, studentDisplayName, quarterDays, billedDays, withStudentChoice, onRoster, defaultQ4Full, orderedStudents, smartDueDate, quartersBeforeStart, defaultNewStudentFee, newStudentFeeForPlan } from '../lib/pricing'
 import { fmt, todayISO } from '../lib/money'
 import { suggestClass } from '../lib/placement'
 import { ageOf, isBillable, isPast, isPending, endDateOf } from '../lib/studentRecords'
@@ -110,7 +110,7 @@ function Builder() {
   const famById = useMemo(() => Object.fromEntries(families.map((f) => [f.id, f])), [families])
   const set = (patch) => setInputs((s) => ({ ...s, ...patch }))
 
-  const ctx = { periodId: inputs.periodId }
+  const ctx = { periodId: inputs.periodId, plan: inputs.plan }
   // A custom period with both dates picked: its class days and weeks, from the calendar.
   const customCount = inputs.periodId === 'custom' ? customPeriod(inputs, calendar) : null
   /** The options a student starts with on this invoice. */
@@ -152,8 +152,8 @@ function Builder() {
   }
   // Someone with no student record (a family asking what the fees would be, a child who has not
   // been entered yet). They live on this invoice only: nothing is added to Students, the register
-  // or the families. They are priced as a new student: a full Quarter 4 and the admission fee,
-  // both of which can be changed below like anyone else's.
+  // or the families. They are priced as a new student: a full Quarter 4 and the admission fee
+  // (not on a trial day), both of which can be changed below like anyone else's.
   const addGuest = () => {
     const name = (guest?.name || '').trim()
     if (!name) return
@@ -217,7 +217,7 @@ function Builder() {
       const next = withStudentChoice(e, patch, fees)
       // Into or out of the Global Program, which has no admission fee: its box starts again.
       const global = (x) => x.student.program === 'global'
-      return global(e) === global(next) ? next : { ...next, opts: { ...next.opts, newStudentFee: defaultNewStudentFee(next.student) } }
+      return global(e) === global(next) ? next : { ...next, opts: { ...next.opts, newStudentFee: defaultNewStudentFee(next.student, inputs.plan) } }
     }) })
   }
   const setOpts = (id, patch) => set({ students: inputs.students.map((e) => (e.student.id === id ? { ...e, opts: { ...e.opts, ...patch } } : e)) })
@@ -238,7 +238,7 @@ function Builder() {
     const next = { ...inputs, plan, periodId, billQuarters }
     // A trial day includes its meal. Leaving that plan ticks the meals again for those who have them.
     const mealsOn = (e) => (plan === 'trial' ? false : inputs.plan === 'trial' ? e.opts.meals || e.student.meals !== false : e.opts.meals)
-    set({ plan, periodId, billQuarters, students: keptFor(next).map((e) => ({ ...e, opts: { ...e.opts, mealDays: mealDaysFor(next, e.opts, calendar), transportMonths: periodId === 'custom' ? e.opts.transportMonths : p.months, meals: mealsOn(e) } })) })
+    set({ plan, periodId, billQuarters, students: keptFor(next).map((e) => ({ ...e, opts: { ...e.opts, mealDays: mealDaysFor(next, e.opts, calendar), transportMonths: periodId === 'custom' ? e.opts.transportMonths : p.months, meals: mealsOn(e), newStudentFee: newStudentFeeForPlan(e, inputs.plan, plan) } })) })
   }
   // The quarters billed now, and the period they make (Quarters 2, 3 and 4; Semester 2; ...).
   // Meal days add up the quarters' days; transport months are the period's.

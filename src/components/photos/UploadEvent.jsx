@@ -44,7 +44,7 @@ export default function UploadEvent({ onDone, ref, button = true }) {
     setReading(true)
     try {
       const read = await readPackage(files)
-      setPack({ ...read, plan: await planUpload(read.bundle) })
+      setPack({ ...read, plan: await planUpload(read.bundle, read.uploads) })
     } catch (err) { setError(err.message); setPack({}) } finally { setReading(false); e.target.value = '' }
   }
 
@@ -87,6 +87,12 @@ export default function UploadEvent({ onDone, ref, button = true }) {
                 <li>{t('phUpPosts', { n: pack.bundle.posts.length, fresh: plan.postsNew, kept: plan.postsDraft + plan.postsDone })}</li>
                 {!plan.was && <li className="text-slate-500">{t('phUpNewEvent')}</li>}
               </ul>
+              {plan.recheck.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+                  <p>{t('phUpRecheck', { n: plan.recheck.length })}</p>
+                  <p className="mt-1 text-xs text-slate-600">{plan.recheck.map((d) => `${d.code} ${d.title}`).join(' · ')}</p>
+                </div>
+              )}
               {plan.delist.length > 0 && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
                   <Checkbox checked={delist} onChange={setDelist} disabled={running} label={t('phUpDelist', { n: plan.delist.length })} />
@@ -119,6 +125,7 @@ export default function UploadEvent({ onDone, ref, button = true }) {
               {t('phUpDone', { fresh: result.fresh, again: result.again, delisted: result.delisted.length, posts: result.postsWritten })}
             </p>
           )}
+          {result?.rechecked.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{t('phUpRechecked', { n: result.rechecked.length, list: result.rechecked.join(', ') })}</p>}
           {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">{error}</p>}
         </div>
       </Modal>

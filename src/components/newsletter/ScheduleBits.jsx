@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { CalendarClock, CircleCheck, CircleX, Eye, LoaderCircle, Mail, MailCheck, RotateCcw, ShieldCheck, TriangleAlert, Undo2 } from 'lucide-react'
 import { EDITIONS } from '../../lib/newsletter/constants'
 import { fingerprint } from '../../lib/newsletter/payload'
-import { approveNewsletter, unscheduleNewsletter, retryMail, openMail, gmailLink, isApprover, MAIL_STATUS } from '../../lib/mail'
+import { approveNewsletter, unscheduleNewsletter, retryMail, mayHaveGone, MAY_HAVE_GONE, openMail, gmailLink, isApprover, MAIL_STATUS } from '../../lib/mail'
 import TestDialog from './TestDialog'
 
 const LIVE = ['waiting', 'ready', 'sending']
@@ -130,7 +130,7 @@ export function ScheduleCard({ job, issue, parts, me, L, toast, onJob, onAgain }
         )}
         {job.status === 'sent' && job.message_id && <a className="btn-ghost" href={gmailLink(job.message_id)} target="_blank" rel="noreferrer"><Mail size={16} />{L('Open in admin@ Sent', 'Mở trong Thư đã gửi')}</a>}
         {job.status === 'failed' && (
-          <button className="btn-secondary" disabled={!!busy} onClick={act('retry', () => retryMail(job.id), L('It goes within five minutes.', 'Email sẽ đi trong vòng năm phút.'))}><RotateCcw size={16} />{L('Send it again', 'Gửi lại')}</button>
+          <button className="btn-secondary" disabled={!!busy} onClick={() => { if (!mayHaveGone(job) || confirm(L(MAY_HAVE_GONE.en, MAY_HAVE_GONE.vi))) act('retry', () => retryMail(job.id), L('It goes within five minutes.', 'Email sẽ đi trong vòng năm phút.'))() }}><RotateCcw size={16} />{L('Send it again', 'Gửi lại')}</button>
         )}
         {(changed || job.status === 'failed') && <button className="btn-secondary" disabled={!!busy} onClick={onAgain}><CalendarClock size={16} />{L('Schedule again', 'Hẹn giờ lại')}</button>}
         {['waiting', 'ready', 'failed'].includes(job.status) && (

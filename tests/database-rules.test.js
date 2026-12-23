@@ -123,8 +123,9 @@ describe.skipIf(!here)('database rules', () => {
     for (const b of rows) await db.query('insert into storage.objects (bucket_id, name, owner) values ($1, $2, null)', [b.id, `${id(99)}/1-test.jpg`])
   }, 240000)
 
-  it('the newest file runs twice', async () => {
-    await db.exec(readFileSync(join(dir, 'updates-2026-12-22-review.sql'), 'utf8'))
+  it('the newest files run twice', async () => {
+    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
+    expect((await db.query(`select count(*)::int n from adm_mail_queue where kind = 'notice' or subject ~* 'zz'`)).rows[0].n).toBe(0)
     expect((await db.query(`select count(*)::int n from adm_students where full_name like 'Zz%'`)).rows[0].n).toBe(0)
   }, 60000)
 
@@ -240,15 +241,78 @@ describe.skipIf(!here)('database rules', () => {
     expect(await all()).toEqual({ s: before.s + 1, f: before.f + 1 })
   })
 
-  it('a thank-you email never carries a link somebody typed as their name', async () => {
-    const send = (name, email) => as('nobody', 'select adm_web_submit($1)', [JSON.stringify({ want: 'question', name, email, message: 'Hello' })], true)
-    await send('An https://link-test.invalid/x', 'one@family-test.invalid')
-    await send('Nguyễn Minh Anh', 'two@family-test.invalid')
-    const { rows } = await db.query(`select kind, to_addr a, body b, html h from adm_mail_queue where kind in ('web_family', 'web_office')`)
-    const family = (a) => rows.find((r) => r.kind === 'web_family' && r.a === a)
-    expect(family('one@family-test.invalid').b).toContain('Dear An,')
-    expect(family('one@family-test.invalid').h).not.toContain('link-test')
-    expect(family('two@family-test.invalid').b).toContain('Dear Nguyễn Minh Anh,')
-    expect(rows.some((r) => r.kind === 'web_office' && r.b.includes('link-test'))).toBe(true) // the office still sees it
+  it('the contact form\'s thank-you carries nothing the sender typed, whatever wording is saved', async () => {
+    const day = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+    const send = async (email, lang) => {
+      const sent = await as('nobody', 'select adm_web_submit($1)', [JSON.stringify({ want: 'tour', name: 'Typedname https://link-test.invalid/x', email, phone: '0900 typedphone', child_age: 'typedage', message: 'typedmessage', visit_date: day, visit_time: 'morning', lang })], true)
+      expect(sent.refused).toBeUndefined()
+      return (await db.query('select kind, subject s, body b, html h from adm_mail_queue where ref_id = (select id from adm_web_messages where email = $1)', [email])).rows
+    }
+    const typed = /typed|link-test/i
+    const rows = await send('one@family-test.invalid', 'en')
+    const family = rows.find((r) => r.kind === 'web_family')
+    expect(`${family.s}${family.b}${family.h}`).not.toMatch(typed)
+    expect(family.b).toContain('Dear parents,')
+    expect(family.b).toContain('Kính gửi ba mẹ,')
+    const office = rows.find((r) => r.kind === 'web_office')
+    for (const x of ['Typedname https://link-test.invalid/x', '0900 typedphone', 'typedage', 'typedmessage']) expect(office.b).toContain(x)
+    // The office's own wording, with the name in every place.
+    const { rows: [was] } = await db.query(`select data from adm_mail_templates where key = 'web_family'`)
+    const own = { on: true, subject: { en: 'Hello {name}', vi: 'Chào {name}' }, body: { en: 'Dear {name}, {request} {when}', vi: 'Kính gửi {name}, {request} {when}' } }
+    expect((await as('office', `update adm_mail_templates set data = $1 where key = 'web_family' returning key`, [JSON.stringify(own)], true)).rows).toHaveLength(1)
+    const mine = (await send('two@family-test.invalid', 'vi')).find((r) => r.kind === 'web_family')
+    await db.query(`update adm_mail_templates set data = $1 where key = 'web_family'`, [JSON.stringify(was.data)])
+    expect(mine.s).toBe('Chào ba mẹ')
+    expect(mine.b).toMatch(/Dear parents, You asked for a campus tour on \w+day \d+ \w+, in the morning\./)
+    expect(`${mine.s}${mine.b}${mine.h}`).not.toMatch(typed)
+  })
+
+  it('the contact form\'s thank-you reads well with a time and no day', async () => {
+    const line = async (want, visit_time, visit_date) => {
+      const email = `${want}-${visit_time}-${visit_date ? 'day' : 'none'}@family-test.invalid`
+      const { rows: [m] } = await db.query('insert into adm_web_messages (want, name, email, message, visit_date, visit_time, lang) values ($1, $2, $3, $4, $5, $6, $7) returning id', [want, 'Test', email, 'x', visit_date || null, visit_time, 'en'])
+      await db.query('select adm_mail_web_message($1)', [m.id])
+      return (await db.query(`select body b from adm_mail_queue where ref_id = $1 and kind = 'web_family'`, [m.id])).rows[0].b
+    }
+    expect(await line('tour', 'morning')).toContain('You asked for a campus tour in the morning. We will confirm the day and time with you.')
+    expect(await line('call', 'afternoon')).toContain('You asked for a video call in the afternoon.')
+    expect(await line('tour', 'morning', '2030-01-15')).toContain('You asked for a campus tour on Tuesday 15 January, in the morning.')
+  })
+
+  it('the enrollment form\'s thank-you keeps the names, without a link typed as one', async () => {
+    const send = async (n, first, email) => {
+      const sent = await as('nobody', 'select adm_enroll_submit($1)', [JSON.stringify({ submission_id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, terms: true,
+        applying_for: 'Academic Year 26-27', student: { first, last: 'Test', dob: '2018-05-06' }, parents: [{ first: 'Minh Anh', last: 'Nguyễn', email }] })], true)
+      expect(sent.refused).toBeUndefined()
+      return (await db.query(`select body b, html h from adm_mail_queue where kind = 'enroll_family' and to_addr = $1`, [email])).rows[0]
+    }
+    const linked = await send(11, 'An https://link-test.invalid/x', 'three@family-test.invalid')
+    expect(`${linked.b}${linked.h}`).not.toContain('link-test')
+    expect(linked.b).toMatch(/Dear .*Minh Anh/)
+  })
+
+  it('a newsletter whose sending did not finish tells Seth and Bowen once', async () => {
+    const key = (await db.query('select key from adm_mailer_key')).rows[0].key
+    const due = () => as('nobody', 'select adm_mailer_due($1) d', [key], true)
+    const notices = async () => (await db.query(`select to_addr a, subject s, body b from adm_mail_queue where kind = 'notice' and ref_id = '${id(8)}'`)).rows
+    const stuck = (kind, ref, mins) => db.exec(`insert into adm_mail_queue (kind, ref_id, to_addr, subject, html, status, claimed_at, tries, extra) values
+      ('${kind}', '${ref}', 'x@family-test.invalid', 'x', 'x', 'sending', now() - interval '${mins} minutes', 1, '{"name": "Test Post", "label": "Week 1", "published_at": "2026-12-18"}')`)
+    await stuck('newsletter', id(8), 5)
+    await stuck('trial_family', id(2), 30)
+    await due()
+    expect(await notices()).toEqual([]) // still within its twenty minutes; and a family's email tells nobody
+    await db.exec(`update adm_mail_queue set claimed_at = now() - interval '21 minutes' where kind = 'newsletter'`)
+    const { rows } = await due()
+    await due()
+    const sent = await notices()
+    expect(sent.map((n) => [n.a, n.s])).toEqual([['seth@pra.edu.vn, bowen@pra.edu.vn', 'Newsletter may not have been sent: Test Post, Week 1']])
+    expect(sent[0].b).toContain('Its page is on the website already.')
+    expect(rows[0].d.jobs.some((j) => j.kind === 'notice' && j.subject === sent[0].s)).toBe(true) // it goes in the same run
+    expect((await db.query(`select status s, error e from adm_mail_queue where kind = 'newsletter'`)).rows).toEqual([{ s: 'failed', e: 'Sending did not finish. Look in admin@ Sent before sending it again.' }])
+    // Sent again by hand and stuck again: that is a new failure, and a new email.
+    await db.exec(`update adm_mail_queue set status = 'sending', claimed_at = now() - interval '21 minutes' where kind = 'newsletter'`)
+    await due()
+    expect(await notices()).toHaveLength(2)
+    await db.exec(`delete from adm_mail_queue where kind in ('newsletter', 'notice', 'trial_family')`)
   })
 })

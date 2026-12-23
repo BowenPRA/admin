@@ -1,7 +1,7 @@
 // Cover for an absent teacher: what they have, who is free, and what happens to a cover when things change.
 import { describe, it, expect } from 'vitest'
 import {
-  awayOn, badPart, choicesAt, cleanCover, coverConflict, coverCount, coverIssues, coverPeople, coversBy, coverText, handOnSlots, knockSlot, mergeSlots, personAt, pruneKnocks, slotsFor,
+  awayOn, badPart, choicesAt, cleanCover, coverConflict, coverCount, coverIssues, coverMarks, coverPeople, coversBy, coverText, handOnSlots, knockSlot, mergeSlots, outOfDate, personAt, pruneKnocks, slotsFor,
 } from '../src/lib/cover.js'
 import { db } from '../src/lib/db.js'
 
@@ -101,6 +101,47 @@ describe('a cover made again', () => {
     const without = { ...S, classes: S.classes.filter((c) => c.key !== 'b') }
     expect(mergeSlots(fresh, [english, math], { schedule: S, date: THU }).slots.some((s) => s.knock)).toBe(true)
     expect(mergeSlots(fresh, [english, math], { schedule: without, date: THU })).toMatchObject({ dropped: [{ what: 'Math' }] })
+  })
+})
+
+describe('a saved cover the Schedule has moved on from', () => {
+  const change = (row) => ({ ...S, classes: S.classes.map((c) => (c.key === 'a' ? { ...c, rows: c.rows.map((r, i) => (i === 1 ? { ...r, ...row } : r)) } : c)) })
+  const english = slotsFor(S, 'Ms. An', THU)[1]
+  const saved = (p = {}) => ({ id: '1', on_date: THU, absent: 'Ms. An', from_time: null, to_time: null, slots: slotsFor(S, 'Ms. An', THU).map((s) => ({ ...s, cover: 'Ms. Dung', note: 'Page 4' })), ...p })
+  const says = (c, schedule = S, bookings = []) => outOfDate(c, schedule, { bookings, today: THU })
+  const booking = { id: 'b', room: 'Library', on_date: THU, start_time: '09:00:00', end_time: '10:00:00', classes: ['a'] }
+  it('says so when a lesson, its time, its room or a room booking has changed', () => {
+    expect(says(saved())).toBe(false)
+    expect(says(saved(), change({ days: all('Drama', 'Ms. An') }))).toBe(true)
+    expect(says(saved(), change({ time: '9:10–10:10' }))).toBe(true)
+    expect(says(saved(), change({ days: all('English', 'Ms. Chi') }))).toBe(true)
+    expect(says(saved(), { ...S, classes: S.classes.map((c) => (c.key === 'a' ? { ...c, room: 'Room 9' } : c)) })).toBe(true)
+    expect(says(saved(), S, [booking])).toBe(true)
+    expect(says(saved(), S, [{ ...booking, on_date: '2026-12-18' }])).toBe(false)
+  })
+  it('not for a day that is over, a cover not saved yet, or a change outside the part of the day', () => {
+    const other = change({ days: all('Drama', 'Ms. An') })
+    expect(outOfDate(saved(), other, { today: '2026-12-18' })).toBe(false)
+    expect(says(saved({ id: undefined }), other)).toBe(false)
+    const afternoon = { from_time: '12:00:00', to_time: '16:00:00' }
+    expect(says(saved({ ...afternoon, slots: slotsFor(S, 'Ms. An', THU, afternoon) }), other)).toBe(false)
+  })
+  it('a lesson handed on counts too, and making the cover again puts it right', () => {
+    const math = handOnSlots(S, { ...english, cover: 'Mr. Binh' }, [{ time: '9:00–10:00', s: 'Math', classes: ['Class B'], room: 'Room B' }], { date: THU })[0]
+    const c = saved({ slots: [...slotsFor(S, 'Ms. An', THU).map((s) => ({ ...s, cover: s.id === english.id ? 'Mr. Binh' : '' })), { ...math, cover: 'Ms. Dung' }] })
+    expect(says(c)).toBe(false)
+    const bookings = [{ ...booking, classes: ['b'] }]
+    expect(says(c, S, bookings)).toBe(true)
+    const { slots } = mergeSlots(slotsFor(S, 'Ms. An', THU, { bookings }), c.slots, { schedule: S, date: THU, bookings })
+    expect(slots.find((s) => s.knock)).toMatchObject({ what: 'Math', room: 'Library', cover: 'Ms. Dung' })
+    expect(says({ ...c, slots }, S, bookings)).toBe(false)
+  })
+})
+
+describe('the staff log mark', () => {
+  it('Half day is offered for part of the day only', () => {
+    expect(coverMarks({ from_time: '', to_time: '' }).map((s) => s.key)).toEqual(['leave', 'sick', 'unpaid', 'absent'])
+    expect(coverMarks({ from_time: '08:00', to_time: '12:25' }).map((s) => s.key)).toEqual(['half', 'leave', 'sick', 'unpaid', 'absent'])
   })
 })
 

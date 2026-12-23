@@ -1,6 +1,8 @@
 // The rules of the Photos tab and the Website page that need no database. Names are made up.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canPublish, cropBox, fileKey, finishPlan, SHAPES, webSizes, websiteList, websiteSlug } from '../src/lib/eventPhotos.js'
+import { canPublish, cropBox, fileKey, finishPlan, flagText, SHAPES, webSizes, websiteList, websiteSlug } from '../src/lib/eventPhotos.js'
+import { goneFromAlbum, pictureChanged } from '../src/lib/photoPackage.js'
+import { askFlag } from '../src/components/photos/askFlag.js'
 import { isPictureFile, nameText, sameFileIn } from '../src/lib/addPhotos.js'
 import { alreadyIn, createEvent, driveLinks, eventSlug, folderIdFromLink, schoolYearOf } from '../src/lib/drivePhotos.js'
 import { createLoosePost, otherAlbum, postState, restored } from '../src/lib/posts.js'
@@ -47,6 +49,60 @@ describe('storage', () => {
     expect(webSizes(1600)).toEqual([480, 960, 1600])
     expect(webSizes(1000)).toEqual([480, 960])
     expect(webSizes(400)).toEqual([400])
+  })
+})
+
+describe('is the packaged photo another picture than the one checked', () => {
+  const files = (looks) => Object.fromEntries(looks.flatMap((l) => [[l, `e/p0001-${l}.jpg`], [`${l}_thumb`, `e/p0001-${l}_thumb.jpg`]]))
+  const packed = { width: 2000, height: 1500, files: files(['original', 'A', 'B', 'C']) }
+  const row = (more = {}) => ({ width: 2000, height: 1500, files: files(['original', 'A', 'B', 'C']), ...more })
+  // Sizes by key; the thumbnail of a look is a tenth of it.
+  const sizes = (of) => (key) => { const m = String(key || '').match(/p0001-(original|A|B|C)(_thumb)?/); return m && of[m[1]] ? of[m[1]] / (m[2] ? 10 : 1) : undefined }
+  const sent = sizes({ original: 400, A: 410, B: 420, C: 430 })
+  it('no, when it comes out the same size', () => { expect(pictureChanged(row(), packed, sent, sent)).toBe(false) })
+  it('no, when only a look was graded differently: the same people are in it', () => {
+    expect(pictureChanged(row(), packed, sizes({ original: 400, A: 1, B: 2, C: 3 }), sent)).toBe(false)
+  })
+  it('yes, when the plain picture has another size, even with the same shape', () => { expect(pictureChanged(row(), packed, sizes({ original: 399, B: 420 }), sent)).toBe(true) })
+  it('yes, when only the thumbnail shows it, or the shape', () => {
+    expect(pictureChanged(row(), packed, (k) => (/thumb/.test(k) ? 1 : sent(k)), sent)).toBe(true)
+    expect(pictureChanged(row({ width: 1500 }), packed, sent, sent)).toBe(true)
+    expect(pictureChanged(row({ width: 1500 }), packed, null, sent)).toBe(true) // offline
+    expect(pictureChanged(row(), packed, null, sent)).toBe(false)
+  })
+  it('after Finish event the look that was kept is compared', () => {
+    const kept = row({ files: files(['B']) })
+    expect(pictureChanged(kept, packed, sizes({ B: 420 }), sent)).toBe(false)
+    expect(pictureChanged(kept, packed, sizes({ B: 421 }), sent)).toBe(true)
+  })
+  it('yes, when there is nothing left to compare', () => {
+    expect(pictureChanged(row({ files: { web: 'winter-fair', sizes: [480] } }), packed, sent, sent)).toBe(true)
+    expect(pictureChanged(row(), packed, () => undefined, sent)).toBe(true)
+  })
+})
+
+describe('photos no longer in the album', () => {
+  it('are the laptop’s own, never one added in the tab', () => {
+    const rows = [{ code: 'p0001' }, { code: 'p0002' }, { code: 'p0003', listed: false }, { code: 'p0004', listed: false, hero: true }, { code: 'p0005', tags: { drive_id: 'd' } }, { code: 'p0006', tags: { file_size: 9 } }, { code: 'p5001' }]
+    expect(goneFromAlbum(event, rows, [{ code: 'p0001' }]).map((r) => r.code)).toEqual(['p0002', 'p0004'])
+    expect(goneFromAlbum({ ...event, notes: { made_in_tab: { by: 'x' } } }, rows, [])).toEqual([])
+  })
+})
+
+describe('the "Check before use" flag', () => {
+  it('is named with its note; no flag, nothing to ask', () => {
+    expect(flagText({ privacy_flags: ['ask-first', 'needs-crop'], privacy_note: 'A visitor is in it.' })).toBe('ask-first, needs-crop: A visitor is in it.')
+    expect(flagText({ privacy_flags: ['ask-first'], privacy_note: '' })).toBe('ask-first')
+    expect([{}, { privacy_flags: [], privacy_note: 'Fine.' }].map(flagText)).toEqual(['', ''])
+  })
+  it('is asked about before the photo is ticked, and only then', () => {
+    const asked = []
+    const t = (key, vars) => `${key} ${vars.title} ${vars.flag}`
+    vi.stubGlobal('window', { confirm: (q) => { asked.push(q); return false } })
+    expect(askFlag(t, { title: 'Lanterns', privacy_flags: ['ask-first'] })).toBe(false)
+    expect(askFlag(t, { title: 'Dancing', privacy_flags: [] })).toBe(true)
+    vi.unstubAllGlobals()
+    expect(asked).toEqual(['phFlagConfirm Lanterns ask-first'])
   })
 })
 

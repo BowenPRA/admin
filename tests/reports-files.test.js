@@ -171,6 +171,25 @@ describe('family emails', () => {
     await expect(draftFamily(plan[1], { settings, save: vi.fn() })).rejects.toThrow(/still has parts in English/)
     expect(familyPlan({ reports: [{ id: 'r', student_id: 'x', student_name: 'Test Student', lang: 'en' }], students: [], families: [], sends: [{ report_id: 'r', lang: 'en' }] })[0].problems).toEqual(['No parent email address on file.'])
   })
+  it('stops for an empty comment or a missing level, naming the child and what is missing', async () => {
+    const written = { homeroom_note: 'x', homeroom_note_vi: 'y' }
+    const done = () => ({ level: 3, comment: 'x', next_focus: 'x' })
+    const partial = { ...zoe, partial_from: '11:35' }
+    const list = [
+      await make(mai, 1, written, (s) => ({ ...done(), ...(s.subject_key === 'math' && { comment: '' }), ...(s.subject_key === 'technology' && { level: null }) })),
+      await make({ ...tom, program: 'global' }, 1, written, (s) => ({ ...done(), ...(s.subject_key !== 'science' && { comment: '', next_focus: '' }) })), // Mr. Alex's one comment not written
+      await make(zoe, 1, written, (s) => (['math', 'science', 'english'].includes(s.subject_key) ? {} : done())),
+    ]
+    for (const x of list) await db.reportSend.set(x.report.id, 'en')
+    const reports = await db.reports.list()
+    const plan = familyPlan({ reports, students: [mai, tom, partial], families, sends: await db.reportSend.list(reports.map((r) => r.id)), settings, sections: await db.sections.list(), teachers })
+    expect(plan[0].problems).toEqual([
+      'Mai’s report is not finished. Missing: Math Topics (comment); Technology (level).',
+      'Tom’s report is not finished. Missing: Mr. Alex (comment, next steps).',
+    ])
+    await expect(draftFamily(plan[0], { settings, save: vi.fn() })).rejects.toThrow(/Math Topics \(comment\)/)
+    expect(plan[1].problems).toEqual([]) // partial day: the academic areas are not on the page
+  })
   it('knows a draft made before Send in was changed', async () => {
     const reports = [{ id: 'r', student_id: 'x', student_name: 'Test Student', lang: 'bi' }]
     const at = (updated_at) => familyPlan({ reports, students: [], families: [], sends: [{ report_id: 'r', lang: 'vi', draft_id: 'd', drafted_at: '2027-01-15T03:00:00Z', updated_at }] })[0]

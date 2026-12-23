@@ -8,7 +8,7 @@ import { useData } from '../../lib/DataContext'
 import { normalizeSchedule } from '../../lib/schedule'
 import { noClassDays } from '../../lib/studentDates'
 import { listTemplates } from '../../lib/mail'
-import { trialTemplate, flagDaysOf, trialFamilies, draftTrialMail, mailFrom, gapsIn, sendTrialMail, trialMailNews, andList, trialDayText, withTimetable } from '../../lib/trialMail'
+import { trialTemplate, flagDaysOf, trialMailFamilies, draftTrialMail, mailFrom, gapsIn, sendTrialMail, trialMailNews, andList, trialDayText, withTimetable } from '../../lib/trialMail'
 import { callName } from '../../lib/supplyCheck'
 import { whoName } from '../../lib/todos'
 import { fmtDay } from '../../lib/leads'
@@ -168,13 +168,13 @@ export function TrialEmailModal({ group, ctx, me, onClose, onSent }) {
 /**
  * The office's trial families on Home: each family whose trial has not ended, where its
  * email stands, and a button to write it. Families who have had it are listed after the
- * rest. Hidden when there are none. `onSent` reloads the page's data.
+ * rest; a trial that started with no email sent is not listed. Hidden when there are none. `onSent` reloads the page's data.
  */
 export function TrialEmailList({ students, families, enrollments, teachers, me, tpl, onSent }) {
   const { lang } = useT()
   const L = L2(lang)
   const [open, setOpen] = useState(null)
-  const groups = trialFamilies(students, families, { flagDays: flagDaysOf(tpl) })
+  const groups = trialMailFamilies(students, families, { flagDays: flagDaysOf(tpl) })
   if (!groups.length) return null
   const ordered = [...groups.filter((g) => g.needs), ...groups.filter((g) => !g.needs)]
   return (

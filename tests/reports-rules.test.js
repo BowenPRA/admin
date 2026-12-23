@@ -5,8 +5,8 @@ import { DEFAULT_CALENDAR } from '../src/lib/fees.js'
 import { reportShare } from '../src/lib/studentDates.js'
 import { programOf } from '../src/lib/program.js'
 import {
-  currentPeriod, buildReport, buildSections, templateForStudent, areasFor, missingAreas, studentSections, sectionDone, completion, reportWork,
-  descriptionTasks, classScores, avg, reviewRows, pctFromRaw, isNA, teacherGroups, stayLine, stayLength, textLimits, isPublished, hasReviewScores,
+  currentPeriod, buildReport, buildSections, templateForStudent, areasFor, missingAreas, studentSections, sectionDone, completion, emptyParts, reportWork,
+  descriptionTasks, classScores, avg, reviewRows, pctFromRaw, overHundred, isNA, teacherGroups, stayLine, stayLength, textLimits, isPublished, hasReviewScores,
 } from '../src/lib/report/utils.js'
 import { wordingIssues } from '../src/lib/report/wording.js'
 import { studentForFile } from '../src/lib/transcripts.js'
@@ -97,6 +97,17 @@ describe('completion', () => {
     expect(completion({ ...report, homeroom_note: text(400) }, all, settings)).toEqual({ done: 10, total: 10, pct: 100 })
     expect(completion(report, sections, settings).pct).toBe(0)
   })
+  it('what stops a family email: a level or a comment left empty, not a short one', () => {
+    const { report, sections } = make(kid())
+    const full = sections.map((s) => ({ ...s, level: 3, comment: 'Short.' }))
+    const note = { ...report, homeroom_note: 'Short.' }
+    const but = (key, o) => full.map((s) => (s.subject_key === key ? { ...s, ...o } : s))
+    expect(completion(note, full, settings).pct).toBeLessThan(100)
+    expect(emptyParts(settings, note, full)).toEqual([])
+    expect(emptyParts(settings, note, but('math', { level: null, comment: ' ' }))).toEqual(['Math Topics (level, comment)'])
+    expect(emptyParts(settings, note, but('technology', { comment: '' }))).toEqual([]) // a level only
+    expect(emptyParts(settings, report, but('technology', { level: null }))).toEqual(['Technology (level)', 'Homeroom (comment)'])
+  })
   it('a teacher sees their own parts, and one description for the year group', () => {
     const a = make(kid()), b = make(kid({ id: 's2' }))
     const reports = [a.report, { ...b.report, status: 'published' }]
@@ -129,7 +140,9 @@ describe('the class reference', () => {
   })
   it('works the percentage out from the raw score', () => {
     expect([pctFromRaw('45/50'), pctFromRaw(' 7 / 9 '), pctFromRaw('45/5'), pctFromRaw('45/'), pctFromRaw('5/0'), pctFromRaw('')]).toEqual([90, 78, null, null, null, null])
+    expect([pctFromRaw('42,5/50'), pctFromRaw('42.5/50'), pctFromRaw('17 / 42,5'), pctFromRaw('42,/50'), pctFromRaw('4,2,5/50')]).toEqual([85, 85, 40, null, null])
     expect([isNA('N/A'), isNA(' na '), isNA('Nam')]).toEqual([true, true, false])
+    expect([overHundred(850), overHundred('100.5'), overHundred(100), overHundred(''), overHundred(null)]).toEqual([true, true, false, false, false])
   })
 })
 

@@ -67,6 +67,9 @@ export function classDaysBetween(calendar, from, to, off = noClassDays(calendar)
   return n
 }
 
+/** Whether PRA has classes on this day: a weekday the academic calendar does not close. A make-up day is not one until it is used. */
+export const isClassDay = (calendar, date) => classDaysBetween(calendar, date, date) > 0
+
 /**
  * The share of a period's class days a student must be on the roll for to get its progress
  * report: 60% (Bowen, 11 December 2026; half from 3 November). It also decides Regular or

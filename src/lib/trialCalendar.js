@@ -73,7 +73,8 @@ export const toneOf = (key) => TONES[key] || 'bg-slate-100 text-slate-700 ring-s
  * days of Enrolled and Past students are there too; without it only Pending students' trials.
  * kind 'start': the first day of a student who is not on trial: a Pending student with a start
  * date, or an Enrolled one whose start date is still to come (`today`), unless that day is already
- * one of their trial days. Only with `starts`.
+ * one of their trial days. A Pending student whose trial has ended is no longer on trial: a start date
+ * after it is shown (Bowen, 23 December 2026). Only with `starts`.
  * `closed` is a Set of closed days (lib/studentDates.js noClassDays).
  */
 export function calendarEntries(students, { from, to, today, closed = new Set(), starts = true, records = true, schedule = null }) {
@@ -90,8 +91,9 @@ export function calendarEntries(students, { from, to, today, closed = new Set(),
         add(d, { s, kind: 'trial', cls: classOf(schedule, s.level), day: trialDay(tr, d), note: trialNote(s), outcome })
       }
     }
-    if (starts && !isTrial(s) && (isPending(s) || isEnrolled(s))) {
-      const start = String(s.start_date || '').slice(0, 10)
+    const start = String(s.start_date || '').slice(0, 10)
+    const trialOver = !!tr && tr.to < today && start > tr.to
+    if (starts && (!isTrial(s) || trialOver) && (isPending(s) || isEnrolled(s))) {
       if (!start || start < from || start > to) continue
       if (isEnrolled(s) && start < today) continue
       if (tr && records && start >= tr.from && start <= tr.to) continue // already there as a trial day

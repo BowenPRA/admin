@@ -18,6 +18,7 @@
 # <name>.before-YYYY-MM-DD-HHmm.<ext>. Each run checks every file in storage.objects against
 # the folder and adds one line per bucket to backup-log.txt; a run that could not start, or
 # found no files at all, adds a FAILED line.
+# The result is also written into The Current, for the line on Bowen's Home page (Save-Note).
 # Needs PostgreSQL 18's command-line tools (C:\Program Files\PostgreSQL\18\bin).
 # Plain ASCII on purpose: Windows PowerShell 5.1 reads files without a BOM as ANSI.
 
@@ -61,12 +62,35 @@ function Get-PlainText([Security.SecureString]$secure) {
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
+# Writes how this run ended where Bowen's Home page in The Current reads it (adm_settings, key
+# 'backups'; src/lib/backups.js). It comes last, after the log line, and whatever goes wrong here
+# is only a line in the log: it never changes the result of the backup.
+function Save-Note([bool]$ok) {
+  try {
+    if (-not $dbConfig) { return } # no connection to write it through
+    $env:PGPASSWORD = Get-PlainText (ConvertTo-SecureString $dbConfig.password)
+    $env:PGSSLMODE = 'require'
+    $env:PGCONNECT_TIMEOUT = '20'
+    $said = if ($ok) { "'ok', true, 'good_at', now()" } else { "'ok', false" }
+    # No double quotes in the SQL: Windows PowerShell does not pass them through to psql.
+    $sql = "insert into public.adm_settings as s (key, value) values ('backups', jsonb_build_object('files', jsonb_build_object('at', now(), $said))) " +
+           "on conflict (key) do update set updated_at = now(), value = coalesce(s.value, '{}') || jsonb_build_object('files', coalesce(s.value -> 'files', '{}') || (excluded.value -> 'files'))"
+    $note = Invoke-Native (Find-PgTool 'psql') @('--no-password', '--no-psqlrc', '--quiet', '--dbname', $dbConfig.url, '--command', $sql)
+    if ($note.Code -ne 0) { throw ($note.Output -join ' ') }
+  }
+  catch {
+    try { Write-Log "NOTE    the Home page of The Current could not be told: $(($_.Exception.Message -split "`n")[0])" } catch { }
+  }
+  finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+}
+
 # A run that cannot start says so in the log as well: the scheduled run has nobody watching it.
 function Stop-Run([string]$why) {
   Write-Host $why -ForegroundColor Red
   if (-not $SetUp) {
     New-Item -ItemType Directory -Force -Path $Folder | Out-Null
     Write-Log "FAILED  $why"
+    Save-Note $false
   }
   exit 1
 }
@@ -228,6 +252,7 @@ try {
   foreach ($o in @($objects | Where-Object { -not $_.Path })) { $failed += "$($o.bucket_id)/$($o.name): not a name Windows can hold" }
   foreach ($f in ($failed | Select-Object -First 10)) { Write-Log "FAILED  $f"; Write-Host "FAILED  $f" -ForegroundColor Red }
   if ($failed.Count -gt 10) { Write-Log ("FAILED  ...and {0} more" -f ($failed.Count - 10)) }
+  Save-Note (-not ($problems -or $failed))
   if ($problems -or $failed) { exit 1 }
   Write-Host ("Done: all {0} files are in {1}." -f $objects.Count, $Folder)
 }
@@ -235,6 +260,8 @@ catch {
   $reason = (($_.Exception.Message -split "`n") | Select-Object -First 2) -join ' | '
   Write-Log "FAILED  $reason"
   Write-Host $_.Exception.Message -ForegroundColor Red
+  # Not after a refused password: Supabase blocks a computer that tries it again.
+  if ($_.Exception.Message -notmatch 'password') { Save-Note $false }
   exit 1
 }
 finally {

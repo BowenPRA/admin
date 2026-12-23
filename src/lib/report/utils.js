@@ -397,6 +397,23 @@ export function buildReport(student, period, template, settings, homeroom = '') 
 /** Whether `text` is written: at least `min` characters (a box with no minimum only needs some text). */
 const written = (text, min) => charCount(text) >= Math.max(1, min || 0)
 
+/** What a section still needs: 'level', 'comment', 'next steps'. `min`: the characters a box needs to count as written ({}: any text). The rules are sectionDone's. */
+function sectionNeeds(settings, s, report, ctx, min) {
+  const needs = s.level ? [] : ['level']
+  const tier = tierOf(settings, s, report?.year_group)
+  if (!writingFor(settings, s.subject_key, report?.year_group, report).comment) return needs
+  let key = tier === 'academic' ? 'academic_comment' : 'specialist_comment'
+  if (ctx?.sections && byTeacher(settings, report)) {
+    const g = teacherGroups(settings, report, ctx.sections, ctx.teachers).groups.find((x) => x.sections.some((y) => y.id === s.id))
+    if (g && g.lead.id !== s.id) return needs
+    if (g) key = groupCommentKey(g)
+  }
+  if (!written(s.comment, min[key])) needs.push('comment')
+  // A Global Program subject also has its next steps (the next_focus column).
+  if (textLimits(settings, report).next_steps && !written(s.next_focus, min.next_steps)) needs.push('next steps')
+  return needs
+}
+
 /**
  * A section is done when it has a level and, for areas with an individual
  * comment, a comment at least as long as its minimum. A shorter comment is
@@ -406,21 +423,8 @@ const written = (text, min) => charCount(text) >= Math.max(1, min || 0)
  * sections and the Teachers page) finds the section's group: only the group's lead holds the
  * teacher's comment, and the others need a level only.
  */
-export function sectionDone(settings, s, report = null, ctx = null) {
-  if (!s.level) return false
-  const tier = tierOf(settings, s, report?.year_group)
-  if (!writingFor(settings, s.subject_key, report?.year_group, report).comment) return true
-  const min = textMinimums(settings, report)
-  let key = tier === 'academic' ? 'academic_comment' : 'specialist_comment'
-  if (ctx?.sections && byTeacher(settings, report)) {
-    const g = teacherGroups(settings, report, ctx.sections, ctx.teachers).groups.find((x) => x.sections.some((y) => y.id === s.id))
-    if (g && g.lead.id !== s.id) return true
-    if (g) key = groupCommentKey(g)
-  }
-  // A Global Program subject also has its next steps (the next_focus column).
-  if (textLimits(settings, report).next_steps && !written(s.next_focus, min.next_steps)) return false
-  return written(s.comment, min[key])
-}
+export const sectionDone = (settings, s, report = null, ctx = null) =>
+  !!s.level && !sectionNeeds(settings, s, report, ctx, textMinimums(settings, report)).length
 
 /** The homeroom teacher comment is done once it reaches its minimum; an optional one (Global Program) always counts as done. */
 export const homeroomDone = (settings, report) =>
@@ -439,6 +443,26 @@ export function completion(report, sections, settings, teachers = []) {
   const total = Math.max(1, sections.length + homeroom)
   const done = sections.filter((s) => sectionDone(settings, s, report, { sections, teachers })).length + (homeroom && homeroomDone(settings, report) ? 1 : 0)
   return { done, total, pct: Math.round((done / total) * 100) }
+}
+
+/**
+ * What stops a report going to its family: a level not chosen, or a box its template needs left
+ * empty. The parts completion() counts, so an optional one never stops it; a comment under its
+ * minimum does not either. ['Math Topics (level, comment)', 'Homeroom (comment)']; on a report
+ * grouped by teacher, the comment is named by its teacher.
+ */
+export function emptyParts(settings, report, sections, teachers = []) {
+  const tiers = sectionsByTier(settings, sections, report.year_group)
+  const groups = byTeacher(settings, report) ? teacherGroups(settings, report, sections, teachers).groups : []
+  const out = TIER_KEYS.flatMap((t) => tiers[t]).flatMap((s) => {
+    const needs = sectionNeeds(settings, s, report, { sections, teachers }, {})
+    const area = nameParts(subjectByKey(settings, s.subject_key, report.year_group).name).head
+    const teacher = groups.find((g) => g.lead.id === s.id)?.teacher
+    if (!teacher) return needs.length ? [`${area} (${needs.join(', ')})`] : []
+    const boxes = needs.filter((x) => x !== 'level')
+    return [needs.includes('level') && `${area} (level)`, boxes.length > 0 && `${teacher} (${boxes.join(', ')})`].filter(Boolean)
+  })
+  return optionalPart(settings, report, 'homeroom') || written(report.homeroom_note) ? out : [...out, 'Homeroom (comment)']
 }
 
 export const HOMEROOM_PART = '_homeroom'
@@ -537,12 +561,15 @@ export function classScores(cohort, periodIndex, key, own, field = 'score_pct') 
     .filter((s) => s && !isNA(s[naField]) && hasNum(s[field])).map((s) => Number(s[field]))
 }
 
-/** "45/50" -> 90; anything else -> null, as is a score above its total ("45/5" while typing). */
+/** "45/50" -> 90, "42.5/50" and "42,5/50" -> 85; anything else -> null, as is a score above its total ("45/5" while typing). */
 export function pctFromRaw(raw) {
-  const m = String(raw || '').match(/^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*$/)
+  const m = String(raw || '').replace(/,/g, '.').match(/^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*$/)
   const pct = m && parseFloat(m[2]) > 0 ? Math.round((parseFloat(m[1]) / parseFloat(m[2])) * 100) : null
   return pct != null && pct <= 100 ? pct : null
 }
+
+/** A percentage typed by hand that cannot be right. */
+export const overHundred = (pct) => hasNum(pct) && Number(pct) > 100
 
 /** A teacher can type N/A as the raw score when a student was not reviewed. */
 export const isNA = (raw) => /^\s*n\s*\/?\s*a\s*$/i.test(raw || '')

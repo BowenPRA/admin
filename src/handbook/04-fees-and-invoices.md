@@ -43,7 +43,7 @@ PRA pays the Acellus fee on the family's behalf and the family pays it back in c
 | Transport, Hoi An | 2,000,000 a month | Months in the period |
 | Transport, Vinh Dien | 2,650,000 a month | Months in the period |
 | Transport, Da Nang | 4,000,000 a month | Months in the period |
-| New student admission fee | 10,000,000, once | When the student's **New student** box is ticked. None for the Global Program |
+| New student admission fee | 10,000,000, once | When the student's **New student** box is ticked. None for the Global Program, and it starts unticked on a **Trial day only** invoice |
 | Trial day | 1,600,000 a day | A plan of its own, or extra days under Other fees |
 | Staff child: learning materials | 500,000 a month | 3 months by default |
 | Staff child: development fee | 10,000,000 a year | On every Staff child invoice |
@@ -73,7 +73,8 @@ A weekly invoice starts at 4 weeks and has no Acellus row.
 | Quarter 2 | 8 October 2026 |
 | Quarter 3 | 17 December 2026 |
 | Quarter 4 | 22 March 2027 |
-| Semester 2 | 10 December 2026 |
+
+Semester 2 has no date of its own: an invoice for Quarters 3 and 4 is due with Quarter 3. (A "Semester 2" date of 10 December was in Settings until 23 December 2026, and nothing used it.)
 
 The quarters themselves run 4 August to 8 October 2026, 15 October to 17 December 2026, 5 January to 24 March 2027 and 29 March to 4 June 2027.
 
@@ -83,8 +84,9 @@ The pricing rules are written into the code. The office does not need to remembe
 
 ### The sibling discount
 
-- 5% off the main tuition of the cheapest child, when two or more children with tuition are on the same invoice. On a weekly invoice that is the child whose weeks cost least. A child billed for Acellus alone counts as one of the two but cannot receive it. Discounts added together never pass 100%.
+- 5% off the main tuition of the cheapest child, when two or more children with tuition are on the same invoice. On a weekly invoice that is the child whose weeks cost least. A child billed for Acellus alone counts as one of the two but cannot receive it. With an Upper Secondary child and a Year 3 child it goes to the Upper Secondary child, whose tuition without Acellus is lower (Bowen, 23 December 2026). Discounts added together never pass 100%.
 - On a tie, the child listed last (the younger) gets it.
+- A child whose main tuition is free already (an extra discount of 100%, a **Tuition override** of 0, or a weekly rate of 0) does not take it: it goes to the next cheapest child, also when only one child is left who pays (Bowen, 23 December 2026). A child picked under **Discount applies to** still gets it.
 - It is never applied on the Staff child, Trial day or No tuition plans, and never to the Acellus fee.
 - In the builder, **Apply sibling discount (5% on the cheaper child)** can be unticked, and **Discount applies to** can point it at a chosen child instead of **Automatic (cheapest)**.
 - The percentage is in **Settings** → **Fee schedule**; 0 switches it off everywhere.
@@ -151,7 +153,7 @@ The **Staff child (materials + meals)** plan charges learning materials per mont
 
 ### The order of students and the due date
 
-- On every table of an invoice the priciest child comes first. The sibling discount then usually lands on the child at the bottom (not always with Upper Secondary, whose Acellus fee counts for the order but not for the discount).
+- On every table of an invoice the priciest child comes first. The sibling discount then usually lands on the child at the bottom (not always: an Upper Secondary child's Acellus fee counts for the order but not for the discount, and a free place does not take the discount).
 - The due date is the plan's deadline (or the deadline of the first quarter or installment being billed). If that date has already passed, the due date becomes one week after the issue date. It prints in a red bar under the total.
 - The due date can be set by hand in the builder or on the invoice page; **Use the date from the plan** goes back to the automatic one. **In 7 days** and **In 14 days** set it from today, on both pages.
 - In the builder a line under the date says where it came from: worked out from the payment plan, one week after the issue date because the deadline has passed (it names the deadline), one week after the issue date because the plan has no deadline, or set by hand.
@@ -175,10 +177,10 @@ The **Invoice builder** is **Office** → **Invoices** → **New invoice**. The 
 4. **4. Deductions and notes.** **Already paid / deposits** (**Add deduction**, then what was paid and the amount), **Extra notes on the invoice** (**Add note**), and under **On the printed invoice**: **Cash payment only (hide bank details)** and **Show force majeure clause** (on by default).
 5. Press **Create invoice**. The invoice opens on its own page with its number.
 
-- Meals start ticked for every student whose **Meals at PRA** is Yes or not answered, and unticked for No.
-- The admission fee row appears only when the student's **New student** box is ticked. For a Global Program child the fee starts unticked, whatever the box on the record says (22 December 2026).
+- Meals start ticked for every student whose **Meals at PRA** is Yes or not answered, and unticked for No. On **Trial day only** they start unticked for everyone, because a trial day includes its meal.
+- The admission fee row appears only when the student's **New student** box is ticked. For a Global Program child the fee starts unticked, whatever the box on the record says (22 December 2026). It starts unticked on **Trial day only** too: choosing that plan unticks it, and changing to another plan ticks it again for a new student (23 December 2026). Either way it can be ticked by hand under **Other fees**.
 - A student comes onto the invoice with their Program worked out from their start and expected end dates (since 11 December 2026): a stay on the roll for under 60% of every quarter it touches is the Global Program, so the tuition heading reads "TUITION FEE FOR GLOBAL PROGRAM" and the student "Year 3 (Global Program)". The student list on the left shows the same. The **Program** picker in step 3 still changes it for this invoice only; the plan (**Weekly** for a Global stay) is still chosen by hand. Invoices made before keep the Program they were made with. How the dates decide: [The student window](#/handbook/students?s=enrollment).
-- **Someone not in The Current** (under the student list) puts a person with no student record on the invoice: type the name, pick the year and program, and optionally the parent's name and email, then **Add to invoice**. Use it for a family who wants to see the fees before enrolling. Nothing is added to Students, the register or the families. They are priced as a new student (full-price Quarter 4, admission fee ticked), which can be changed in step 3. The parent name shows in the invoice list's family column and the email fills the **To** box when the invoice is emailed. If the child enrols later, add them as a student in the usual way; the old invoice does not attach itself to the new record, so make their next invoice from the record. Added 11 November 2026.
+- **Someone not in The Current** (under the student list) puts a person with no student record on the invoice: type the name, pick the year and program, and optionally the parent's name and email, then **Add to invoice**. Use it for a family who wants to see the fees before enrolling. Nothing is added to Students, the register or the families. They are priced as a new student (full-price Quarter 4, and the admission fee ticked except for the Global Program or a trial day), which can be changed in step 3. The parent name shows in the invoice list's family column and the email fills the **To** box when the invoice is emailed. If the child enrols later, add them as a student in the usual way; the old invoice does not attach itself to the new record, so make their next invoice from the record. Added 11 November 2026.
 - The printed invoice is headed "Fees announcement" in English. The line under it is the company's name, "Palm River Company Limited – Hoi An Branch" (Vietnamese "Chi nhánh Công ty TNHH Palm River tại Hội An"), not the center's: Hien asked for this on 5 November 2026. It is **Center name on invoices** in **Setup** → **Settings** and prints on every PDF made from then on, older invoices included. The invoice emails are still signed Palm River Academy English Center.
 - On a **Pay by quarter** or **Installments** invoice, the last column of the tuition table is **Full Year Tuition** (Vietnamese "Học phí cả năm"): the student's tuition for the whole year. The columns billed now are shaded, and a blue box right under them gives **Tuition due in this payment** ("Học phí cần thanh toán đợt này"), the shaded amounts added up for all the children. Both were added on 20 October 2026. Invoices saved before keep "Total" as the column name until they are rebuilt; the box appears on every PDF made from then on.
 - Every invoice prints a red refund note under the bank details, or under the totals on a cash-only invoice: any applicable refund can only be made by bank transfer, and money paid through Wise cannot be refunded (Seth, 30 October 2026). It prints on every PDF made from then on, older invoices included, and it cannot be switched off. The wording is in the code (`REFUND_NOTE` in `src/lib/invoicePdfLayout.js`); changing it means asking Claude and a deploy.
@@ -189,7 +191,7 @@ The invoice page shows the document as tables beside a live A4 preview of the PD
 
 - In the card **Tables on the invoice** every cell and heading can be changed by hand; tick **Edit column headings** to change the column labels too. A ticked column (**Billing now**) is billed on this invoice. **Add row** and **Add section** add more; deductions and notes can be added; **Show bank details**, **Show QR code** and the force majeure clause can be switched off.
 - The **Year / level** and **Program** pickers beside each student re-price the tuition table. Numbers typed by hand in that table are replaced. Changing the year here also changes it on the student record.
-- **Rebuild from options** reopens the builder for the same invoice. The page is titled **Change invoice** with the invoice's number, **Back to the invoice** is above the title, and the green button reads **Save changes**. The builder opens with the invoice's deductions, notes and force majeure switch as they are now, including any added on the invoice page, and Save keeps them, with the bank and QR switches (unless **Cash only** was changed). Save asks first, because it makes the tables again: numbers typed by hand into them are recalculated. The status follows the payments against the new total: an invoice paid in full and rebuilt to a higher total becomes Partly paid. (Since 3 November 2026. Before then a rebuild dropped deductions and notes added on the invoice page, with no warning.)
+- **Rebuild from options** reopens the builder for the same invoice. The page is titled **Change invoice** with the invoice's number, **Back to the invoice** is above the title, and the green button reads **Save changes**. The builder opens with the invoice's deductions, notes and force majeure switch as they are now, including any added on the invoice page, and Save keeps them, with the bank and QR switches (unless **Cash only** was changed). Save asks first, because it makes the tables again: numbers typed by hand into them are recalculated, and tables and rows added by hand are removed with their amounts, so the total can fall. The question says so (since 23 December 2026). The status follows the payments against the new total: an invoice paid in full and rebuilt to a higher total becomes Partly paid. (Since 3 November 2026. Before then a rebuild dropped deductions and notes added on the invoice page, with no warning.)
 - **Duplicate** copies the invoice as a new one. The builder says which invoice it is a copy of, and the copy gets its own number when it is saved.
 - **Internal notes (not printed)** are for the office.
 - **Save** keeps the changes. **Download PDF** saves the file; **Open PDF** shows it full screen to print.
@@ -197,7 +199,7 @@ The invoice page shows the document as tables beside a live A4 preview of the PD
 
 ### Switching the language
 
-The **Invoice language** switch on the invoice page rebuilds the whole document in the other language from the saved builder choices, keeping which quarters are billed, the deductions, the notes and the switches. It asks first: headings and wording are replaced, and numbers typed by hand into the tables are recalculated. An invoice is in one language; a family that needs both gets two.
+The **Invoice language** switch on the invoice page rebuilds the whole document in the other language from the saved builder choices, keeping which quarters are billed, the deductions, the notes and the switches. It asks first: headings and wording are replaced, numbers typed by hand into the tables are recalculated, and tables and rows added by hand are removed with their amounts. An invoice is in one language; a family that needs both gets two.
 
 ## The invoice list and statuses
 
@@ -240,7 +242,7 @@ The **Invoice language** switch on the invoice page rebuilds the whole document 
 
 ### The default email
 
-- The default subject is "Fee announcement for (period), academic year (year) - (students)". The text greets the parents, says the announcement is attached, gives the total, the due date and the bank transfer details, asks for a screenshot of the transfer, and gives the refund note from the invoice. The Vietnamese version says the same.
+- The default subject is "Fee announcement for (period), academic year (year) - (students)". The text greets the parents, says the announcement is attached, gives the total, the due date and the bank transfer details, asks for a screenshot of the transfer, and gives the refund note from the invoice. The Vietnamese version says the same. For a **Cash payment only** invoice both versions leave out the bank details and the screenshot (23 December 2026), unless **Show bank details** was switched back on for it on the invoice page.
 - It was reworked on 8 October 2026 from the 16 announcements the office actually sent, and has been live since 15 October 2026: no invoice number line and no "any questions" line, because staff deleted them before sending.
 - Each email can be changed in the draft window and again in Gmail. The default itself is in the code (`src/lib/invoiceEmail.js`); changing it means asking Claude and a deploy.
 - Still open for Bowen's decision: a default copy to Hien, bringing back the invoice number line, an "IMPORTANT:" prefix or the office signature, different opening words per kind of invoice, and a Vietnamese staff read of the default.

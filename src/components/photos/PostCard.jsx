@@ -4,7 +4,7 @@ import { useT } from '../../lib/i18n'
 import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
 import { Card, Chip, Field, NumberInput, Select, TextArea, TextInput } from '../ui'
-import { FACEBOOK_PAGE, SHAPES, cropBox, fileKey, fileUrl, freshPhotos, postZip, saveBlob } from '../../lib/eventPhotos'
+import { FACEBOOK_PAGE, SHAPES, cropBox, fileKey, fileUrl, flagText, freshPhotos, postZip, saveBlob } from '../../lib/eventPhotos'
 import { cancelScheduled, isScheduled } from '../../lib/facebook'
 import { isLoose, photoRef } from '../../lib/posts'
 import { isoDate } from '../../lib/money'
@@ -118,7 +118,8 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
     onPatch({ status: 'draft', posted_at: null, posted_by: null, ...(post.facebook ? { facebook: null } : {}) })
   }
   const setResult = (key, value) => onPatch({ results: { ...(post.results || {}), [key]: value === '' ? null : value } })
-  const check = (p) => { if (window.confirm(t('fpCheckConfirm', { title: p.title || p.code }))) onCheck(p) }
+  // A flagged photo is asked about by onCheck, which names the flag.
+  const check = (p) => { if (flagText(p) || window.confirm(t('fpCheckConfirm', { title: p.title || p.code }))) onCheck(p) }
 
   return (
     <Card title={<>{post.title || t(KIND[post.kind] || 'phPostRecap')} {scheduled ? <Chip tone="sky">{t('fpScheduledFor', { date: when(fb.scheduled_for) })}</Chip> : <Chip tone={tone}>{t(label)}</Chip>}</>}

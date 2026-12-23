@@ -158,10 +158,10 @@ Once an event's photos are in, Claude can choose the album and write everything 
 
 1. On the laptop, after Claude has packaged the event: **Photos** → **…** → **Upload from the laptop library…** (until 8 December 2026 a button called **Upload event…**), and pick the event's `current` folder inside the library.
 2. The window lists what will happen: new photos, photos already there (their pictures, scores and tags are refreshed), posts.
-3. **Delist the photos no longer in the album** is ticked already; untick it if photos added in the tab should stay. Tick **Replace the titles, captions, description and draft posts with the laptop's** only when the album was redone and the laptop's text is the better one; it overwrites text changed in the tab.
+3. **Delist the photos no longer in the album** is ticked already. It leaves photos added in the tab alone. Tick **Replace the titles, captions, description and draft posts with the laptop's** only when the album was redone and the laptop's text is the better one; it overwrites text changed in the tab.
 4. Press **Upload** and keep the page open until it finishes.
 
-A second upload always keeps sign-offs, delistings and chosen looks, and never touches a post that has been posted. The upload uses your own office sign-in. A fallback script exists that needs the database's secret key; only the admin types that key.
+A second upload always keeps delistings and chosen looks, and never touches a post that has been posted. It keeps sign-offs too, except on a photo that was cropped again or whose picture is another one now: the check comes off, because nobody has looked at that picture yet, and the window names those photos before and after the upload. The Current tells by the size of the picture file, as the laptop makes an unchanged photo again to exactly the same size. A photo already shown from the website keeps its picture there and its check. The upload uses your own office sign-in. A fallback script exists that needs the database's secret key; only the admin types that key.
 
 ### An event's page
 
@@ -179,10 +179,11 @@ A caption is one line, in English, with no full stop and no child named. The web
 This is done by a member of staff who knows the children and the no-photo list.
 
 1. Open the event, **Photos** view, tab **To check**.
-2. Open each photo full screen. Look at every face. Zoom in on any text.
-3. If nobody on the no-photo list is in it, press **Mark as checked**. The photo records "Checked by" your name and the date.
-4. If someone on the list is in it, **Delist** it, or ask Claude for a crop that leaves them out and check the crop the same way.
-5. **Mark all shown as checked** exists for a set you have looked at one by one. It asks you to confirm that nobody in those photos is on the list and that you looked at each one. Do not use it for photos you have not opened.
+2. Read **The no-photo list** above the photos. It shows while any photo is still to be checked, here, in the Facebook view and on a post's own page (since 23 December 2026): the students whose enrollment form says photos are for private use only, and names from such forms that are not linked to a student, marked **from a form**. A family who said no on paper or by message may not be on it.
+3. Open each photo full screen. Look at every face. Zoom in on any text.
+4. If nobody on the no-photo list is in it, press **Mark as checked**. The photo records "Checked by" your name and the date. A photo with a "Check before use" flag asks first and names the flag, also when it is ticked from a post or with **Mark all shown as checked**.
+5. If someone on the list is in it, **Delist** it, or ask Claude for a crop that leaves them out and check the crop the same way.
+6. **Mark all shown as checked** exists for a set you have looked at one by one. It asks you to confirm that nobody in those photos is on the list and that you looked at each one. Do not use it for photos you have not opened.
 
 > **Rule:** never tick a photo for someone else, and never tick one you have not looked at. The Facebook button and the website both trust the tick.
 

@@ -18,6 +18,9 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { db } from './db.js'
 import { todayISO } from './money.js'
+import { fromTab } from './photoPackage.js'
+
+export { TAB_CODES, codeNumber, fromTab } from './photoPackage.js'
 
 const BUCKET = 'adm-event-photos'
 const LINK_SECONDS = 24 * 60 * 60
@@ -72,17 +75,6 @@ export const looksOf = (photo) => (onWebsite(photo) ? [photo.look] : LOOKS.filte
 /** The keys a photo has in Storage (none once it is on the website). */
 export const storageKeys = (photo) => Object.values(photo?.files || {}).filter((v) => typeof v === 'string' && /\.jpg$/.test(v) && !/^https?:/.test(v))
 
-/** Photos added in the tab are numbered from here up (p5001), clear of the numbers the laptop's library gives. */
-export const TAB_CODES = 5000
-export const codeNumber = (code) => Number(String(code || '').replace(/^p/, '')) || 0
-
-/**
- * Was this photo added in the tab (Add photos) rather than packaged on the laptop? The laptop
- * does not have it, and before the numbers were kept apart the same number (p0001) could be a
- * different photo there. An event made in the tab keeps made_in_tab until a package replaces its notes.
- */
-export const fromTab = (event, photo) => !!event?.notes?.made_in_tab || !!photo?.tags?.drive_id || !!photo?.tags?.file_size || codeNumber(photo?.code) > TAB_CODES
-
 /**
  * These photos as the database has them now, in the same order, without any that are gone. The
  * page may have been open for hours: someone else, or the photo routine, may have unchecked or
@@ -136,15 +128,15 @@ export async function removePhoto(photo) {
   await db.eventPhotos.remove(photo.id)
 }
 
-/** Every file in an event's folder in Storage, with or without a photo record. */
-async function folderKeys(slug) {
-  if (!hasSupabase || !slug) return []
-  const keys = []
+/** Every file in an event's folder in Storage, with or without a photo record: its key -> its size in bytes. */
+export async function storedSizes(slug) {
+  const files = new Map()
+  if (!hasSupabase || !slug) return files
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await supabase.storage.from(BUCKET).list(slug, { limit: 1000, offset })
     if (error) throw photoError(error)
-    keys.push(...(data || []).filter((f) => f.id).map((f) => `${slug}/${f.name}`)) // a folder has no id
-    if (!data || data.length < 1000) return keys
+    for (const f of data || []) if (f.id) files.set(`${slug}/${f.name}`, f.metadata?.size) // a folder has no id
+    if (!data || data.length < 1000) return files
   }
 }
 
@@ -154,7 +146,7 @@ async function folderKeys(slug) {
  * upload that stopped half way, are not left in Storage with nothing pointing at them.
  */
 export async function removeEvent(event, photos) {
-  await removeKeys([...new Set([...allKeys(photos), ...await folderKeys(event.slug)])])
+  await removeKeys([...new Set([...allKeys(photos), ...(await storedSizes(event.slug)).keys()])])
   await db.photoEvents.remove(event.id)
 }
 
@@ -428,6 +420,12 @@ export async function moveToWebsite(photos, step = () => {}) {
   }
   step({ done: todo.length, total: todo.length })
   return { photos: now.map((p) => out.get(p.id) || p), moved, waiting }
+}
+
+/** The "Check before use" flags of a photo with the note beside them, in one line; '' when it has none. */
+export const flagText = (photo) => {
+  const flags = (photo?.privacy_flags || []).join(', ')
+  return flags && photo.privacy_note ? `${flags}: ${photo.privacy_note}` : flags
 }
 
 /** The chip colour for a score out of 10. */

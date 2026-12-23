@@ -20,6 +20,9 @@ export default function PhotoViewer({ photo, index, total, onClose, onPrev, onNe
   const available = useMemo(() => looksOf(photo), [photo])
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
+  // Ticking a flagged photo asks a question, and the browser leaves full screen to show it: that is not the person closing the viewer.
+  const asking = useRef(false)
+  const check = async () => { asking.current = true; try { await onChecked(!photo.cleared) } finally { setTimeout(() => { asking.current = false }, 500) } }
   const off = photo.listed === false
   const want = !!photo.website?.want
   const live = onWebsite(photo)
@@ -30,7 +33,7 @@ export default function PhotoViewer({ photo, index, total, onClose, onPrev, onNe
     document.body.style.overflow = 'hidden'
     const root = document.documentElement
     let full = false
-    const onChange = () => { if (full && !document.fullscreenElement) close.current(); full = !!document.fullscreenElement }
+    const onChange = () => { if (full && !document.fullscreenElement && !asking.current) close.current(); full = !!document.fullscreenElement }
     document.addEventListener('fullscreenchange', onChange)
     if (!document.fullscreenElement) root.requestFullscreen?.().catch(() => {})
     return () => {
@@ -107,7 +110,7 @@ export default function PhotoViewer({ photo, index, total, onClose, onPrev, onNe
         </div>
         <button type="button" className={`${ghost} sm:hidden`} disabled={!onNext} onClick={onNext} aria-label={t('phNext')}><ChevronRight size={20} /></button>
         <span className="mx-1 hidden h-6 w-px bg-white/20 sm:block" />
-        <button type="button" aria-pressed={!!photo.cleared} onClick={() => onChecked(!photo.cleared)} title={t('phChecked')}
+        <button type="button" aria-pressed={!!photo.cleared} onClick={check} title={t('phChecked')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${photo.cleared ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-amber-400 text-amber-950 hover:bg-amber-300'}`}>
           {photo.cleared ? <><Check size={16} /> {t('phStatusChecked')}</> : <><ShieldAlert size={16} /> {t('phMarkChecked')}</>}
         </button>

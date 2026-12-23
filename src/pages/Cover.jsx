@@ -9,7 +9,7 @@ import { sameContent, sameTeacher, teacherDay } from '../lib/schedule'
 import { noClassDays } from '../lib/studentDates'
 import {
   dayIndexOf, slotsFor, mergeSlots, pruneKnocks, sortSlots, coverPeople, awayOn, choicesAt, coverIssues, handOnSlots, coverCount,
-  slotTitle, coverHeading, copyCovers, cleanCover, canEditCovers, partOfDay, badPart, coverConflict,
+  slotTitle, coverHeading, copyCovers, cleanCover, canEditCovers, partOfDay, badPart, coverConflict, outOfDate, coverMarks,
 } from '../lib/cover'
 import { useW, today, addDays, longDay, shortDay, staffName, isAway, markPatch, timeValue, STAFF_STATUSES, staffTablesMissing, staffError, SETUP_FILE } from '../lib/staffLog'
 import { Card, Empty, Field, Modal, PageHeader, Spinner, TextInput } from '../components/ui'
@@ -22,7 +22,6 @@ import { Card, Empty, Field, Modal, PageHeader, Spinner, TextInput } from '../co
 
 const NONE = '__none'
 const OTHER = '__other'
-const AWAY_MARKS = STAFF_STATUSES.filter((s) => s.away)
 const keyOf = (c) => c.id || c.draftId
 
 export default function Cover() {
@@ -58,16 +57,16 @@ export default function Cover() {
     db.staff.list().then((rows) => alive && setStaff(rows || []), () => alive && setStaff([]))
     return () => { alive = false }
   }, [canEdit])
-  const [day, setDay] = useState({ date: '', marks: [], bookings: [], logReady: false })
+  const [day, setDay] = useState({ date: '', marks: [], bookings: [], logReady: false, bookingsReady: false })
   useEffect(() => {
     let alive = true
     Promise.all([
       canEdit ? db.staff.days.between(date, date).then((m) => ({ m, ok: true }), () => ({ m: [], ok: false })) : Promise.resolve({ m: [], ok: false }),
-      db.roomBookings.between(date, date).catch(() => []),
-    ]).then(([{ m, ok }, bookings]) => alive && setDay({ date, marks: m || [], bookings: bookings || [], logReady: ok }))
+      db.roomBookings.between(date, date).then((b) => b || [], () => null),
+    ]).then(([{ m, ok }, bookings]) => alive && setDay({ date, marks: m || [], bookings: bookings || [], logReady: ok, bookingsReady: !!bookings }))
     return () => { alive = false }
   }, [date, canEdit, tick])
-  const dayData = day.date === date ? day : { marks: [], bookings: [], logReady: false }
+  const dayData = day.date === date ? day : { marks: [], bookings: [], logReady: false, bookingsReady: false }
 
   // New covers not saved yet, by date.
   const [drafts, setDrafts] = useState([])
@@ -89,7 +88,7 @@ export default function Cover() {
     // That day's room bookings, which may not be loaded: another day's, or the page has just opened.
     const bookings = day.date === d ? day.bookings : (await db.roomBookings.between(d, d).catch(() => [])) || []
     const fresh = slotsFor(schedule, absent, d, { bookings, from_time, to_time })
-    const slots = base ? mergeSlots(fresh, base.slots, { schedule, date: d }).slots : fresh
+    const slots = base ? mergeSlots(fresh, base.slots, { schedule, date: d, bookings }).slots : fresh
     setDrafts((list) => (has(list) ? list : [...list, { draftId: `${d}|${absent}|${Date.now()}`, on_date: d, absent, from_time, to_time, note: base?.note || '', slots }]))
   }
   // From the staff log's link: "make a cover" for someone marked away.
@@ -172,7 +171,7 @@ export default function Cover() {
 
             {dayCovers.map((c) => (canEdit
               ? <CoverEditor key={keyOf(c)} cover={c} edit={edits[keyOf(c)] || null} onEdit={(next) => setEdit(keyOf(c), next)} schedule={schedule} closedDays={closedDays} people={people}
-                  others={dayCovers.filter((x) => x !== c).map((x) => edits[keyOf(x)] || x)} staff={staff} marks={dayData.marks} logReady={dayData.logReady} bookings={dayData.bookings}
+                  others={dayCovers.filter((x) => x !== c).map((x) => edits[keyOf(x)] || x)} staff={staff} marks={dayData.marks} logReady={dayData.logReady} bookings={dayData.bookings} bookingsReady={dayData.bookingsReady}
                   onSaved={(sent, row) => saved(c, sent, row)} onRemoved={() => removed(c)} onReload={reload}
                   onCopyTo={(d, now) => { startCover(c.absent, d, now); setDate(d) }} />
               : <CoverView key={c.id} cover={c} me={auth.me} />))}
@@ -218,7 +217,7 @@ function AbsentPicker({ date, schedule, people, taken, away, onPick, onCancel })
 }
 
 /** The office's and the head's view of one cover: pick who covers each slot, save. `edit` is the cover with its changes, or null. */
-function CoverEditor({ cover, edit, onEdit, schedule, closedDays, people, others, staff, marks, logReady, bookings, onSaved, onRemoved, onReload, onCopyTo }) {
+function CoverEditor({ cover, edit, onEdit, schedule, closedDays, people, others, staff, marks, logReady, bookings, bookingsReady, onSaved, onRemoved, onReload, onCopyTo }) {
   const { L, lang } = useW()
   const toast = useToast()
   const { refresh } = useData()
@@ -228,12 +227,15 @@ function CoverEditor({ cover, edit, onEdit, schedule, closedDays, people, others
   const [copyOpen, setCopyOpen] = useState(false)
   const person = staff.find((p) => sameTeacher(staffName(p), c.absent)) || null
   const logMark = person ? marks.find((m) => m.staff_id === person.id) || null : null
-  const markAs = c.markAs || '' // the staff log mark to set on saving
+  const offered = coverMarks(c)
+  const markAs = offered.some((s) => s.key === c.markAs) ? c.markAs : '' // the staff log mark to set on saving
   const change = onEdit
   const setSlot = (id, patch) => change({ ...c, slots: pruneKnocks(c.slots.map((s) => (s.id === id ? { ...s, ...patch } : s))) })
   const away = awayOn(c.on_date, { covers: others, staff, marks })
   const issues = coverIssues(schedule, c, { others, away })
   const n = coverCount(c)
+  // Not until that day's bookings are read: a lesson one of them moves would look changed.
+  const changed = useMemo(() => bookingsReady && outOfDate(c, schedule, { bookings, today: today() }), [c, schedule, bookings, bookingsReady])
 
   const pickCover = (slot, value) => {
     const name = value === NONE || value === OTHER ? '' : value
@@ -259,10 +261,11 @@ function CoverEditor({ cover, edit, onEdit, schedule, closedDays, people, others
     try {
       // As they are now, not as this page loaded them: a colleague may have changed the timetable or booked a room since.
       const [now, booked] = await Promise.all([db.getSchedule(), db.roomBookings.between(c.on_date, c.on_date).catch(() => bookings)])
-      const again = (x) => mergeSlots(slotsFor(now, x.absent, x.on_date, { bookings: booked || [], from_time: x.from_time, to_time: x.to_time }), x.slots, { schedule: now, date: x.on_date })
+      const again = (x) => mergeSlots(slotsFor(now, x.absent, x.on_date, { bookings: booked || [], from_time: x.from_time, to_time: x.to_time }), x.slots, { schedule: now, date: x.on_date, bookings: booked || [] })
       const { dropped } = again(c)
       onEdit((cur) => ({ ...(cur || c), slots: again(cur || c).slots }))
       if (!sameContent(now, schedule)) refresh(true)
+      if (!sameContent(booked, bookings)) onReload()
       toast(dropped.length ? L(`Made again from the Schedule. ${dropped.length} no longer on it were taken off.`, `Đã lấy lại từ thời khóa biểu. ${dropped.length} mục không còn trên đó đã được bỏ ra.`) : L('Made again from the Schedule.', 'Đã lấy lại từ thời khóa biểu.'))
     } catch (e) { toast.error(staffError(e, L)) }
     setBusy(false)
@@ -302,6 +305,12 @@ function CoverEditor({ cover, edit, onEdit, schedule, closedDays, people, others
       title={<span className="flex items-center gap-2"><Shuffle size={16} className="text-amber-600" />{L(`${c.absent} away`, `${c.absent} vắng`)}</span>}
       subtitle={c.id ? '' : L('Not saved yet', 'Chưa lưu')}
       actions={<span className={`chip ${n.done < n.total ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>{L(`${n.done} of ${n.total} covered`, `Đã có ${n.done}/${n.total}`)}</span>}>
+      {changed && (
+        <p className="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <AlertTriangle size={16} className="mt-0.5 flex-none" />
+          {L('This cover no longer matches the Schedule: a lesson, a class or a room has changed. Press "From the Schedule again" below, check who covers what, then save.', 'Lịch dạy thay này không còn khớp với thời khóa biểu: có tiết, lớp hoặc phòng đã đổi. Bấm "Lấy lại từ thời khóa biểu" bên dưới, kiểm tra người dạy thay rồi lưu.')}
+        </p>
+      )}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Field label={L('Away', 'Vắng')}>
           <div className="flex items-center gap-1.5">
@@ -340,12 +349,12 @@ function CoverEditor({ cover, edit, onEdit, schedule, closedDays, people, others
             <span className="text-slate-600">{L('On saving, mark on the staff log as', 'Khi lưu, chấm công là')}</span>
             <select className="input w-auto !py-1" value={markAs} onChange={(e) => change({ ...c, markAs: e.target.value })}>
               <option value="">{L('— not now —', '— chưa chấm —')}</option>
-              {AWAY_MARKS.map((s) => <option key={s.key} value={s.key}>{L(s.en, s.vi)}</option>)}
+              {offered.map((s) => <option key={s.key} value={s.key}>{L(s.en, s.vi)}</option>)}
             </select>
           </> : <span className="text-xs text-slate-400">{L(`${c.absent} is not on the staff log, so nothing is marked there.`, `${c.absent} không có trong danh sách chấm công nên không chấm.`)}</span>}
         </div>
       )}
-      {logMark && isAway(logMark.status) && <p className="mt-3 text-xs text-slate-500">{L('Staff log', 'Chấm công')}: {L(STAFF_STATUSES.find((s) => s.key === logMark.status)?.en, STAFF_STATUSES.find((s) => s.key === logMark.status)?.vi)}</p>}
+      {logMark && (isAway(logMark.status) || logMark.status === 'half') && <p className="mt-3 text-xs text-slate-500">{L('Staff log', 'Chấm công')}: {L(STAFF_STATUSES.find((s) => s.key === logMark.status)?.en, STAFF_STATUSES.find((s) => s.key === logMark.status)?.vi)}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" className="btn-primary" disabled={busy || !dirty} onClick={save}><Check size={16} /> {L('Save', 'Lưu')}</button>

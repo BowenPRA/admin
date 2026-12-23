@@ -83,7 +83,7 @@ A partial-day student comes only in the afternoon. In Quarter 1 of 2026-2027 the
 
 Both dates are in the student window under **Enrollment**.
 
-- **Start date:** the summary does not expect a student before it, so the days before do not count as missing, and a trip before it does not count as absences. The register itself lists every Enrolled student of the year group, whatever their start date.
+- **Start date:** the summary does not expect a student before it, so the days before do not count as missing, and a trip before it does not count as absences. Until that day the register lists the student last, with "Start date: (date). Mark only if they came in." They are not counted as unmarked and **Mark everyone else present** leaves them out (since 23 December 2026). They can still be marked if they come.
 - **Expected end date:** until then the register shows "Until (date)" in blue under the student's name, so teachers can see when a short-term student leaves, and the summary shows "until (date)" beside the name (since 11 December 2026). After it the register lists the student last, with "Expected end date: (date). Mark only if they came in." They are not counted as unmarked and **Mark everyone else present** leaves them out. They can still be marked if they come. The summary stops expecting them, a trip no longer turns their days into A(T), and the date stays in force after their status is set to Past.
 - Neither date changes the status. Set a leaver to Past by hand (see [Students, families and enrollment](#/handbook/students)).
 - Both dates also decide whether a child gets a progress report for a quarter: they need to be on the roll for at least 60% of its class days (see [Leavers and late joiners](#/handbook/reports?s=leavers-and-late-joiners)).
@@ -116,7 +116,7 @@ From the student window: **Travel** → **Add a trip**, with the same boxes.
 
 ## The Home page card
 
-**Attendance today** on Home has one row per year group with its bar, "n/n students" and how many are absent, and a status: **Done**, **In progress** or **Not taken yet**. A homeroom year group is labelled as yours. The card's link and each row open **Attendance**. Office accounts see every year group; teachers see their own. The greeting band at the top also counts the classes still to register.
+**Attendance today** on Home has one row per year group with its bar, "n/n students" and how many are absent, and a status: **Done**, **In progress** or **Not taken yet**. A homeroom year group is labelled as yours. The card's link and each row open **Attendance**. Office accounts see every year group; teachers see their own. The greeting band at the top also counts the classes still to register. At a weekend and on a day the academic calendar closes, the card says "No classes today." and the band leaves the count out (since 23 December 2026). A make-up day that is used shows as usual once the first student is marked in **Attendance**.
 
 A trial student on a trial day counts in their year group's numbers, and a year group whose only student that day is on trial gets a row too. Above it, the **Trial students** card lists who is on trial today and who starts later in your year groups (every year group for the office).
 
@@ -145,7 +145,7 @@ A trial student on a trial day counts in their year group's numbers, and a year 
 
 What it holds:
 
-- An overview sheet when several year groups are printed: the totals, each year group, the absences day by day, and the students below 90%.
+- An overview sheet when several year groups are printed: the totals, each year group, the absences day by day, and the students below 90%. Its **Absences** columns include the traveling days, A(T); on the registers **Absent** and **A(T)** are two columns.
 - Then one register per year group, with its homeroom teacher from the Schedule. A month shows each day; a quarter or the year shows each month. A dash marks a day with no mark. Days before a student's start date or after their end date are hatched when they have no mark; a mark on such a day still shows and counts.
 - The "Class days" figure warns how many marks are missing, and each student's row shows their number not marked.
 - The notes from the register, under each year group.
@@ -308,7 +308,7 @@ For Quarter 2 Claude matched the form's 16 responses to 18 students and wrote th
 2. **Register** opens on today if the activity meets today; on another day it opens on the last week held, so a missed register can be caught up. Each week along the top (Wk 1, Wk 2 ...) has a dot: green taken, amber part taken, red not taken.
 3. Tap **Present**, **Late** or **Absent** for each student, or **Mark everyone else present**. Tapping the lit mark again takes it off.
 
-**Students who have left PRA** show only in the weeks they were marked in, until someone takes them off the list.
+**Students who have left PRA** show only in the weeks they were marked in, until someone takes them off the list. A student whose start date is still to come shows from that date (since 23 December 2026).
 
 **Students absent from the day.** A student marked absent on that day's PRA register, or away on a trip, shows "Absent from PRA this day" (or "Traveling this day") and is already counted **Absent** on the ECA register, in a paler red, without anyone tapping it. **Mark everyone else present** leaves them as they are. If they did come to the ECA (picked up from a doctor's visit and brought back, say), tap **Present** or **Late**: that mark is kept, and the line reads "came to the ECA". Nothing is written into either register for this: change the day's mark or the trip and the ECA register follows, and an ECA mark never changes the day's register.
 
@@ -339,7 +339,7 @@ The staff log is the office's timesheet for everyone on staff, teachers or not: 
 ### Marking a day
 
 1. Open **Day**. It opens on today; the arrows and the date box go to another day.
-2. Tap **In**, **Half day**, **Leave**, **Sick**, **Unpaid**, **Absent** or **Day off** for each person, or **Mark everyone else in**, which reads the day again first, so anyone marked on another computer keeps their mark. Tapping the lit mark again takes it off.
+2. Tap **In**, **Half day**, **Leave**, **Sick**, **Unpaid**, **Absent** or **Day off** for each person, or **Mark everyone else in**, which reads the day again first, so anyone marked on another computer keeps their mark. Tapping the lit mark again takes it off; if it has a time or a note, it asks first, since those go with it.
 3. Type the time in and the time out if you keep them, or tap the clock beside a box for the time now. A time in after the person's usual start shows "late 12 min". On a half day, coming in from midday is not late.
 4. The speech bubble opens a note: why someone was away, when they came back.
 
@@ -372,11 +372,12 @@ When a teacher is away, **Cover** ([open it](#/cover)), under **Teaching**, list
 3. Each lesson, homeroom and duty they have that day is listed with the class and the room. For each, choose who covers it. The list puts first the people free at that time (fewest covers that day first), then those teaching or covering then, with what they have, then those away. **No cover needed** is for a class that joins another; the note box says why.
 4. If the person you choose teaches at that time, a line says so with **Find someone for that too**: it adds their lesson underneath, to hand on. (Mr. Seth covers Year 5 Math, so Ms. Vi takes his Teens lesson.)
 5. Write a note for the people covering if needed ("Mr. David will send the lesson plans"). Everyone on staff sees it.
-6. Click **Save**. If the person is on the staff log and not yet marked away that day, pick the mark to set on saving (Sick, Leave, Unpaid or Absent).
+6. Click **Save**. If the person is on the staff log and not yet marked away that day, pick the mark to set on saving (Leave, Sick, Unpaid or Absent; for part of the day, also Half day).
 
 - **Away** can be **Part of the day**: give the times, and only what falls inside them is listed.
 - **Also away another day…** makes the cover for another date, with the same people where the lessons are the same. Check it and save it on that day.
 - **From the Schedule again** reads the Schedule again (after a change to the timetable or a room booking), keeping who covers what.
+- A saved cover for today or later says in amber when it no longer matches the Schedule: a lesson, a class or a room has changed, room bookings included. Nothing changes by itself: press **From the Schedule again**, check who covers what, then save. Past covers say nothing. Only the office and the head teacher see the line.
 - The chip "5 of 6 covered" counts what has someone, or needs no cover.
 
 ### Who sees it

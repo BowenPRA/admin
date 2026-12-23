@@ -34,14 +34,14 @@ This chapter lists what is fragile, what is unfinished and what is waiting for a
 - Both copies are on the laptop only. A lost or broken laptop loses them, unless they have been copied to an external disk.
 - The folder export, which only the super admin can run, holds invoices, proof of payment, progress reports, enrollment documents (since 5 October 2026) and two spreadsheets.
 - **Plan:** Supabase Pro at USD 25 a month (daily backups kept for 7 days, never pauses). An email to Seth and Hien proposing it was drafted on 2 October 2026 (To-Do #40), with a storage figure still to fill in. It had not been sent (not checked since 15 October 2026).
-- **Until then:** run the folder export after every invoice batch and every report period, and look at the two `backup-log.txt` files (database and files) now and then. See [Behind the scenes](#/handbook/behind?s=backups).
+- **Until then:** run the folder export after every invoice batch and every report period, and copy the newest backups to an external disk now and then. The super admin's Home says when a copy failed or is too old (23 December 2026). See [Behind the scenes](#/handbook/behind?s=backups).
 
 ### Anyone can create a login
 
-- **Found:** 29 September 2026. **Status:** open.
-- Supabase self sign-up is switched on; **Teachers** → **Create login** in The Current relies on it. A stranger who signs up gets "View only" and can read nothing, because every right needs a row on the [Teachers](#/teachers) page with that email address. The guard works, but sign-up should still be closed.
+- **Found:** 29 September 2026. **Status:** open; the way to close it was built on 23 December 2026.
+- Supabase self sign-up is switched on; **Teachers** → **Create login** in The Current relies on it until the `staff-login` function is deployed. A stranger who signs up gets "View only" and can read nothing, because every right needs a row on the [Teachers](#/teachers) page with that email address. The guard works, but sign-up should still be closed.
 - The two forms on the website (contact and enrollment) have only overall hourly limits, so someone could fill them and block real families for an hour. Left as a decision on 1 October 2026.
-- **To close:** turn off sign-up in Supabase and make every login with the staff-accounts script instead. Claude can plan the change.
+- **To close:** Bowen deploys the `staff-login` function, checks that it answers, then turns off **Allow new users to sign up** in Supabase. The steps, in that order, are in `supabase/functions/staff-login/README.md`.
 
 ### Office mail depends on the Wix account
 
@@ -236,7 +236,7 @@ Do not "fix" these.
 - **Late counts as attended.**
 - **The current report period stays on the quarter that ended** until its reports go out (the date in Report settings), even once the next quarter has started, so reports can still be finished.
 - **Only students on the 2026-2027 enrolled roster get the reduced Quarter 4.** New and returning students pay a full Quarter 4.
-- **Students are listed priciest first on an invoice**, so the sibling discount lands on the cheapest child.
+- **Students are listed priciest first on an invoice**, so the sibling discount usually lands on the child at the bottom. A child with a free place does not take it.
 
 ## Closed
 

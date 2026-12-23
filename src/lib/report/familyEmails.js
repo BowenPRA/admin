@@ -6,7 +6,7 @@
 // PDF, Both = both. The email is in English when every child's choice is English, in
 // Vietnamese when every child's is Tiếng Việt, and in both languages otherwise.
 
-import { firstName, isProgramReport, templateOf, stayLine } from './utils'
+import { firstName, isProgramReport, templateOf, stayLine, studentSections, emptyParts } from './utils'
 import { reportPdf, reportFilename } from './reportPdf'
 import { loadReportBundle } from './loaders'
 import { parentEmails } from '../onboarding'
@@ -30,10 +30,12 @@ const yearText = (y) => String(y || '').replace('-', '–')
 
 /**
  * The families of a period's reports, each with its children, addresses, email language
- * and whatever stops a draft. `sends` are adm_report_send rows.
+ * and whatever stops a draft. `sends` are adm_report_send rows. With `settings` and `sections`
+ * (every report's), an empty comment the report needs or a missing level stops it too; `teachers`
+ * (the Teachers page) says who writes what on a Global Program report.
  * Returns [{ key, name, family, kids: [{ report, student, send, name }], to, lang, problems, drafted, stale }]
  */
-export function familyPlan({ reports, students, families, sends }) {
+export function familyPlan({ reports, students, families, sends, settings = null, sections = null, teachers = [] }) {
   const studentOf = new Map(students.map((s) => [s.id, s]))
   const familyOf = new Map(families.map((f) => [f.id, f]))
   const sendOf = new Map((sends || []).map((x) => [x.report_id, x]))
@@ -52,6 +54,8 @@ export function familyPlan({ reports, students, families, sends }) {
     for (const k of kids) {
       if (!k.send?.lang) problems.push(`Send in is not chosen for ${k.name}.`)
       else if (k.send.lang !== 'en' && k.report.lang !== 'bi') problems.push(`${k.name}’s report has no Vietnamese page.`)
+      const empty = settings && sections ? emptyParts(settings, k.report, studentSections(settings, sections.filter((s) => s.report_id === k.report.id), k.student), teachers) : []
+      if (empty.length) problems.push(`${k.name}’s report is not finished. Missing: ${empty.join('; ')}.`)
     }
     if (!to.length) problems.push('No parent email address on file.')
     const ids = new Set(kids.map((k) => k.send?.draft_id || ''))

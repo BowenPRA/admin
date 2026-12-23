@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
-import { createClient } from '@supabase/supabase-js'
 import { Plus, Pencil, Trash2, KeyRound, CalendarPlus, Eye, ShieldCheck, ChevronDown, ChevronUp } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
 import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
 import { db, dbMode } from '../../lib/db'
-import { hasSupabase } from '../../lib/supabaseClient'
+import { createLogin, loginSays } from '../../lib/staffLogin'
 import { LEVELS } from '../../lib/fees'
 import { isEnrolled } from '../../lib/studentRecords'
 import { TEACHER_SCHEDULE, OFFICE_ACCOUNTS, ACCESS_ROLES, splitSubjectKey, hasLogin, isNoLogin, noLoginId } from '../../data/staff'
@@ -13,6 +12,7 @@ import { sameTeacher } from '../../lib/schedule'
 import { scheduledHomeroom, templateForYearGroup, areasFor, writingFor } from '../../lib/report/utils'
 import { Card, Field, TextInput, Select, Checkbox, Modal, Empty, Spinner, Chip, PageHeader, Avatar } from '../../components/ui'
 import { WritingTags, WritingLegend } from '../../components/report/WritingTags'
+import { useL } from '../../components/newsletter/bits'
 
 // Inside a year-group pill: core areas (both) first, then comment areas, then description areas, then level-only ones (Movement).
 const writingOrder = (settings, k, g) => { const w = writingFor(settings, k, g); return w.comment && w.description ? 0 : w.comment ? 1 : w.description ? 2 : 3 }
@@ -20,14 +20,6 @@ const writingOrder = (settings, k, g) => { const w = writingFor(settings, k, g);
 const blank = () => ({ email: '', name: '', title: 'Mr.', role: 'teacher', subjects: [], homeroom_groups: [], active: true })
 const shortLevel = (g) => (g === 'Nursery' ? 'N' : g === 'Kindergarten' ? 'K' : g === 'Upper Secondary' ? 'US' : g === '*' ? 'All' : g.replace('Year ', 'Y'))
 const levelIndex = (l) => { const i = LEVELS.indexOf(l); return i < 0 ? 99 : i }
-
-// A second, non-persisting client used only to create teacher logins. Signing
-// up with the main client would replace the head teacher's own session.
-function signupClient() {
-  if (!hasSupabase) return null
-  return createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
-}
 
 // Head teacher only: which teacher edits which learning area in which year group.
 export default function Teachers() {
@@ -265,6 +257,7 @@ export default function Teachers() {
 
 function TeacherForm({ value: t, onChange, settings, students, onSave }) {
   const set = (k) => (v) => onChange({ ...t, [k]: v })
+  const { L } = useL()
   const [pw, setPw] = useState('')
   const [msg, setMsg] = useState('')
   const [signupBusy, setSignupBusy] = useState(false)
@@ -282,20 +275,14 @@ function TeacherForm({ value: t, onChange, settings, students, onSave }) {
   const noLogin = isNoLogin(t)
   const setNoLogin = (on) => onChange({ ...t, email: on ? noLoginId(t.name) : '', role: on ? 'teacher' : t.role })
 
-  const createLogin = async () => {
-    const client = signupClient()
-    if (!client) { setMsg('Logins can only be created when the app is connected to Supabase.'); return }
-    if (!t.email.includes('@') || pw.length < 6) { setMsg('Enter the email above and a temporary password of at least 6 characters.'); return }
+  const makeLogin = async () => {
+    if (!t.email.includes('@') || pw.length < 6) { setMsg(L('Enter the email above and a temporary password of at least 6 characters.', 'Hãy nhập email ở trên và mật khẩu tạm có ít nhất 6 ký tự.')); return }
     setSignupBusy(true); setMsg('')
-    try {
-      const { data, error } = await client.auth.signUp({ email: t.email.trim().toLowerCase(), password: pw, options: { data: { name: t.name } } })
-      if (error) throw error
-      if (data.user && !data.session && data.user.identities?.length === 0) setMsg('An account with this email already exists; the teacher can sign in with their existing password.')
-      else if (data.user && !data.session) setMsg('Login created, but Supabase requires email confirmation. Either the teacher confirms via the email they receive, or turn off "Confirm email" under Authentication → Providers → Email.')
-      else setMsg(`Login created. ${t.name} can sign in with ${t.email} and the temporary password, then change it from the menu.`)
-      setPw('')
-    } catch (e) { setMsg(`Could not create the login: ${e.message}. Run scripts/create-staff-accounts.mjs instead.`) }
-    finally { setSignupBusy(false) }
+    let out
+    try { out = await createLogin({ email: t.email, password: pw, name: t.name }) } catch (e) { out = { result: 'failed', error: e.message } }
+    setMsg(loginSays(out, t, L))
+    if (['made', 'confirm', 'exists'].includes(out.result)) setPw('')
+    setSignupBusy(false)
   }
 
   return (
@@ -379,10 +366,10 @@ function TeacherForm({ value: t, onChange, settings, students, onSave }) {
 
       {!noLogin && <details className="rounded-xl border border-slate-200 bg-slate-50 p-4">
         <summary className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-700"><KeyRound size={16} /> Create a login for this teacher</summary>
-        <p className="mb-2 mt-2 text-xs text-slate-500">Only needed for someone not in <code>scripts/create-staff-accounts.mjs</code>. {dbMode === 'local' && 'Not available in offline mode.'}</p>
+        <p className="mb-2 mt-2 text-xs text-slate-500">{L('For a teacher who has no login yet. Save the teacher first. Give them the temporary password in person.', 'Dành cho giáo viên chưa có tài khoản. Hãy lưu giáo viên trước (Save teacher). Đưa mật khẩu tạm trực tiếp cho giáo viên.')} {dbMode === 'local' && 'Not available in offline mode.'}</p>
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Temporary password" className="min-w-[220px]"><TextInput type="text" value={pw} onChange={setPw} autoComplete="new-password" placeholder="at least 6 characters" /></Field>
-          <button type="button" className="btn-secondary" disabled={signupBusy || dbMode === 'local'} onClick={createLogin}>Create login</button>
+          <button type="button" className="btn-secondary" disabled={signupBusy || dbMode === 'local'} onClick={makeLogin}>Create login</button>
         </div>
         {msg && <p className="mt-2 text-xs text-slate-700">{msg}</p>}
       </details>}

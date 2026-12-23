@@ -181,6 +181,13 @@ export function markPatch(staffId, date, patch) {
   return { staff_id: staffId, on_date: date, ...Object.fromEntries(['status', 'time_in', 'time_out', 'note'].filter((k) => k in patch).map((k) => [k, clean[k]])) }
 }
 
+/** What would go with a mark that is taken off: 'in 07:40, out 11:30, "Dentist"', or '' for a mark with no time or note. */
+export const markExtras = (mark, L = (en) => en) => [
+  timeValue(mark?.time_in) && `${L('in', 'đến')} ${timeValue(mark.time_in)}`,
+  timeValue(mark?.time_out) && `${L('out', 'về')} ${timeValue(mark.time_out)}`,
+  String(mark?.note || '').trim() && `"${mark.note.trim()}"`,
+].filter(Boolean).join(', ')
+
 // ---- A month ----
 /**
  * Totals for each person over a month's marks: { worked (days, a half day is

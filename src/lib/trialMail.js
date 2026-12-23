@@ -81,6 +81,11 @@ export function trialFamilies(students, families, { today = localToday(), flagDa
     return { ...g, first: g.kids[0].tr.from, needs: open.length > 0, urgent: open.some((k) => k.m.soon), moved: open.some((k) => k.m.moved), sent: g.kids.every((k) => k.m?.sent) }
   }).sort((a, b) => a.first.localeCompare(b.first))
 }
+/**
+ * The families on Home's list of trial emails: those with one still to write and those who have had it. A trial
+ * that started with none sent is left off: it is too late for the email (Bowen, 23 December 2026).
+ */
+export const trialMailFamilies = (students, families, opts) => trialFamilies(students, families, opts).filter((g) => g.needs || g.sent)
 /** The trial family a child belongs to, or null when the child has no trial still to come. */
 export const trialFamilyOf = (student, students, families, opts) =>
   trialFamilies(students, families, opts).find((g) => g.kids.some((k) => k.s.id === student.id)) || null

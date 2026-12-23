@@ -34,6 +34,19 @@ export function previewPayloads(issue, parts) {
   }
 }
 
+/** Gmail hides what comes after about 102 KB of an email ("View entire message"). The windows warn from this size on. */
+export const EMAIL_WARN_KB = 90
+/**
+ * How long the email of this issue is as it stands now, in KB of its HTML: the email Publish and
+ * Schedule make, with the photos at the public addresses they get (or have, when it is published).
+ */
+export async function emailKB(issue, parts) {
+  const { newsletterEmail } = await import('./email.js')
+  const round = statusOf(issue, parts) === 'published' ? issue.publish_count || 1 : (issue.publish_count || 0) + 1
+  const fam = buildPayload(issue, parts, { audience: 'families', photo: (p) => publishedPhotoLink(issue.slug, round, p), pdf: { en: 'made', vi: 'made' } })
+  return new TextEncoder().encode(newsletterEmail(fam).html).length / 1024
+}
+
 const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   const r = new FileReader()
   r.onload = () => resolve(String(r.result).split(',')[1] || '')
@@ -197,6 +210,12 @@ export async function unpublishIssue(issue) {
   if (left) throw new Error(`The page is coming off the website, but its photos and PDFs could not be removed from storage: ${left.message}`)
   return { issue: saved, build }
 }
+
+/**
+ * Whether publishing by hand also saves the email as a Gmail draft. `job` is the issue's schedule in
+ * the outbox: once that email has gone, a draft would be a second one to the same families.
+ */
+export const draftsOnPublish = (job) => gmailConfigured && job?.status !== 'sent'
 
 /** Gets the Gmail sign-in out of the way: call first thing in a click (the pop-up needs the click). */
 export async function readyGmail() {

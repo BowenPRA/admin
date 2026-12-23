@@ -19,6 +19,8 @@ import PostCard from '../../components/photos/PostCard'
 import WebsitePanel from '../../components/photos/WebsitePanel'
 import AddPhotos from '../../components/photos/AddPhotos'
 import AskClaude, { LooksNote } from '../../components/photos/AskClaude'
+import NoPhotoList from '../../components/newsletter/NoPhotoList'
+import { askFlag } from '../../components/photos/askFlag'
 import { askTakeOff } from '../../components/photos/askTakeOff'
 import { hasFolderLink } from '../../lib/drivePhotos'
 import { useFileDrop } from '../../lib/fileDrop'
@@ -125,7 +127,7 @@ export default function PhotoEvent() {
     } catch (e) { toast.error(photoError(e).message); return false }
   }
   const setChecked = async (photo, on) => {
-    if (on) return patchPhoto(photo, { cleared: true, cleared_by: displayName || '', cleared_on: today() })
+    if (on) return askFlag(t, photo) && patchPhoto(photo, { cleared: true, cleared_by: displayName || '', cleared_on: today() })
     if (await patchPhoto(photo, { cleared: false, cleared_by: null, cleared_on: null, ...leaving(photo) })) await offScheduled(photo)
   }
   const setListed = async (photo, on) => {
@@ -314,6 +316,8 @@ export default function PhotoEvent() {
         </div>
         <span className={`flex-none text-xs font-semibold ${pct === 100 ? 'text-green-700' : 'text-slate-600'}`}><ShieldCheck size={13} className="-mt-0.5 mr-1 inline" />{t('phProgress', { n: checked, m: listed.length })}</span>
       </div>
+      {/* Beside the photos while any is still to be checked, also when it is ticked from a post (Bowen, 23 December 2026). */}
+      {['photos', 'facebook'].includes(view) && checked < listed.length && <NoPhotoList />}
 
       {view === 'photos' && (
         <>

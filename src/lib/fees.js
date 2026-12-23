@@ -98,7 +98,6 @@ export const DEFAULT_FEES = {
     q2: '2026-10-08',
     q3: '2026-12-17',
     q4: '2027-03-22',
-    semester2: '2026-12-10',
   },
   bank: {
     holder: 'CN CTY TNHH Palm River TAI HOI AN',

@@ -102,8 +102,14 @@ function weeklyRateOf(s, fees) {
   return band === 'y7_9' ? fees.weekly.vocationalY7_9 : band === 'nursery' ? fees.weekly.globalNursery : fees.weekly.vocationalY1_6
 }
 
-/** Is the admission fee ticked to begin with? For a new student; the Global Program has none (Bowen, 8 October 2026). */
-export const defaultNewStudentFee = (student) => !!student.is_new && student.program !== 'global'
+/**
+ * Is the admission fee ticked to begin with? For a new student; the Global Program has none (Bowen,
+ * 8 October 2026), and a trial day comes before the family has decided (Bowen, 23 December 2026).
+ */
+export const defaultNewStudentFee = (student, plan) => !!student.is_new && student.program !== 'global' && plan !== 'trial'
+/** The admission fee box when the invoice's plan changes: unticked going to Trial day only, ticked again for a new student on the way back. */
+export const newStudentFeeForPlan = (entry, from, to) => (to === from ? entry.opts.newStudentFee
+  : to === 'trial' ? false : from === 'trial' ? entry.opts.newStudentFee || defaultNewStudentFee(entry.student, to) : entry.opts.newStudentFee)
 
 /**
  * Change a student's level and/or program on an invoice entry, refreshing the
@@ -164,7 +170,7 @@ export const PLAN_OPTIONS = [
   { id: 'none', en: 'No tuition (meals / transport / fees only)', vi: 'Không có học phí (chỉ tiền ăn / xe / phí khác)' },
 ]
 
-/** Default per-student options when a student is added to the builder. */
+/** Default per-student options when a student is added to the builder. `ctx` = { periodId, plan }. */
 export function defaultStudentOptions(student, fees, calendar, ctx) {
   const period = periodInfo(ctx.periodId, calendar)
   const upper = isUpper(student)
@@ -174,13 +180,13 @@ export function defaultStudentOptions(student, fees, calendar, ctx) {
     includePathway: true, // upper secondary: hybrid / independent fee
     includeAcellus: upper, // upper secondary: online (Acellus) fee, on by default (PRA pays on behalf, cash reimbursement)
     extraDiscountPct: 0,
-    meals: student.meals !== false, // off for a student marked as not having meals at PRA
+    meals: ctx.plan !== 'trial' && student.meals !== false, // off on a trial day, which includes its meal, and for a student marked as not having meals at PRA
     mealDays: period.days,
     mealRate: mealRateOf(student, fees),
     transport: false,
     transportMonths: period.months,
     transportRate: fees.transport.hoiAn,
-    newStudentFee: defaultNewStudentFee(student),
+    newStudentFee: defaultNewStudentFee(student, ctx.plan),
     trialDays: 0,
     weeks: 4,
     weeklyRate: weeklyRateOf(student, fees),
@@ -250,6 +256,9 @@ function dueLabel(lang, iso) {
 
 /** Is the main tuition on this invoice? An Upper Secondary student can be billed for the Acellus fee alone. */
 const hasMainTuition = ({ opts }, plan) => plan === 'weekly' || !opts.upper || !!opts.includePathway
+
+/** Is the main tuition free already: a 100% extra discount, or a price of 0 typed by hand (the weekly rate, or the full-year price)? */
+const isFreePlace = ({ opts }, plan) => Number(opts.extraDiscountPct) >= 100 || (plan === 'weekly' ? Number(opts.weeklyRate) === 0 : overrideOf(opts) === 0)
 
 /** The main tuition the discounts are taken from: the weeks billed on a weekly invoice, else the full-year price. */
 function mainTuition({ student, opts }, inputs, fees) {
@@ -321,7 +330,7 @@ export function smartDueDate(inputs, fees, issueDate) {
  *   lang, periodId, customRangeEn, customRangeVi, plan,
  *   billQuarters: ['q1'],          // quarterly plan: which quarter columns are billed now
  *   splits: [{pct:60, due:'2026-05-20'},{pct:40, due:'2026-10-08'}], billSplit: 0,
- *   siblingDiscount: true, siblingStudentId: null (auto = cheapest),
+ *   siblingDiscount: true, siblingStudentId: null (auto = cheapest who pays main tuition),
  *   students: [{ student, opts }],
  *   deductions: [{label, amount}],
  *   extraNotes: [string], cashOnly: false, flags
@@ -357,8 +366,9 @@ export function buildDocument(inputs, fees, calendar) {
     if (inputs.siblingStudentId && discountable.some((e) => e.student.id === inputs.siblingStudentId)) {
       discountId = inputs.siblingStudentId
     } else {
+      // A free place would make the discount worth nothing: it goes to the next cheapest (Bowen, 23 December 2026).
       let best = null
-      discountable.forEach((e) => {
+      discountable.filter((e) => !isFreePlace(e, plan)).forEach((e) => {
         const base = mainTuition(e, inputs, fees)
         // `<=` so that on a tie the discount goes to the child listed last (the younger sibling).
         if (best === null || base <= best.amount) best = { id: e.student.id, amount: base }
@@ -399,7 +409,7 @@ export function buildDocument(inputs, fees, calendar) {
       cols.push({ key: 'total', label: L(lang, 'Full Year Tuition', 'Học phí cả năm'), type: 'money' })
       billedKeys = billQuarters
     } else if (plan === 'split') {
-      const splits = inputs.splits?.length ? inputs.splits : [{ pct: 50, due: fees.deadlines.q1 }, { pct: 50, due: fees.deadlines.semester2 }]
+      const splits = inputs.splits?.length ? inputs.splits : [{ pct: 50, due: fees.deadlines.q1 }, { pct: 50, due: fees.deadlines.q3 }]
       splits.forEach((s, i) => {
         cols.push({ key: `p${i + 1}`, label: L(lang, `Payment ${i + 1}\n(${dueLabel('en', s.due)})\n${s.pct}%`, `Đợt ${i + 1}\n(${dueLabel('vi', s.due)})\n${s.pct}%`), type: 'money' })
       })

@@ -1,5 +1,6 @@
 import { OFFICE_ACCOUNTS } from '../data/staff'
 import { foldName } from './names'
+import { isEnrolled } from './studentRecords'
 
 // Leads: families who have asked about joining, one row per family. This took
 // over from the "Inquiries Tracker" spreadsheet on 30 September 2026; its Leads
@@ -32,6 +33,11 @@ export const STAGES = [
 // The stages a lead moves on from to Trial when one of its children gets trial days
 // (pages/Students.jsx). A lead at Trial, Enrolled or Lost is left as it is.
 export const TRIAL_FROM_STAGES = ['new', 'contacted', 'tour_booked', 'tour_done']
+// Enrolled is only for a child who is Enrolled (Bowen, 24 November and 23 December 2026):
+/** The stage of a lead once its children's records are made: Trial, or the one it has when that is Trial or Enrolled already. */
+export const stageOnceMade = (stage) => (['trial', 'enrolled'].includes(stage) ? stage : 'trial')
+/** The stage of a lead added from a student's record. */
+export const stageForStudent = (s) => (isEnrolled(s) ? 'enrolled' : 'trial')
 
 export const LEAD_PROGRAMS = [
   { id: 'global', en: 'Global Program', vi: 'Chương trình Global',

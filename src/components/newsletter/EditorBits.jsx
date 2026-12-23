@@ -130,7 +130,9 @@ export function NextStep({ issue, parts, corners, L, onEnglishDone, onPublish, o
     if (!c.unchecked.length) action = <button type="button" className="btn-primary !py-1.5 text-xs" onClick={onPublish}>{L('Publish…', 'Đăng…')}<ArrowRight size={14} /></button>
   } else if (st === 'changed') {
     tone = 'amber'
-    text = L('Changed since it was published. Publish the changes so the page, the PDFs and the email match.', 'Đã sửa sau khi đăng. Hãy đăng phần đã sửa để trang web, PDF và email khớp nhau.')
+    text = job?.status === 'sent'
+      ? L('Changed since it was emailed to families. Publish the changes to put them on the page and in the PDFs; no email is made.', 'Đã sửa sau khi gửi email cho gia đình. Hãy đăng phần đã sửa để cập nhật trang web và PDF; không có email mới.')
+      : L('Changed since it was published. Publish the changes so the page, the PDFs and the email match.', 'Đã sửa sau khi đăng. Hãy đăng phần đã sửa để trang web, PDF và email khớp nhau.')
     action = <button type="button" className="btn-primary !py-1.5 text-xs" onClick={onPublish}>{L('Publish the changes…', 'Đăng phần đã sửa…')}</button>
   } else {
     tone = 'green'

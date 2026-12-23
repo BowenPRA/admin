@@ -99,7 +99,8 @@ export const SPOTS = {
     { key: 'applying_for', en: 'what they are applying for', vi: 'chương trình đăng ký', sample: { en: 'Academic Year 26-27', vi: 'Academic Year 26-27' } },
   ],
   web_family: [
-    { key: 'name', en: 'the name they wrote ("parents" when it is missing)', vi: 'tên ba mẹ đã ghi ("ba mẹ" nếu không có)', sample: { en: 'Anna Lee', vi: 'Anna Lee' } },
+    // Never what they typed: anyone can send this form with somebody else's address (updates-2026-12-23-decisions.sql).
+    { key: 'name', en: 'always "parents", never the name they wrote: anyone can send this form with somebody else\'s address', vi: 'luôn là "ba mẹ", không dùng tên đã ghi: ai cũng có thể gửi mẫu này với địa chỉ của người khác', sample: { en: 'parents', vi: 'ba mẹ' } },
     { key: 'request', en: 'one or two sentences about what they asked for (a tour or a call and its day, the Global Program; nothing for a question)', vi: 'một hai câu về điều ba mẹ yêu cầu (tham quan hoặc gọi video và ngày hẹn, Global Program; không có gì nếu chỉ là câu hỏi)', sample: { en: 'You asked for a campus tour on Tuesday 27 October, in the morning. We will confirm the day and time with you.', vi: 'Ba mẹ đã đặt lịch tham quan vào thứ Ba, 27/10/2026, buổi sáng. PRA sẽ xác nhận lại ngày giờ với ba mẹ.' } },
     { key: 'when', en: 'the day and time they asked for', vi: 'ngày giờ ba mẹ chọn', sample: { en: 'Tuesday 27 October, in the morning', vi: 'thứ Ba, 27/10/2026, buổi sáng' } },
   ],
@@ -338,6 +339,15 @@ export async function queueTrialMail({ studentIds, mail, test = false, me }) {
   return slim(data)
 }
 
+/**
+ * "Sending did not finish": the script took this email and never said how it went (adm_mailer_due), so
+ * the family may have it already. Send again asks first (Bowen, 23 December 2026).
+ */
+export const mayHaveGone = (r) => r?.status === 'failed' && /^Sending did not finish/.test(r.error || '')
+export const MAY_HAVE_GONE = {
+  en: 'This email may have gone already. Have you looked in Sent in admin@’s Gmail? If it is not there, press OK to send it again.',
+  vi: 'Email này có thể đã được gửi rồi. Bạn đã xem mục Thư đã gửi trong Gmail của admin@ chưa? Nếu không có ở đó, hãy bấm OK để gửi lại.',
+}
 export const retryMail = (id) => change('adm_mail_retry', id, (r) => {
   if (!['failed', 'skipped'].includes(r.status)) throw new Error('Only an email that was not sent can be sent again.')
   Object.assign(r, { status: 'ready', send_at: nowIso(), tries: 0, error: null })

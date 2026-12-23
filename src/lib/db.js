@@ -632,6 +632,8 @@ export const db = {
   /** When Drive was last read, by whom, and how many files it held. */
   getDriveCheck: () => A.getSetting('driveDocs'),
   setDriveCheck: (v) => A.setSetting('driveDocs', v),
+  /** How the last backups on the laptop went, written by the backup scripts (lib/backups.js). */
+  getBackupNotes: () => A.getSetting('backups'),
   async getFees() {
     const v = await A.getSetting('fees')
     // `school` is merged key by key so fields added later (e.g. the center name) reach older saved settings.

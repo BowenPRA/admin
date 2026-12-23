@@ -4,11 +4,13 @@ import { useAuth } from '../../lib/AuthContext'
 import { gmailConfigured } from '../../lib/gmail'
 import { EDITIONS, SOURCES } from '../../lib/newsletter/constants'
 import { issueChecks, statusOf, anchorId } from '../../lib/newsletter/payload'
-import { publishIssue, unpublishIssue, saveEmailDraft, readyGmail, pageIsLive, startBuild, previewPayloads, publishedFamilies, scheduleIssue } from '../../lib/newsletter/publish'
+import { publishIssue, unpublishIssue, saveEmailDraft, readyGmail, pageIsLive, startBuild, previewPayloads, publishedFamilies, scheduleIssue, draftsOnPublish, emailKB } from '../../lib/newsletter/publish'
+import { viToRead } from '../../lib/newsletter/claude'
 import { isApprover, listNewsletterJobs } from '../../lib/mail'
 import { ScheduleCard, ScheduleForm, isLiveJob, defaultSendTime, fmtWhen, fromInput } from './ScheduleBits'
 import { getIssue, listParts, listViews, sumViews } from '../../lib/newsletter/data'
 import { Modal } from '../ui'
+import GoesOutNotes from './GoesOutNotes'
 
 const STEPS = ['photos', 'pdf', 'save', 'build', 'email']
 const SCHEDULE_STEPS = ['photos', 'pdf', 'email', 'schedule']
@@ -31,10 +33,17 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
   const [busy, setBusy] = useState('')
   const [scheduling, setScheduling] = useState(false)
   const [when, setWhen] = useState(() => defaultSendTime(issue))
+  const [kb, setKb] = useState(0)
   const timer = useRef(null)
   const ed = EDITIONS[issue.edition]
 
   useEffect(() => () => clearInterval(timer.current), [])
+  useEffect(() => {
+    if (!open) return
+    let on = true
+    emailKB(issue, parts).then((n) => on && setKb(n)).catch((e) => console.warn('The size of the email is not known:', e.message))
+    return () => { on = false }
+  }, [open, issue, parts])
   useEffect(() => { if (open && published) listViews([issue.slug]).then((rows) => setViews(sumViews(rows, issue.slug))) }, [open, published, issue.slug])
 
   // The page counts as live once it links to this round's PDFs (on a republish the old page is there already).
@@ -51,6 +60,9 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
   // While a schedule is live, publishing by hand is put away: the schedule puts the page up itself.
   const canPublish = (!published || status === 'changed') && !isLiveJob(job)
   const canSchedule = !isLiveJob(job) && job?.status !== 'sent' && (canPublish || published)
+  // The scheduled email has gone to the families: publishing changes from now on sends and drafts nothing.
+  const emailed = job?.status === 'sent'
+  const drafts = draftsOnPublish(job)
   // Scheduling only the email of an issue already on the website checks nothing again.
   const scheduleBlocked = status !== 'published' && blocking
   /** The schedule as the outbox has it now: it may have been made, changed or sent on another computer since this page opened. */
@@ -62,7 +74,7 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
   const doPublish = async () => {
     // The Gmail pop-up must open straight from the click, before the long steps.
     let gmail = false
-    try { gmail = await readyGmail() } catch (e) { toast.error(`Gmail: ${e.message}. The issue is published; save the email afterwards.`) }
+    if (drafts) try { gmail = await readyGmail() } catch (e) { toast.error(`Gmail: ${e.message}. The issue is published; save the email afterwards.`) }
     const done = new Set()
     setRun({ steps: STEPS, step: 'photos', detail: null, done, error: '' })
     try {
@@ -205,11 +217,12 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
               </Check>
             </ul>
           )}
+          {(canPublish || scheduling) && <GoesOutNotes unread={viToRead(issue, parts).length} kb={emailed ? 0 : kb} L={L} />}
           {canPublish && !scheduling && (
             <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[13px] text-slate-700">
               <div className="flex gap-2"><Globe size={15} className="mt-0.5 flex-none text-slate-500" /><span>{L('Website:', 'Trang web:')} <code className="code break-all">{url.en}</code> {L('and the Vietnamese page', 'và trang tiếng Việt')}</span></div>
-              <div className="flex gap-2"><FileText size={15} className="mt-0.5 flex-none text-slate-500" /><span>{L('Two PDFs (English and Vietnamese), on the page and attached to the email.', 'Hai file PDF (tiếng Anh và tiếng Việt), trên trang web và đính kèm email.')}{parts.some((p) => p.public === false) && ` ${L('Families-only parts are in the email text only: not on the page, not in the PDFs.', 'Phần chỉ gửi gia đình chỉ có trong nội dung email: không có trên trang web và trong PDF.')}`}</span></div>
-              <div className="flex gap-2"><Mail size={15} className="mt-0.5 flex-none text-slate-500" /><span>{gmailConfigured ? L(`Email draft in admin@ Gmail: Bcc ${ed.groups.join(', ')}. The office sends it, or schedules it for Friday 16:30.`, `Thư nháp trong Gmail admin@: Bcc ${ed.groups.join(', ')}. Văn phòng gửi hoặc hẹn giờ gửi lúc 16:30 thứ Sáu.`) : L('Gmail is not connected in this copy of The Current, so the email is not saved as a draft.', 'Bản The Current này chưa kết nối Gmail nên không lưu thư nháp được.')}</span></div>
+              <div className="flex gap-2"><FileText size={15} className="mt-0.5 flex-none text-slate-500" /><span>{emailed ? L('Two PDFs (English and Vietnamese), on the page.', 'Hai file PDF (tiếng Anh và tiếng Việt), trên trang web.') : L('Two PDFs (English and Vietnamese), on the page and attached to the email.', 'Hai file PDF (tiếng Anh và tiếng Việt), trên trang web và đính kèm email.')}{parts.some((p) => p.public === false) && ` ${L('Families-only parts are in the email text only: not on the page, not in the PDFs.', 'Phần chỉ gửi gia đình chỉ có trong nội dung email: không có trên trang web và trong PDF.')}`}</span></div>
+              <div className="flex gap-2"><Mail size={15} className="mt-0.5 flex-none text-slate-500" /><span>{emailed ? L(`No email: this issue went to families ${fmtWhen(job.sent_at, L)}. Only the page and the PDFs change, and no Gmail draft is saved.`, `Không có email: số này đã gửi cho gia đình lúc ${fmtWhen(job.sent_at, L)}. Chỉ trang web và PDF thay đổi, không lưu thư nháp Gmail.`) : gmailConfigured ? L(`Email draft in admin@ Gmail: Bcc ${ed.groups.join(', ')}. The office sends it, or schedules it for Friday 16:30.`, `Thư nháp trong Gmail admin@: Bcc ${ed.groups.join(', ')}. Văn phòng gửi hoặc hẹn giờ gửi lúc 16:30 thứ Sáu.`) : L('Gmail is not connected in this copy of The Current, so the email is not saved as a draft.', 'Bản The Current này chưa kết nối Gmail nên không lưu thư nháp được.')}</span></div>
             </div>
           )}
           {published && !scheduling && (
@@ -227,7 +240,7 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
       {run && (
         <div className="space-y-4">
           <ul className="space-y-2.5">
-            {(run.steps || STEPS).filter((s) => run.steps === SCHEDULE_STEPS || s !== 'email' || gmailConfigured).map((s) => {
+            {(run.steps || STEPS).filter((s) => run.steps === SCHEDULE_STEPS || s !== 'email' || drafts).map((s) => {
               const isDone = run.done.has(s), now = run.step === s && !run.error
               return (
                 <li key={s} className="flex items-center gap-3 text-sm">
@@ -253,6 +266,7 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
               <Links url={run.result.pub.url} pdf={run.result.pub.pdf} L={L} />
               {run.result.build?.error && <p className="text-amber-800">{run.result.build.error}</p>}
               {run.result.email?.draft && <p className="flex flex-wrap items-center gap-2 text-slate-700"><Mail size={15} />{L('The email is in admin@ Drafts. Check it, then Send or Schedule send.', 'Email đã nằm trong Thư nháp admin@. Kiểm tra rồi Gửi hoặc Hẹn giờ gửi.')}<a className="font-semibold text-pra-blue underline" href={run.result.email.draft.link} target="_blank" rel="noreferrer">{L('Open the draft', 'Mở thư nháp')}</a></p>}
+              {emailed && <p className="flex items-center gap-2 text-slate-700"><Mail size={15} className="flex-none" />{L('No Gmail draft was saved: this issue was already emailed to families.', 'Không lưu thư nháp Gmail: số này đã được gửi email cho gia đình.')}</p>}
               {run.result.email?.error && <p className="text-amber-800">{L('The email was not saved:', 'Chưa lưu được email:')} {run.result.email.error}</p>}
               <button className="btn-secondary" onClick={doChat}><Copy size={16} />{L('Copy for chat groups', 'Sao chép cho nhóm chat')}</button>
               {live && <LiveLine live={live} url={run.result.pub.url} L={L} />}

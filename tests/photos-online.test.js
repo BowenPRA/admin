@@ -60,7 +60,7 @@ vi.mock('../src/lib/supabaseClient.js', () => {
       return { data: [], error: null }
     },
     async list(folder, { limit = 100, offset = 0 } = {}) {
-      const names = [...world.files.keys()].filter((k) => k.startsWith(`${folder}/`)).map((k) => ({ name: k.slice(folder.length + 1), id: k }))
+      const names = [...world.files.keys()].filter((k) => k.startsWith(`${folder}/`)).map((k) => ({ name: k.slice(folder.length + 1), id: k, metadata: { size: new Blob([world.files.get(k)]).size } }))
       return { data: names.slice(offset, offset + limit), error: null }
     },
     async createSignedUrls(keys) { return { data: keys.map((path) => ({ path, signedUrl: `https://signed.test/${path}` })), error: null } },
@@ -185,6 +185,54 @@ describe('the laptop’s package and photos added in the tab', () => {
     Object.assign(photosNow()[0], { cleared: true, cleared_by: 'Test Staff', look: 'original', title: 'Changed here' })
     await send(bundle(['p0001']))
     expect(photosNow()[0]).toMatchObject({ cleared: true, cleared_by: 'Test Staff', look: 'original', title: 'Changed here' })
+  })
+
+  // The laptop makes an unchanged photo again to the same size, so a new crop shows as another size.
+  const recropped = (codes, again) => { const b = bundle(codes); return { bundle: b, uploads: b.photos.map((p) => ({ key: p.files.original, file: new Blob([`library ${p.code}${again.includes(p.code) ? ' cut closer' : ''}`]) })) } }
+  const check = (...codes) => photosNow().filter((p) => codes.includes(p.code)).forEach((p) => Object.assign(p, { cleared: true, cleared_by: 'Test Staff', cleared_on: '2026-12-12' }))
+
+  it('takes the check off a photo that was cropped again, and only that one', async () => {
+    await send(bundle(['p0001', 'p0002', 'p0003']))
+    check('p0001', 'p0002')
+    Object.assign(photosNow()[0], { website: { want: true, slug: 'winter-fair-2026-a' } })
+    const next = recropped(['p0001', 'p0002', 'p0003'], ['p0001', 'p0003'])
+    expect((await planUpload(next.bundle, next.uploads)).recheck.map((r) => r.code)).toEqual(['p0001']) // p0003 was never checked
+    expect(photosNow()[0].cleared).toBe(true) // looking changes nothing
+    expect((await runUpload(next)).rechecked).toEqual(['p0001'])
+    expect(photosNow()[0]).toMatchObject({ cleared: false, cleared_by: null, cleared_on: null, website: { want: false } })
+    expect(photosNow()[1]).toMatchObject({ cleared: true, cleared_by: 'Test Staff' })
+  })
+
+  it('an upload that stops half way leaves no check on the new picture, and the next try does not bring it back', async () => {
+    await send(bundle(['p0001', 'p0002']))
+    check('p0001', 'p0002')
+    const next = recropped(['p0001', 'p0002'], ['p0001'])
+    world.refuseUpload = (key) => /p0002/.test(key)
+    await expect(runUpload(next)).rejects.toThrow(/were not sent/)
+    expect(world.files.get(`${event.slug}/p0001-original.jpg`)).toMatch(/cut closer/)
+    expect(photosNow()[0].cleared).toBe(false)
+    world.refuseUpload = null
+    await runUpload(next)
+    expect(photosNow().map((p) => p.cleared)).toEqual([false, true])
+  })
+
+  it('leaves the check on a photo that lives on the website: its picture there does not change', async () => {
+    await send(bundle(['p0001']))
+    check('p0001')
+    Object.assign(photosNow()[0], { files: { web: 'winter-fair-2026-a', sizes: [480] }, website: { want: true, slug: 'winter-fair-2026-a' } })
+    expect((await runUpload(recropped(['p0001'], ['p0001']))).rechecked).toEqual([])
+    expect(photosNow()[0]).toMatchObject({ cleared: true, files: { web: 'winter-fair-2026-a' } })
+  })
+
+  it('delisting what has left the album leaves out the photos added in the tab', async () => {
+    await send(bundle(['p0001', 'p0002']))
+    await addPictures({ event, items: [picture('one.jpg')] })
+    put('adm_event_photos', { id: 'old', event_id: 'ev1', code: 'p0009', listed: true, tags: { drive_id: 'd9' }, files: {} }) // added before the numbers were kept apart
+    const next = bundle(['p0001'])
+    expect((await planUpload(next, [])).delist.map((r) => r.code)).toEqual(['p0002'])
+    const out = await runUpload({ bundle: next, uploads: next.photos.map((p) => ({ key: p.files.original, file: new Blob([`library ${p.code}`]) })), delistMissing: true })
+    expect(out.delisted).toEqual(['p0002'])
+    expect(photosNow().filter((p) => p.listed === false).map((p) => p.code)).toEqual(['p0002'])
   })
 })
 

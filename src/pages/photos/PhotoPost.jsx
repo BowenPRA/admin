@@ -10,6 +10,8 @@ import { allKeys, photoError, prepareFiles } from '../../lib/eventPhotos'
 import { pullScheduled, takeOffFacebook } from '../../lib/facebook'
 import { restored } from '../../lib/posts'
 import { todayISO as today } from '../../lib/money'
+import NoPhotoList from '../../components/newsletter/NoPhotoList'
+import { askFlag } from '../../components/photos/askFlag'
 import { askTakeOff } from '../../components/photos/askTakeOff'
 import PostCard from '../../components/photos/PostCard'
 import PhotoPicker from '../../components/photos/PhotoPicker'
@@ -66,7 +68,7 @@ export default function PhotoPost() {
     }
   }
   const setChecked = async (photo, on) => {
-    if (on) return patchPhoto(photo, { cleared: true, cleared_by: displayName || '', cleared_on: today() })
+    if (on) return askFlag(t, photo) && patchPhoto(photo, { cleared: true, cleared_by: displayName || '', cleared_on: today() })
     if (!(await patchPhoto(photo, { cleared: false, cleared_by: null, cleared_on: null, ...(photo.website?.want ? { website: { ...photo.website, want: false } } : {}) }))) return
     // A post already waiting on Facebook, this one or another, would still go out with it: offer to take it off there.
     try {
@@ -111,6 +113,7 @@ export default function PhotoPost() {
           <button className="btn-secondary !py-1 text-xs" onClick={() => patchPost(restored(post))}><RotateCcw size={14} /> {t('phPostRestore')}</button>
         </div>
       )}
+      {order.some((p) => !p.cleared) && <NoPhotoList />}
       <PostCard event={null} post={post} photos={photos} onPatch={patchPost} onChanged={(fields) => setPost((p) => ({ ...p, ...fields }))}
         onOpenPhoto={setOpened} onRelist={(p) => patchPhoto(p, { listed: true })} onCheck={(p) => setChecked(p, true)}
         onChoosePhotos={() => setPicking(true)} onDelete={remove} />

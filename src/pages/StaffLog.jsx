@@ -10,7 +10,7 @@ import { dayIndexOf, coverCount } from '../lib/cover'
 import {
   useW, today, addDays, isoWeekday, monthKey, addMonths, monthDates, wdShort, longDay, monthTitle, DAY_NAMES,
   timeValue, nowTime, STAFF_STATUSES, STATUS_OF, STATUS_LONG, isAway, lateBy, TITLES, JOBS, jobLabel, staffName, worksOn,
-  sortStaff, blankPerson, peopleToAdd, cleanPerson, markPatch, monthTotals, daysText, staffTablesMissing, staffError, SETUP_FILE,
+  sortStaff, blankPerson, peopleToAdd, cleanPerson, markPatch, markExtras, monthTotals, daysText, staffTablesMissing, staffError, SETUP_FILE,
 } from '../lib/staffLog'
 import { Avatar, Card, Checkbox, Empty, Field, Modal, PageHeader, Segmented, Spinner, TextInput, TextArea } from '../components/ui'
 
@@ -85,7 +85,7 @@ function useMarks(from, to) {
   return { marks, error: state.key === key ? state.error : null, put, drop }
 }
 
-/** Saving (only what was changed: lib/staffLog.js markPatch) and clearing a mark, with the toast on failure. Each says whether it worked. */
+/** Saving (only what was changed: lib/staffLog.js markPatch) and clearing a mark (asking first when it has a time or a note), with the toast on failure. Each says whether it worked. */
 function useMarker({ put, drop }) {
   const toast = useToast()
   const { L } = useW()
@@ -96,7 +96,15 @@ function useMarker({ put, drop }) {
   }
   const clear = async (p, date, current) => {
     if (!current?.id) return true
-    try { await db.staff.days.clear(current.id); drop(p.id, date); return true } catch (e) { toast.error(staffError(e, L)); return false }
+    try {
+      // The mark as it is now: a colleague may have added a time or a note since this page loaded.
+      const now = (await db.staff.days.between(date, date)).find((m) => m.staff_id === p.id)
+      const extras = markExtras(now, L)
+      if (extras && !confirm(L(`Take the mark off for ${staffName(p)}? This goes with it: ${extras}.`, `Bỏ chấm công của ${staffName(p)}? Phần này cũng sẽ mất: ${extras}.`))) { put(now); return false }
+      if (now) await db.staff.days.clear(now.id)
+      drop(p.id, date)
+      return true
+    } catch (e) { toast.error(staffError(e, L)); return false }
   }
   return { save, clear }
 }

@@ -33,7 +33,7 @@ This chapter follows a child from the first enquiry to a complete student record
 | Contacted | PRA has replied (information, brochure, fees); waiting on the family or on PRA |
 | Tour/call booked | A visit or video call is booked; its date goes in Tour / call |
 | Tour/call done | The visit or call has happened; next is usually a trial day or enrollment |
-| Trial | Trial day or days booked or under way; the enrollment form may already be in. Booking trial days on the child moves an earlier stage here |
+| Trial | Trial day or days booked or under way; the enrollment form may already be in. Booking trial days on the child, or making the student records from the lead, moves an earlier stage here |
 | Enrolled | The child is Enrolled on Students: the family has agreed to join. Setting the child to Enrolled moves the lead here |
 | Lost / no reply | Chose elsewhere, or no reply after following up; usually archived |
 
@@ -49,7 +49,7 @@ This chapter follows a child from the first enquiry to a complete student record
 ### Making the student records from a lead
 
 1. Open the family on Leads.
-2. Press **Make the student records**. Check each child's name, birthday and year group, the family's language and email, and the stage the lead should have afterwards.
+2. Press **Make the student records**. Check each child's name, birthday and year group, the family's language and email, and the stage the lead should have afterwards. That starts on **Trial**, or on **Enrolled** when the lead is Enrolled already, because the children are only Pending (23 December 2026).
 3. Press **Make 1 pending student** (or **Make n pending students**).
 
 The children start as Pending, in a family, linked to this lead. A lead marked Trial or Enrolled with no student record shows a warning until the records are made. **Link** joins a lead to a student who already has a record. **Add another child** offers only the children on the lead who have no record yet, in the family the others are in.
@@ -106,9 +106,10 @@ When a family sends the enrollment form or the contact / book-a-tour form, The C
 | Alert | Yvonne and admin@ | Who sent it, how to reach them, what they asked for, and a link to it in The Current. Health answers and documents stay in The Current |
 
 - **The wording.** **Office** → [Emails](#/emails), the tabs **Enrollment thank-you** and **Tour and contact thank-you** (the **Emails** buttons on Enrollments and on the Leads panel open them). One tab for each form, English and Vietnamese, with a preview filled in with a made-up family. Words in braces such as `{child}` are filled in for each family; the window lists them. A blank line starts a new paragraph. **Save**, and every form from then on uses it.
+- **No names in the contact form's thank-you.** It greets "parents" ("ba mẹ" in Vietnamese) and holds nothing the sender typed, because anyone can send that form with somebody else's address (23 December 2026). `{name}` in its wording gives those same words. The office alert still shows everything. The enrollment thank-you keeps the parent's and the child's names.
 - **Switching off.** Untick the box at the top of a form's tab to stop its thank-yous. The office alert still goes. The alerts are switched off, or sent elsewhere, on the **Office alerts** tab.
 - **Did it go?** Each form and each website message shows a line for its two emails: sent (with a link to it in admin@'s Sent), waiting, or not sent and why. [Emails](#/emails) → **Outbox** lists the latest emails of every kind and says when the mailer last checked in.
-- **Send again.** An email that failed, or was not sent, has **Send again** in the Outbox. One that was never written has none (thank-yous switched off, no address, or one already sent to that address that day).
+- **Send again.** An email that failed, or was not sent, has **Send again** in the Outbox. When it says "Sending did not finish" the family may have it already, so **Send again** first asks whether you have looked in admin@'s Sent (23 December 2026). One that was never written has none (thank-yous switched off, no address, or one already sent to that address that day).
 - **One a day.** An address gets at most one thank-you in 24 hours, so nobody can type a stranger's address into the contact form and flood them. Siblings' enrollment forms sent the same day each get their own. The office alert goes every time, and says when a thank-you was held back.
 - **Late forms.** A thank-you or an alert more than two days late (the mailer was stopped) is marked "not sent" rather than arriving days after the form.
 - The Vietnamese wording was written by Claude and has not been read by Vietnamese staff yet. The emails promise no response time; add one in the wording if the office wants to.
@@ -179,7 +180,7 @@ Trial days need a database update: the file in `supabase/` dated 2026-10-26 with
 Built on 24 November 2026 for Bowen. [Trial calendar](#/trials) is in the menu under Attendance, for everyone on staff, and the **Trial students** card on Home links to it with **Calendar**.
 
 - **The month:** Monday to Friday, one box per day, with the arrows to go back or forward a month and **Today** to come back. Today has a blue outline. Days PRA is closed (the calendar under Settings) are grey, with the holiday's name.
-- **On each day:** every child on trial that day, with footprints, in their class's colour (the classes of the timetable: Year 4 and Year 6 children are in the Year 5 class's colour). A trial of several days shows "2/3" on its second day. Trials that have ended stay on the calendar (since 30 November 2026): a child who has since enrolled keeps their class's colour with a tick; a child who did not join, or has left since, is grey. A child on **New students' first days** (ticked to start with) has a flag and a dashed outline: a Pending student who is not on trial, on their **Start date**, or an Enrolled student whose start date is still to come. A teacher's own classes have a blue ring.
+- **On each day:** every child on trial that day, with footprints, in their class's colour (the classes of the timetable: Year 4 and Year 6 children are in the Year 5 class's colour). A trial of several days shows "2/3" on its second day. Trials that have ended stay on the calendar (since 30 November 2026): a child who has since enrolled keeps their class's colour with a tick; a child who did not join, or has left since, is grey. A child on **New students' first days** (ticked to start with) has a flag and a dashed outline: a Pending student who is not on trial, on their **Start date** (after a trial has ended, a start date later than it: 23 December 2026), or an Enrolled student whose start date is still to come. A teacher's own classes have a blue ring.
 - **Hover** over a name for the full name, year group, trial days and time or note, and for an ended trial what became of it. **Click** a trial to open its card (next list); click a first day to open the student.
 - **Coming up** under the month lists the next six months day by day, by class, with Pending children's trials only. A trial there opens the same card. The office has **Copy for email**: it copies that list as text, the way Yvonne sends "Upcoming students" to all staff, ready to paste into an email.
 
@@ -196,7 +197,7 @@ The calendar only shows what is on the students: a child who is not in The Curre
 
 Built on 18 November 2026 for Yvonne. Each family with a trial booked gets one email from admin@ before the first trial day: when, what to bring, the trial day fee, the enrollment form if it has not come in yet, and the Family Guidebook attached. Nothing goes by itself: The Current flags who needs it, and someone in the office reads it and presses **Send**.
 
-1. **Where it is flagged.** On the office's Home, the **Trial students** card has a chip on each child ("email to send", "email not sent yet", "email sent") and, under the cards, **Trial day emails**: one row per family. When a first trial day is 7 days away or less and the email has not gone, the greeting band says "Trial email to send". The Students list has the same chip, and the child's new-student checklist has a **Trial day email** line.
+1. **Where it is flagged.** On the office's Home, the **Trial students** card has a chip on each child ("email to send", "email not sent yet", "email sent") and, under the cards, **Trial day emails**: one row per family. A family whose trial has started with no email sent is not listed: it is too late for it (23 December 2026). When a first trial day is 7 days away or less and the email has not gone, the greeting band says "Trial email to send". The Students list has the same chip, and the child's new-student checklist has a **Trial day email** line.
 2. **Write the email.** Press **Write the email** on the family's row (or on the checklist line). It opens filled in for that family: one email for all the children on trial, with a line for each child's class, days and time or note, then each child's timetable for the trial days. **To** holds the parents' addresses from the family.
 3. **Change anything.** The changes are for this family only. **What the family gets** shows the email as it will look. Words in [square brackets] are a gap to fill: the email cannot go to the family until it is filled in or taken out.
 4. **Send a test to me** sends it to your own address first, marked as a test. **Send to the family** puts it in the outbox; it leaves admin@ within five minutes, and each child's checklist line turns green with the date and the address. If a colleague has sent the email, or moved the trial, since you opened the window, **Send** stops and says so: close the window and open it again.
@@ -258,7 +259,7 @@ The photo at the top of the window is the one the registers, the student list, E
 ### Billing
 
 - **Legacy student (last year's price)**: a returning student who keeps last year's Early Bird price.
-- **New student (admission fee applies)**: the invoice builder adds the 10,000,000 admission fee while it is ticked. Untick it once an invoice carries the fee, or it lands on the next invoice too. Leave it unticked for the Global Program.
+- **New student (admission fee applies)**: the invoice builder adds the 10,000,000 admission fee while it is ticked (not on a trial day invoice). Untick it once an invoice carries the fee, or it lands on the next invoice too. Leave it unticked for the Global Program.
 - **Full-price Quarter 4**: ticked for anyone added since the 2026-2027 fee schedule came out. See [Fees, invoices and receipts](#/handbook/fees).
 - **Meals at PRA**: Yes, No, or not answered. One mark covers meals and snacks. It is also on the Students list as the **Meals** column (an amber outline until answered; **Meals not answered** filters them). It decides who is on the menu mailing list (parents_menu@) and whether meals start ticked on a new invoice. On 15 October 2026 every current student had an answer.
 
@@ -350,7 +351,7 @@ Lines the app works out from the records:
 | Expected end date | Optional; "None. Only for a student who will leave early." |
 | Family | In a family with parent names |
 | Parent email | An address that looks right |
-| On the Leads list | Linked to their lead (**Link**, or **Add to Leads** as Enrolled) |
+| On the Leads list | Linked to their lead (**Link**, or **Add to Leads**, as Trial for a Pending child and Enrolled for an Enrolled one) |
 | Admission fee | **New student** ticked, an invoice carrying the fee, or **No admission fee for this student** |
 | First invoice | An invoice in The Current, or **Billed outside The Current** |
 | Enrollment form | A form on Enrollments, or **Form kept on paper or by email** |

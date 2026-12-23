@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, Eye, LoaderCircle, Mail, RefreshCw, RotateCcw, Save } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
-import { listTemplates, mergeWording, saveTemplate, listMail, mailerStatus, withAge, retryMail, openMail, gmailLink, DEFAULT_TEMPLATES, MAIL_KINDS, MAIL_STATUS } from '../lib/mail'
+import { listTemplates, mergeWording, saveTemplate, listMail, mailerStatus, withAge, retryMail, mayHaveGone, MAY_HAVE_GONE, openMail, gmailLink, DEFAULT_TEMPLATES, MAIL_KINDS, MAIL_STATUS } from '../lib/mail'
 import { fmtMoment } from '../lib/leads'
 import { useL } from '../components/newsletter/bits'
 import { FamilyTab, OfficeTab, TrialTab, MailerLine } from '../components/mail/MailParts'
@@ -122,7 +122,7 @@ function Outbox({ L, lang, toast }) {
   }, [limit])
 
   if (!state) return <Spinner />
-  const retry = async (r) => { try { await retryMail(r.id); toast(L('It goes within five minutes.', 'Email sẽ đi trong vòng năm phút.')); load() } catch (e) { toast.error(e.message) } }
+  const retry = async (r) => { if (mayHaveGone(r) && !confirm(L(MAY_HAVE_GONE.en, MAY_HAVE_GONE.vi))) return; try { await retryMail(r.id); toast(L('It goes within five minutes.', 'Email sẽ đi trong vòng năm phút.')); load() } catch (e) { toast.error(e.message) } }
   const see = async (r) => { try { await openMail(r.id) } catch (e) { toast.error(e.message) } }
   const needle = q.trim().toLowerCase()
   const f = FILTERS.find((x) => x.id === filter) || FILTERS[0]

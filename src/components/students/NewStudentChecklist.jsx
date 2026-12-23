@@ -7,7 +7,7 @@ import { useToast } from '../../lib/toast'
 import { isEnrolled } from '../../lib/studentRecords'
 import { checklistFor, onboardingOf, setStep, closeChecklist, parentEmails, ChecklistSetupError } from '../../lib/onboarding'
 import { whoName } from '../../lib/todos'
-import { fmtDay, todayIso } from '../../lib/leads'
+import { fmtDay, labelOf, stageForStudent, STAGES, todayIso } from '../../lib/leads'
 import { familyNameFor } from '../../lib/families'
 import SupplyCheckModal from './SupplyCheckModal'
 import { TrialEmailModal } from './TrialEmail'
@@ -86,13 +86,13 @@ export default function NewStudentChecklist({ student, record = student, ctx, me
       family: fam?.name || familyNameFor([record]), email: emails.join(', '), phone: fam?.phone || record.parent_phone || '',
       children: [record.full_name, record.dob ? `(b. ${fmtDay(record.dob)})` : ''].filter(Boolean).join(' '), kids: 1,
       program: record.program === 'global' ? 'global' : record.level === 'Nursery' ? 'nursery' : 'year', source: 'other',
-      first_contact: todayIso(), stage: 'enrolled', owner: '', next_step: '', follow_up: '', archived: false,
+      first_contact: todayIso(), stage: stageForStudent(record), owner: '', next_step: '', follow_up: '', archived: false,
       notes: t('obLeadAddedNote', { date: fmtDay(todayIso()) }), created_by: by, updated_by: by,
     })
     const row = await db.students.patch(record.id, { lead_id: lead.id })
     if (!('lead_id' in row)) throw new ChecklistSetupError('lead_id')
     return row
-  }, t('obLeadAdded'))
+  }, t('obLeadAdded', { stage: labelOf(STAGES, stageForStudent(record), lang) }))
 
   const act = (line, a) => {
     const key = `${line.id}:${a}`

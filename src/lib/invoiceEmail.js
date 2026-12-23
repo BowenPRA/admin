@@ -15,6 +15,8 @@ export function invoiceFilename(inv) {
  * no "any questions" line. Signed Palm River Academy English Center, like
  * every email from admin@ (the PDF header has the company's name instead,
  * from the settings; the emails did not change with it on 11 November 2026).
+ * A cash-only invoice (the builder's "Cash only", with the bank details still off) says nothing
+ * about a bank transfer: no account and no screenshot (Bowen, 23 December 2026).
  */
 export function emailTemplate(inv, fees) {
   const vi = inv.lang === 'vi'
@@ -22,6 +24,7 @@ export function emailTemplate(inv, fees) {
   const period = inv.period_label
   const due = fmtDate(inv.due_date, inv.lang)
   const b = fees.bank
+  const cash = !!inv.inputs?.cashOnly && !inv.doc.flags?.bank
   const subject = vi
     ? `Thông báo học phí ${period}, năm học ${inv.school_year} - ${inv.student_names}`
     : `Fee announcement for ${period}, academic year ${inv.school_year} - ${inv.student_names}`
@@ -32,14 +35,14 @@ Palm River Academy xin gửi thông báo học phí ${period}, năm học ${inv.
 
 Tổng thanh toán: ${fmt(total)} VNĐ
 Hạn thanh toán: ${due}
-
+${cash ? '' : `
 Thông tin chuyển khoản:
   Tên chủ tài khoản: ${b.holder}
   Số tài khoản: ${b.number}
   Ngân hàng: ${b.branch} (SWIFT: ${b.swift})
 
 Phụ huynh chuyển tiền xong vui lòng chụp ảnh màn hình giao dịch thành công gửi lại cho trung tâm để đối chiếu.
-
+`}
 ${REFUND_NOTE.vi}
 
 Trân trọng,
@@ -50,14 +53,14 @@ Please find attached the fee announcement for ${period}, academic year ${inv.sch
 
 Total payment: ${fmt(total)} VND
 Due date: ${due}
-
+${cash ? '' : `
 Bank transfer details:
   Account holder: ${b.holder}
   Account number: ${b.number}
   Bank: ${b.branch} (SWIFT: ${b.swift})
 
 After transferring, please send us a screenshot of the successful payment so we can verify it.
-
+`}
 ${REFUND_NOTE.en}
 
 Kind regards,

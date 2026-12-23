@@ -12,7 +12,7 @@ import { plain, scanSections, splitSections } from './markdown'
 // password, key or token, only where it is kept and who holds it.
 export const CHAPTERS = [
   { id: 'start-here', file: '01-start-here', title: 'Start here', blurb: 'What this handbook is, the five rules that matter most, and your first week.', updated: '2026-10-24' },
-  { id: 'the-year', file: '02-the-year', title: 'The year at PRA', blurb: 'Quarters, invoice runs, report periods, events, and the move to a new academic year.', updated: '2026-10-24' },
+  { id: 'the-year', file: '02-the-year', title: 'The year at PRA', blurb: 'Quarters, invoice runs, report periods, events, and the move to a new academic year.', updated: '2026-12-23' },
   { id: 'the-current', file: '03-the-current', title: 'The Current, tab by tab', blurb: 'Signing in, roles, and what every page is for.', updated: '2026-12-23' },
   { id: 'fees', file: '04-fees-and-invoices', title: 'Fees, invoices and receipts', blurb: 'The fee rules, how an invoice is made and sent, payments, receipts, proof and exports.', updated: '2026-12-23' },
   { id: 'students', file: '05-students-and-enrollment', title: 'Students, families and enrollment', blurb: 'From an enquiry to a complete student record: leads, forms, statuses, trial students, IDs, documents, the checklist, incident reports.', updated: '2026-12-23' },
@@ -28,7 +28,7 @@ export const CHAPTERS = [
   { id: 'claude', file: '15-working-with-claude', title: 'Working with Claude', blurb: 'How the work gets done: sessions, skills, memory, agents and routines; what Claude may and may not do.', updated: '2026-10-24' },
   { id: 'rules', file: '16-rules-and-wording', title: 'Rules and wording', blurb: 'The standing rules: never "school", one-page reports, plain copy, natural Vietnamese, and the rest.', updated: '2026-10-24' },
   { id: 'open', file: '17-known-problems', title: 'Known problems and open items', blurb: 'What is fragile, what is unfinished, and what to watch.', updated: '2026-12-23' },
-  { id: 'glossary', file: '18-glossary-and-people', title: 'Glossary and who is who', blurb: 'The words used here and the people behind the names.', updated: '2026-11-11' },
+  { id: 'glossary', file: '18-glossary-and-people', title: 'Glossary and who is who', blurb: 'The words used here and the people behind the names.', updated: '2026-12-23' },
   { id: 'updating', file: '19-keeping-this-handbook', title: 'Keeping this handbook up to date', blurb: 'How a chapter is changed and when to go through it.', updated: '2026-10-20' },
   { id: 'lessons', file: '20-lessons', title: 'Lessons', blurb: 'How teachers ask for a lesson or a game from the book pages, what comes back, the statuses, and running the queue.', updated: '2026-12-23' },
 ]

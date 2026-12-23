@@ -57,7 +57,7 @@ Paste the new `the-current-mailer.gs` over the old one in `Code.gs` and save. Th
 - **Emoji arrive as rows of "�" or "?".** The Gmail service is not switched on (step 2). Add it, then run `check`: its test email has a pumpkin and a flag in it.
 
 - **The Outbox says the mailer has not checked in for a while.** Open the project, then **Executions** (the list icon). Each run is listed, and a failed run shows the error. "answered 401" or "Not allowed" means `SUPABASE_KEY` or `MAILER_KEY` is wrong.
-- **An email shows "Sending did not finish".** The script took it but never said how it went. Look in admin@'s **Sent** before clicking **Send again**. It is never sent twice by itself.
+- **An email shows "Sending did not finish".** The script took it but never said how it went. Look in admin@'s **Sent** before clicking **Send again**. It is never sent twice by itself. When it is a newsletter, Seth and Bowen also get an email about it.
 - **Google's daily limit.** A Workspace account can send to about 1,500 recipients a day from a script. A Google Group counts as one recipient, so the newsletters use very little of it.
 - **Removing it.** **Triggers** → the three dots → **Delete trigger**. Emails then wait in the Outbox, as when it is paused.
 

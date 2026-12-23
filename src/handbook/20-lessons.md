@@ -31,7 +31,7 @@ The form is one screen (rebuilt 10 November 2026). Only the class and one thing 
 4. **What do you want?** One box for the teacher's own words, in English or Vietnamese: what the lesson should do, what the class finds hard, what to include or avoid. It replaces the key words / finds hard / ideas / avoid boxes of the first form; requests that have those still show them.
 5. **Teaching date** (optional) and **lesson length** (game length for a game).
 
-**Save as draft** keeps it out of the queue. **Send** puts it in the queue. The teaching date decides where it sits in the queue, so give one when you know it.
+**Save as draft** keeps it out of the queue. **Send** puts it in the queue. The teaching date decides where it sits in the queue, so give one when you know it. Closing the form without saving (a click beside it, Escape or the cross) asks first when something was filled in.
 
 ### Books and pictures
 
@@ -43,7 +43,7 @@ The form is one screen (rebuilt 10 November 2026). Only the class and one thing 
 
 ### What is saved
 
-The pages are saved on the request exactly as ticked, in `source.book_pages`: one entry per book and section, such as `{ "book_id": "wb-y7-science", "unit": "3", "section": "3.5", "pages": [59, 60, 61, 62] }` (printed page numbers; a whole unit has an empty section). The first entry is also written to the single `book_id`, `unit`, `section` and `pages` fields that older requests and the builder's script read. The teacher's words are `details.instructions`, the game `details.game_type`. A lesson saves `wants` as slides, a game as game.
+The pages are saved on the request exactly as ticked, in `source.book_pages`: one entry per book and section, such as `{ "book_id": "wb-y7-science", "unit": "3", "section": "3.5", "pages": [59, 60, 61, 62] }` (printed page numbers; a whole unit has an empty section). The first entry is also written to the single `book_id`, `unit`, `section` and `pages` fields, which are all that requests from before 10 November 2026 have. The builder's script reads every entry (since 23 December 2026). The teacher's words are `details.instructions`, the game `details.game_type`. A lesson saves `wants` as slides, a game as game.
 
 ## About this class
 
@@ -138,7 +138,7 @@ Each status has its own colour, on the pill, the row's left edge and the buttons
 
 | Status | What it means |
 |---|---|
-| **Draft** | Saved but not sent, so not in the queue. It is under **My requests** for the person who made it; the office and Seth and Bowen can open it from its link, but no tab lists it for them. Other teachers cannot see it. |
+| **Draft** | Saved but not sent, so not in the queue. It is under **My requests** for the person who made it, and in the **Drafts** tab for the office and head teachers. Other teachers cannot see it. |
 | **Sent** | In the queue, not started. You can still change or cancel it. If someone starts on it while you are changing it, your change is saved and the page asks you to write a message. |
 | **Building** | The lesson is being made. |
 | **Question for you** | The builder asked something. Your answer sends the request back to them. The office sees this as "Waiting on the teacher". |
@@ -154,7 +154,7 @@ Each status has its own colour, on the pill, the row's left edge and the buttons
 
 ## The office's view
 
-Office accounts and head teachers open on the **Queue**, with tabs **To build** (sent and changes asked), **Building**, **Questions**, **Ready to check** and **Done**, sorted by teaching date and then number. Those with classes of their own switch to **My classes** with the button above the list.
+Office accounts and head teachers open on the **Queue**, with tabs **To build** (sent and changes asked), **Building**, **Questions**, **Ready to check**, **Done** and **Drafts** (saved but not sent, by anyone), sorted by teaching date and then number. Cancelled requests have no tab. Those with classes of their own switch to **My classes** with the button above the list.
 
 In a request window the office can set any status, **Fill in the links** by hand (when a lesson was made outside the script) and **Ask the teacher a question**, which sets Question for you.
 
@@ -173,5 +173,5 @@ It signs in with the triage login, like `the_current_todos.py`, and can read req
 > **Ask Claude:** "Build lesson request 12."
 
 - Claude reads the requests in teaching-date order, asks the teacher (through the request) when something it needs is missing, builds the pack, and sets Ready to check with the links. The teacher approves it; Claude never sets Done.
-- The book catalogue (Workbooks and Learner's Books) comes from the shared drive's ACADEMIC/CURRICULUM/Workbooks folder; see [Books and pictures](#/handbook/lessons?s=books-and-pictures). A request can name pages from more than one book and section (`source.book_pages`); until the builder's script reads that list, check the request window, which shows every page.
+- The book catalogue (Workbooks and Learner's Books) comes from the shared drive's ACADEMIC/CURRICULUM/Workbooks folder; see [Books and pictures](#/handbook/lessons?s=books-and-pictures). A request can name pages from more than one book and section (`source.book_pages`); the builder's script shows each section with its book and pages, and what is built covers all of them. The lesson folder is named after the first.
 - Teachers get an email when their lesson is ready and when Claude asks them something, and the queue address gets one when a request comes in or changes are asked ([Emails](#/handbook/lessons?s=emails)). Until the emails file has run, tell teachers to look at the Lessons tab.

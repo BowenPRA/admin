@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest'
 import { DEFAULT_FEES as FEES, DEFAULT_CALENDAR as CAL, periodInfo } from '../src/lib/fees.js'
 import {
   annualTuition, billedDays, buildDocument, defaultStudentOptions, docTotals, keepBilled, orderedStudents, recomputeRow,
-  sectionBilled, smartDueDate, studentCost, withStudentChoice,
+  newStudentFeeForPlan, sectionBilled, smartDueDate, studentCost, withStudentChoice,
 } from '../src/lib/pricing.js'
+import { fmtDate } from '../src/lib/money.js'
 
 const M = 1_000_000
 let n = 0
@@ -150,14 +151,64 @@ describe('admission fee', () => {
     expect(opts({ is_new: true, program: 'global' }).newStudentFee).toBe(false)
     expect(opts({ is_new: false, program: 'regular' }).newStudentFee).toBe(false)
   })
+  it('starts unticked on a trial day: two days are 2 × 1.6 = 3.2 million, not 13.2; it can still be ticked', () => {
+    const s = { id: 'new', full_name: 'Test New', level: 'Year 3', program: 'regular', is_new: true }
+    const e = { student: s, opts: { ...defaultStudentOptions(s, FEES, CAL, { periodId: 'custom', plan: 'trial' }), meals: false, trialDays: 2 } }
+    const bill = (x) => total(doc({ plan: 'trial', periodId: 'custom', students: [x] }))
+    expect(bill(e)).toBe(3.2 * M)
+    expect(bill({ ...e, opts: { ...e.opts, newStudentFee: true } })).toBe(13.2 * M)
+  })
+  it('bills no meals for a child added after Trial day only was chosen: a trial day includes its meal', () => {
+    const s = { id: 'new', full_name: 'Test New', level: 'Year 3', program: 'regular', is_new: true, meals: true }
+    const opts = (plan) => defaultStudentOptions(s, FEES, CAL, { periodId: 'custom', plan })
+    expect([opts('trial').meals, opts('quarterly').meals]).toEqual([false, true])
+    // Two days, with their dates picked: 2 × 1.6 = 3.2 million, no 2 × 80,000 for meals.
+    expect(total(doc({ plan: 'trial', periodId: 'custom', students: [{ student: s, opts: { ...opts('trial'), trialDays: 2, mealDays: 2 } }] }))).toBe(3.2 * M)
+  })
+  it('follows the plan in and out of Trial day only', () => {
+    const e = (is_new, newStudentFee, program = 'regular') => ({ student: { is_new, program }, opts: { newStudentFee } })
+    expect(newStudentFeeForPlan(e(true, true), 'quarterly', 'trial')).toBe(false)
+    expect(newStudentFeeForPlan(e(true, false), 'trial', 'quarterly')).toBe(true)
+    expect(newStudentFeeForPlan(e(false, false), 'trial', 'quarterly')).toBe(false)
+    expect(newStudentFeeForPlan(e(true, false, 'global'), 'trial', 'weekly')).toBe(false)
+    expect(newStudentFeeForPlan(e(false, true), 'trial', 'quarterly')).toBe(true) // ticked by hand on the trial
+    // Between two other plans, and on the same plan again, the box stays as it is.
+    expect(newStudentFeeForPlan(e(true, false), 'quarterly', 'earlyBird')).toBe(false)
+    expect(newStudentFeeForPlan(e(true, true), 'trial', 'trial')).toBe(true)
+  })
 })
 
 describe('discounts', () => {
-  it('a free place that also gets the sibling discount is free, not below zero', () => {
+  it('a free place that also gets the sibling discount by hand is free, not below zero', () => {
     const a = kid('Year 3'), b = kid('Kindergarten', { opts: { extraDiscountPct: 100 } })
-    const d = doc({ students: [a, b] })
+    const d = doc({ students: [a, b], siblingStudentId: b.student.id })
+    expect(rowOf(d, a).meta.discountPct).toBe(0)
     expect(rowOf(d, b).cells.q1).toBe(0)
     expect(total(d)).toBe(56 * M)
+  })
+  it('a free place does not take the sibling discount: it goes to the next cheapest', () => {
+    // Quarter 1: Year 8 61M, Year 3 56M × 0.95 = 53.2M, Kindergarten free. Before: 61 + 56 = 117M.
+    const y8 = kid('Year 8'), y3 = kid('Year 3'), free = kid('Kindergarten', { opts: { extraDiscountPct: 100 } })
+    const d = doc({ students: [free, y3, y8] })
+    expect([y8, y3, free].map((e) => rowOf(d, e).meta.discountPct)).toEqual([0, 5, 100])
+    expect([y8, y3, free].map((e) => rowOf(d, e).cells.q1)).toEqual([61 * M, 53.2 * M, 0])
+    expect(total(d)).toBe(114.2 * M)
+    // The same with a full-year price of 0 typed for Nursery, and with two children only: 56 × 0.95.
+    expect(total(doc({ students: [y3, kid('Nursery', { opts: { tuitionOverride: 0 } })] }))).toBe(53.2 * M)
+    // Full year, Early Bird: 168 × 0.95 = 159.6M. Installments of it, 60% now: 95.76M.
+    expect(total(doc({ plan: 'earlyBird', periodId: 'year', students: [y3, free] }))).toBe(159.6 * M)
+    expect(total(doc({ plan: 'split', splits: [{ pct: 60 }, { pct: 40 }], billSplit: 0, students: [y3, free] }))).toBe(95.76 * M)
+    // Weekly, 4 weeks at 4.5M = 18M, the other child at a rate of 0: 18 × 0.95 = 17.1M.
+    expect(total(doc({ plan: 'weekly', periodId: 'custom', students: [kid('Year 3', { opts: { weeks: 4 } }), kid('Year 1', { opts: { weeks: 4, weeklyRate: 0 } })] }))).toBe(17.1 * M)
+    // Upper Secondary with the pathway free and Acellus billed: 27.5 + 56 × 0.95 = 80.7M.
+    expect(total(doc({ students: [y3, kid('Upper Secondary', { program: 'hybrid', opts: { extraDiscountPct: 100 } })] }))).toBe(80.7 * M)
+  })
+  it('a large discount short of free still takes it, and with every place free nobody does', () => {
+    // Kindergarten at 90% off: 44M less 95% is 2.2M. Year 3 pays its 56M in full.
+    expect(total(doc({ students: [kid('Year 3'), kid('Kindergarten', { opts: { extraDiscountPct: 90 } })] }))).toBe(58.2 * M)
+    const d = doc({ students: [kid('Year 3', { opts: { extraDiscountPct: 100 } }), kid('Kindergarten', { opts: { tuitionOverride: '0' } })] })
+    expect(total(d)).toBe(0)
+    expect(tuition(d).columns.some((c) => c.key === 'disc')).toBe(false)
   })
   it('passes over a child billed for the Acellus fee alone', () => {
     const u = kid('Upper Secondary', { program: 'independent', opts: { includePathway: false } })
@@ -253,5 +304,20 @@ describe('periods and due dates', () => {
   it('the schedule price of a student', () => {
     expect(annualTuition({ level: 'Year 3', q4_full: true }, 'quarterly', FEES)).toBe(224 * M)
     expect(annualTuition({ level: 'Year 3', program: 'none' }, 'quarterly', FEES)).toBe(0)
+  })
+})
+
+describe('the deadlines in Settings', () => {
+  it('have no Semester 2 date, and settings saved with one still work the same', () => {
+    expect(Object.keys(FEES.deadlines)).toEqual(['earlyBird', 'standard', 'q1', 'q2', 'q3', 'q4'])
+    const older = { ...FEES, deadlines: { ...FEES.deadlines, semester2: '2026-12-10' } }
+    const inputs = { lang: 'en', periodId: 'sem2', plan: 'quarterly', billQuarters: ['q3', 'q4'], students: [kid('Year 3')] }
+    expect(smartDueDate(inputs, older, '2026-12-01')).toBe('2026-12-17')
+    expect(docTotals(buildDocument(inputs, older, CAL)).total).toBe(84 * M)
+    // No payments listed: halves, the second due with Quarter 3.
+    for (const fees of [FEES, older]) {
+      const cols = tuition(buildDocument({ ...inputs, plan: 'split', splits: [], billSplit: 0 }, fees, CAL)).columns.map((c) => c.label)
+      expect(cols.find((l) => l.startsWith('Payment 2'))).toContain(fmtDate('2026-12-17', 'en'))
+    }
   })
 })

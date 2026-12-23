@@ -119,7 +119,7 @@ const lowCols = (T, lang) => [
   { label: T('studentCol'), w: 'minmax(0,1fr)', cell: (x) => <><b className="text-slate-800">{nameOf(x.s)}</b>{x.s.nickname && <span className="text-slate-400">  {x.s.full_name}</span>}</> },
   { label: T('yearGroup'), w: '26mm', className: 'text-slate-600', cell: (x) => x.s.level },
   { label: T('rate'), w: '14mm', right: true, className: 'font-bold text-amber-600', cell: (x) => `${x.rate}%` },
-  { label: T('absent'), w: '13mm', right: true, className: 'font-bold text-red-700', cell: (x) => x.absences },
+  { label: T('absences'), w: '17mm', right: true, className: 'font-bold text-red-700', cell: (x) => x.absences },
   { label: T('late'), w: '11mm', right: true, cell: (x) => <span className={x.late ? 'text-amber-700' : 'text-slate-300'}>{x.late}</span> },
   { label: T('absentOn'), w: '92mm', className: 'pl-[5mm] text-slate-600', cell: (x) => dateList(x.absentOn, lang) },
 ]
@@ -150,7 +150,7 @@ function Legend({ T, view }) {
 function Overview({ h, T, lang, sum, period, homeroomOf }) {
   const shown = sum.groups.filter((x) => x.students.length)
   const anyMissing = shown.some((x) => x.unmarked)
-  const cols = `minmax(0,1fr) 13mm 44mm 13mm 11mm${anyMissing ? ' 15mm' : ''}`
+  const cols = `minmax(0,1fr) 13mm 40mm 17mm 11mm${anyMissing ? ' 15mm' : ''}`
   // Absences (red, from the baseline) and late arrivals (amber, above) per class day, or per month for the year.
   const bins = period.kind === 'year'
     ? sum.months.map((k) => {
@@ -168,7 +168,8 @@ function Overview({ h, T, lang, sum, period, homeroomOf }) {
         <SectionTitle>{T('byYearGroup')}</SectionTitle>
         <div className="ps-thead grid items-end" style={{ gridTemplateColumns: cols, height: mm(H.tableHead) }}>
           <span>{T('yearGroup')}</span><span className="text-right">{T('studentsCol')}</span><span className="pl-[3mm]">{T('attendanceRate')}</span>
-          <span className="text-right">{T('absent')}</span><span className="text-right">{T('late')}</span>{anyMissing && <span className="text-right">{T('notMarked')}</span>}
+          {/* Traveling days, A(T), are in this column too, so it is not headed Absent like the registers' (Bowen, 23 December 2026). */}
+          <span className="text-right">{T('absences')}</span><span className="text-right">{T('late')}</span>{anyMissing && <span className="text-right">{T('notMarked')}</span>}
         </div>
         {shown.map((x) => (
           <div key={x.g} className="ps-row grid items-center" style={{ gridTemplateColumns: cols, height: mm(H.tableRow) }}>
