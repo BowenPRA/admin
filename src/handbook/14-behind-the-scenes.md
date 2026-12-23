@@ -109,7 +109,7 @@ The Current keeps its data at **Supabase**, a database service on the internet. 
 | adm_enrollment_private | The private part of each form: ID numbers, documents, signature |
 | adm_todos | The To-Do tab's tasks |
 | adm_newsletters, adm_newsletter_parts, adm_newsletter_views | The Newsletter tab, live since 16 October 2026: issues, their parts, page-open counts |
-| adm_mail_queue | The outbox: every email The Current sends (form thank-yous and alerts, scheduled newsletters, notes to Seth and Bowen), with how it went |
+| adm_mail_queue | The outbox: every email The Current sends (form thank-yous and alerts, scheduled newsletters, the Early Years reminder, notes to Seth and Bowen), with how it went |
 | adm_mail_templates | The thank-you wording and who gets the alerts, edited under **Office** → **Emails** |
 | adm_mailer_key | One row: the mailer's key. Nobody can read it except in the SQL Editor |
 | adm_signatures | One signature per member of staff (**Setup** → **Signatures**, since 23 October 2026), as a PNG inside the row; office accounts and head teachers read all, a teacher only their own |
@@ -382,6 +382,7 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 - Its three settings are **Script Properties** in the project: the database address, the public key, and the mailer's own key (`MAILER_KEY`, printed by the SQL file). The mailer's key is private.
 - **Is it running?** **Office** → **Emails** → **Outbox** says when it last checked in. Office accounts also see a line on Home when emails are waiting and it has not checked in for 20 minutes.
 - Nothing is ever sent twice by itself. If a run took an email and never reported, the email shows "Sending did not finish": look in admin@'s Sent before **Send again**, which asks you whether you have. When that email is a newsletter, Seth and Bowen get an email about it, as for the other ways a newsletter can fail (since 23 December 2026).
+- **The Early Years reminder** (23 December 2026, `supabase/updates-2026-12-23-ey-reminder.sql`) has no timetable of its own: each time the mailer checks in, the database looks whether a reminder is due and writes it to the outbox. It uses no Claude. It takes the class days from the calendar saved in **Settings**, and until one is saved from a copy of this year's calendar inside that file, so save the new year's calendar in Settings each summer. Its list of questions is a copy of the one in `src/lib/newsletter/eyQuestions.js`; `tests/database-rules.test.js` fails when either copy is out of step.
 - The Google Cloud project above is a separate thing: The Current uses it only to save drafts. Sending is the mailer's.
 
 ### The triage's login

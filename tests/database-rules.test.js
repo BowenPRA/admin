@@ -9,6 +9,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { DEFAULT_CALENDAR } from '../src/lib/fees.js'
+import { isClassDay } from '../src/lib/studentDates.js'
+import { EY_CLASSES, EY_FORMS, quarterWeeks } from '../src/lib/newsletter/eyQuestions.js'
 
 const PGLITE = join(homedir(), 'learn', 'node_modules', '@electric-sql', 'pglite', 'dist')
 const here = existsSync(join(PGLITE, 'index.js'))
@@ -124,7 +127,7 @@ describe.skipIf(!here)('database rules', () => {
   }, 240000)
 
   it('the newest files run twice', async () => {
-    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
+    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql', 'updates-2026-12-23-ey-reminder.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
     expect((await db.query(`select count(*)::int n from adm_mail_queue where kind = 'notice' or subject ~* 'zz'`)).rows[0].n).toBe(0)
     expect((await db.query(`select count(*)::int n from adm_students where full_name like 'Zz%'`)).rows[0].n).toBe(0)
   }, 60000)
@@ -314,5 +317,106 @@ describe.skipIf(!here)('database rules', () => {
     await due()
     expect(await notices()).toHaveLength(2)
     await db.exec(`delete from adm_mail_queue where kind in ('newsletter', 'notice', 'trial_family')`)
+  })
+
+  // supabase/updates-2026-12-23-ey-reminder.sql: who is reminded, on which day, and only once.
+  describe('the Early Years reminder', () => {
+    /** Runs `fn` with made-up Early Years teachers, then takes everything back. */
+    const early = async (fn) => {
+      await db.exec('begin')
+      try {
+        await db.exec(`update adm_teachers set active = false; delete from adm_mail_queue;
+          insert into adm_teachers (email, name, title, role, subjects, homeroom_groups, active) values
+          ('nur@pra.edu.vn', 'Nur', 'Ms.', 'teacher', array['communication:Nursery','math:Nursery','understanding_world:Nursery','physical:Nursery','expressive_arts:Nursery'], array['Nursery'], true),
+          ('kin@pra.edu.vn', 'Kin', 'Ms.', 'teacher', array['communication:Kindergarten','math:Kindergarten','understanding_world:Kindergarten','physical:Kindergarten','expressive_arts:Kindergarten'], array['Kindergarten'], true),
+          ('eng@pra.edu.vn', 'Eng', 'Ms.', 'teacher', array['applied_english:Nursery','applied_english:Kindergarten'], '{}', true),
+          ('cook@pra.edu.vn', 'Cook', 'Mr.', 'teacher', array['cooking:Nursery','cooking:Kindergarten'], array['*'], true),
+          ('gone@pra.edu.vn', 'Gone', 'Mr.', 'teacher', array['math:Nursery'], array['Nursery'], false)`)
+        await fn()
+      } finally { await db.exec('rollback') }
+    }
+    const at = async (t) => (await db.query('select adm_ey_remind($1::timestamptz) n', [`${t}+07`])).rows[0].n
+    const mails = async () => (await db.query(`select to_addr a, subject s, body b, html h from adm_mail_queue where kind = 'ey_reminder' order by created_at, to_addr`)).rows
+    const answer = (week, cls, q, text = 'Counting to ten.', quarter = 3) => db.query(`insert into adm_ey_answers (school_year, quarter, week, class_key, question, answer) values ('2026-2027', $1, $2, $3, $4, $5)`, [quarter, week, cls, q, text])
+    const all = async (week, skip = () => false) => { for (const c of Object.keys(EY_FORMS)) for (const s of EY_FORMS[c]) if (!skip(c, s.key)) await answer(week, c, `${s.key}.1`) }
+
+    it('knows the same class days as The Current, every day of the year', async () => {
+      const { rows } = await db.query(`select to_char(g, 'YYYY-MM-DD') d, adm_class_day(g::date) c from generate_series('2026-07-27'::date, '2027-06-20'::date, interval '1 day') g`)
+      expect(rows.filter((r) => r.c).map((r) => r.d)).toEqual(rows.filter((r) => isClassDay(DEFAULT_CALENDAR, r.d) && DEFAULT_CALENDAR.quarters.some((q) => q.start <= r.d && r.d <= q.end)).map((r) => r.d))
+      expect(rows.filter((r) => r.c).length).toBeGreaterThan(170)
+    })
+    it('asks for the same sections as the page, Cooking once', async () => {
+      const { rows } = await db.query('select class_key, year_group, section, en, vi, area, shared from adm_ey_sections() order by n')
+      const page = Object.values(EY_CLASSES).flatMap((c) => EY_FORMS[c.key].filter((s) => !s.shared || c.key === 'nursery')
+        .map((s) => ({ class_key: c.key, year_group: c.yearGroup, section: s.key, en: s.en, vi: s.vi, area: s.area === 'skills' ? null : s.area, shared: !!s.shared })))
+      expect(rows).toEqual(page)
+    })
+    it('goes on Thursday at 15:00 to each person, naming their own sections, once', () => early(async () => {
+      await all(1, (c, s) => (c === 'nursery' && ['math', 'reminders'].includes(s)) || s === 'applied_english' || s === 'cooking')
+      expect([await at('2027-01-07 14:59'), await at('2027-01-06 15:05'), await at('2027-01-08 15:05')]).toEqual([0, 0, 0])
+      expect(await at('2027-01-07 15:02')).toBe(3)
+      const m = await mails()
+      expect(m.map((x) => [x.a, x.s])).toEqual([
+        ['cook@pra.edu.vn', 'Early Years newsletter: 1 section still to answer today'],
+        ['eng@pra.edu.vn', 'Early Years newsletter: 2 sections still to answer today'],
+        ['nur@pra.edu.vn', 'Early Years newsletter: 2 sections still to answer today']])
+      expect(m[0].b).toContain('Nursery: Cooking (both classes)')
+      expect(m[0].b).toContain('Nấu ăn (cả hai lớp)')
+      expect(m[1].b).toContain('Nursery: Applied English\nKindergarten: Applied English')
+      expect(m[2].b).toContain('Nursery: Numbers & Reasoning, Reminders\n')
+      expect(m[2].b).not.toContain('Kindergarten')
+      expect(m[2].h).toContain('href="https://current.pra.edu.vn/#/newsletter/questions?q=3&amp;w=1&amp;c=nursery"')
+      expect([await at('2027-01-07 15:07'), await at('2027-01-07 16:59')]).toEqual([0, 0])
+    }))
+    it('tells Seth the next morning what is still missing, or says nothing', () => early(async () => {
+      await all(1, (c, s) => c === 'nursery' && ['math', 'cooking'].includes(s)) // Cooking is written under Kindergarten: enough for both
+      expect(await at('2027-01-08 07:55')).toBe(0)
+      expect(await at('2027-01-08 08:01')).toBe(1)
+      const [m] = await mails()
+      expect(m.a).toBe('seth@pra.edu.vn')
+      expect(m.b).toContain('still have no answer:\n\nNursery (Ms. Nur): Numbers & Reasoning\n\nOpen')
+      expect(await at('2027-01-08 08:06')).toBe(0)
+      await all(2)
+      expect([await at('2027-01-14 15:00'), await at('2027-01-15 08:00')]).toEqual([0, 0])
+    }))
+    it('goes on Wednesday when Friday has no classes, and never in a break', () => early(async () => {
+      expect([await at('2027-04-15 15:00'), await at('2027-04-14 15:00') > 0]).toEqual([0, true])
+      expect(await at('2027-04-15 08:00')).toBe(1)
+      for (const d of ['2026-12-24', '2026-12-31', '2027-02-04', '2027-02-11', '2027-04-29', '2027-07-01']) expect(await at(`${d} 15:00`)).toBe(0)
+    }))
+    it('counts the week as the newsletter does', () => early(async () => {
+      for (const quarter of [3, 4]) {
+        for (const w of quarterWeeks(DEFAULT_CALENDAR, quarter)) {
+          const days = [0, 1, 2, 3, 4].map((i) => new Date(Date.parse(w.monday) + i * 864e5).toISOString().slice(0, 10)).filter((d) => d >= w.from && d <= w.to && isClassDay(DEFAULT_CALENDAR, d))
+          if (days.length < 2) continue
+          expect(await at(`${days.at(-2)} 15:00`)).toBeGreaterThan(0)
+          expect((await db.query(`select extra ->> 'key' k from adm_mail_queue where kind = 'ey_reminder' order by (extra ->> 'quarter')::int desc, (extra ->> 'week')::int desc limit 1`)).rows[0].k).toBe(`2026-2027 q${quarter} w${w.week} ask`)
+        }
+      }
+    }), 60000)
+    it('stays quiet once the issue is out, when it is switched off, and when the mailer was late', () => early(async () => {
+      expect(await at('2027-01-07 17:00')).toBe(0)
+      await db.exec('savepoint a')
+      await db.exec(`insert into adm_newsletters (edition, issue_date, school_year, quarter, week, slug, status) values ('ey', '2027-01-08', '2026-2027', 3, 1, 'test-ey', 'published')`)
+      expect(await at('2027-01-07 15:00')).toBe(0)
+      await db.exec('rollback to a')
+      await db.exec(`update adm_mail_templates set data = data || '{"ey_reminder": {"on": false}}' where key = 'office'`)
+      expect(await at('2027-01-07 15:00')).toBe(0)
+      await db.exec(`update adm_mail_templates set data = data || '{"ey_reminder": {"on": true, "to": "someone@pra.edu.vn"}}' where key = 'office'`)
+      expect(await at('2027-01-08 08:00')).toBe(1)
+      expect((await mails())[0].a).toBe('someone@pra.edu.vn')
+    }))
+    it('hangs on the mailer checking in, and a fault in it never stops the emails that are waiting', () => early(async () => {
+      const key = (await db.query('select key from adm_mailer_key')).rows[0].key
+      await db.exec(`insert into adm_mail_queue (kind, to_addr, subject, html) values ('notice', 'x@pra.edu.vn', 'Waiting', 'x')`)
+      await db.exec(`create or replace function adm_ey_remind(p_now timestamptz default now()) returns int language plpgsql as $f$ begin insert into adm_mail_queue (kind, to_addr, subject, html) values ('ey_reminder', 'nur@pra.edu.vn', 'Ran', 'x'); return 1; end $f$`)
+      const due = async () => (await db.query('select adm_mailer_due($1) d', [key])).rows[0].d.jobs.map((j) => j.subject)
+      expect((await due()).sort()).toEqual(['Ran', 'Waiting']) // written and sent in the same check
+      await db.exec(`create or replace function adm_ey_remind(p_now timestamptz default now()) returns int language plpgsql as $f$ begin raise exception 'broken'; end $f$`)
+      expect(await due()).toContain('Waiting')
+    }))
+    it('nobody can start it from outside', async () => {
+      for (const who of ['nobody', 'stranger', 'teacher', 'office', 'head']) expect((await as(who, 'select adm_ey_remind(now())')).refused).toMatch(/permission denied/)
+    })
   })
 })

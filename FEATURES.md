@@ -98,8 +98,9 @@ One line per feature of The Current (current.pra.edu.vn), grouped as the sidebar
 | Lessons: the queue | Claude builds the packs and puts the links back on the request. | `src/components/lessons/RequestView.jsx` | 20 | teacher-lessons skill, C:/Users/sbowe/pra-triage/the_current_lessons.py |
 | Student logins (PRA Learn) | Make logins, print login cards, reset codes, per class. | `src/components/learn/StudentLogins.jsx`, `src/components/learn/LoginCards.jsx`, `src/lib/learn.js` | 20 | learn_accounts, learn-accounts function |
 | Results on a request | Students' results on PRA Learn for a lesson request. | `src/components/learn/LearnResults.jsx` | 20 | rpc learn_request_results |
+| Early Years reminder | Thursday 15:00 (Wednesday when Friday has no classes, never in a break): one email to each person with Early Years sections not answered; 8:00 the next morning, one to Seth if any still are. Switch and Seth's address under Emails > Office alerts. No Claude (23 Dec 2026). | `supabase/updates-2026-12-23-ey-reminder.sql`, `src/components/mail/MailParts.jsx` (OfficeTab) | 03, 14 | adm_ey_answers, adm_teachers, adm_mail_queue, Apps Script mailer |
 | Newsletter (teachers) `/newsletter` | Teachers see the page under Teaching; EY teachers get the questions. | `src/pages/newsletter/Newsletters.jsx` | 03 | adm_newsletters |
-| Early Years questions `/newsletter/questions` | Weekly Nursery and Kindergarten answers; Copy for the newsletter; By report area. | `src/pages/newsletter/EyQuestions.jsx`, `src/lib/newsletter/eyQuestions.js`, `src/lib/newsletter/eyAnswers.js` | 03 | adm_ey_answers, `supabase/updates-2026-10-22-ey-questions.sql` |
+| Early Years questions `/newsletter/questions` | Weekly Nursery and Kindergarten answers; Cooking is one answer for both classes (23 Dec 2026); Copy for the newsletter; By report area. | `src/pages/newsletter/EyQuestions.jsx`, `src/lib/newsletter/eyQuestions.js`, `src/lib/newsletter/eyAnswers.js` | 03 | adm_ey_answers, `supabase/updates-2026-10-22-ey-questions.sql` |
 
 ## Office
 

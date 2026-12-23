@@ -31,7 +31,9 @@ const q = (key, en, vi, hint = '', hintVi = '') => ({ key, en, vi, hint, hintVi 
 const FOCUS = { key: 'focus', emoji: '🌟', en: 'Weekly Learning Focus', vi: 'Trọng tâm học tập trong tuần', area: null,
   questions: [q('1', 'What was the main focus of learning this week?', 'Tuần này các bé học tập trung vào điều gì?', 'One or two sentences.', 'Một hai câu.')] }
 const APPLIED = (one, two) => ({ key: 'applied_english', emoji: '🗣', en: 'Applied English', vi: 'Tiếng Anh ứng dụng', area: 'applied_english', questions: [one, two] })
-const COOKING = { key: 'cooking', emoji: '🍳', en: 'Cooking', vi: 'Nấu ăn', area: 'cooking',
+// `shared`: Mr. Seth answers Cooking once for both classes (Bowen, 23 December 2026), so an
+// answer written under either class counts for, and shows under, both (holderOf below).
+const COOKING = { key: 'cooking', emoji: '🍳', en: 'Cooking', vi: 'Nấu ăn', area: 'cooking', shared: true,
   questions: [
     q('1', 'What did children prepare?', 'Các bé đã làm món gì?', 'If there was no cooking this week, say so.', 'Nếu tuần này không có giờ nấu ăn, ghi rõ như vậy.'),
     q('2', 'What English vocabulary and practical life skills were reinforced?', 'Các bé được củng cố những từ vựng tiếng Anh và kỹ năng sống nào?'),
@@ -134,6 +136,26 @@ export function writersOf(section, yearGroup, teachers) {
 /** How an answer is stored: 'communication.2'. */
 export const questionKey = (section, question) => `${section.key}.${question.key}`
 
+/** The sections both classes answer once, together. */
+const SHARED = new Set(EY_CLASS_KEYS.flatMap((ck) => EY_FORMS[ck].filter((s) => s.shared).map((s) => s.key)))
+
+/**
+ * Which class's saved answer a box shows and writes to. Its own, except in a shared section
+ * (Cooking): there the class's own answer if it has one (earlier weeks have two), otherwise the
+ * other class's, and a new answer is kept under Nursery. `has(classKey)` says whether that
+ * class has an answer to this question.
+ */
+export function holderOf(classKey, key, has) {
+  if (!SHARED.has(String(key).split('.')[0]) || has(classKey)) return classKey
+  return EY_CLASS_KEYS.find((ck) => ck !== classKey && has(ck)) || EY_CLASS_KEYS[0]
+}
+
+/** One class's answers, with those it shares: (key) => text. `textOf(classKey, key)` gives a saved answer. */
+export const classAnswers = (classKey, textOf) => (key) => textOf(holderOf(classKey, key, (ck) => !!String(textOf(ck, key) || '').trim()), key) || ''
+
+/** A section's heading in copied text: "🍳 Cooking | Nursery & Kindergarten" for a shared one, as in the newsletter. */
+export const copyHeading = (s) => `${s.emoji} ${s.en}${s.shared ? ` | ${EY_CLASS_KEYS.map((ck) => EY_CLASSES[ck].name).join(' & ')}` : ''}`
+
 /** The report area's name on the Early Years report ('skills' = the learner skills); `short` takes the scores table's label where there is one. */
 export function areaName(area, reportSettings, lang = 'en', short = false) {
   if (!area) return ''
@@ -181,7 +203,7 @@ export function answersText(classKey, get, title = '') {
   const form = EY_FORMS[classKey] || []
   const blocks = form.map((s) => {
     const lines = s.questions.map((qq) => String(get(questionKey(s, qq)) || '').trim()).filter(Boolean)
-    return lines.length ? `${s.emoji} ${s.en}\n${lines.join('\n')}` : ''
+    return lines.length ? `${copyHeading(s)}\n${lines.join('\n')}` : ''
   }).filter(Boolean)
   return [title, ...blocks].filter(Boolean).join('\n\n')
 }

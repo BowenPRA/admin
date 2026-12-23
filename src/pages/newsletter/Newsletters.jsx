@@ -18,7 +18,7 @@ import { cornerCount } from '../../components/newsletter/EditorBits'
 import { JobChip, fmtWhen } from '../../components/newsletter/ScheduleBits'
 import { listNewsletterJobs, isApprover } from '../../lib/mail'
 import { listAnswers, answerId } from '../../lib/newsletter/eyAnswers'
-import { EY_CLASSES, EY_CLASS_KEYS, progress } from '../../lib/newsletter/eyQuestions'
+import { EY_CLASSES, EY_CLASS_KEYS, classAnswers, progress } from '../../lib/newsletter/eyQuestions'
 import EyQuestions from './EyQuestions'
 
 export default function Newsletters() {
@@ -29,7 +29,7 @@ export default function Newsletters() {
 /** "Nursery 8/11 · Kindergarten 5/12": how much of a week's Early Years questions is answered. */
 function eyProgress(answers, week) {
   if (!answers) return null
-  const get = (ck) => (k) => answers.get(answerId(week, ck, k))?.answer || ''
+  const get = (ck) => classAnswers(ck, (c, k) => answers.get(answerId(week, c, k))?.answer)
   return EY_CLASS_KEYS.map((ck) => ({ name: EY_CLASSES[ck].name, ...progress(ck, get(ck)) }))
 }
 

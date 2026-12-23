@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ClipboardCopy } from 'lucide-react'
 import { Modal, Segmented, Spinner } from '../ui'
-import { EY_CLASSES, EY_CLASS_KEYS, EY_FORMS, answersText, progress, questionKey } from '../../lib/newsletter/eyQuestions'
+import { EY_CLASSES, EY_CLASS_KEYS, EY_FORMS, answersText, classAnswers, copyHeading, progress, questionKey } from '../../lib/newsletter/eyQuestions'
 import { answerId, listAnswers } from '../../lib/newsletter/eyAnswers'
 import { issueLabel } from '../../lib/newsletter/dates'
 import { Note } from './bits'
@@ -24,7 +24,7 @@ export default function EyAnswersPanel({ issue, onClose, toast, L, lang }) {
     return () => { on = false }
   }, [issue.school_year, issue.quarter, issue.week])
 
-  const get = (ck) => (k) => rows?.get(answerId(issue.week, ck, k))?.answer || ''
+  const get = (ck) => classAnswers(ck, (c, k) => rows?.get(answerId(issue.week, c, k))?.answer)
   const copy = async (text) => {
     try { await navigator.clipboard.writeText(text); toast(L('Copied. Paste it into a section.', 'Đã sao chép. Dán vào một mục.')) } catch { toast.error(L('The browser did not allow copying.', 'Trình duyệt không cho sao chép.')) }
   }
@@ -52,7 +52,8 @@ export default function EyAnswersPanel({ issue, onClose, toast, L, lang }) {
               <section key={s.key} className={`rounded-xl border p-3 ${any ? 'border-slate-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/60'}`}>
                 <div className="flex items-center gap-2">
                   <b className="text-sm text-slate-800">{s.emoji} {s.en}</b>
-                  {any ? <button type="button" className="btn-ghost ml-auto !px-2 !py-1 text-xs" onClick={() => copy(`${s.emoji} ${s.en}\n${lines.map((x) => x.text).filter(Boolean).join('\n')}`)}><ClipboardCopy size={13} />{L('Copy', 'Sao chép')}</button>
+                  {s.shared && <span className="text-xs text-slate-400">{L('one answer for both classes', 'một câu trả lời cho cả hai lớp')}</span>}
+                  {any ? <button type="button" className="btn-ghost ml-auto !px-2 !py-1 text-xs" onClick={() => copy(`${copyHeading(s)}\n${lines.map((x) => x.text).filter(Boolean).join('\n')}`)}><ClipboardCopy size={13} />{L('Copy', 'Sao chép')}</button>
                     : <span className="ml-auto text-xs text-slate-400">{L('not answered', 'chưa trả lời')}</span>}
                 </div>
                 {any && lines.map(({ qq, text }) => text && (

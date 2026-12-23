@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/AuthContext'
 import { useData } from '../../lib/DataContext'
 import { listIssues, listParts } from '../../lib/newsletter/data'
 import { listAnswers } from '../../lib/newsletter/eyAnswers'
-import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, progress, quarterWeeks } from '../../lib/newsletter/eyQuestions'
+import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, classAnswers, progress, quarterWeeks } from '../../lib/newsletter/eyQuestions'
 import { EDITIONS, HIDDEN_PARTS } from '../../lib/newsletter/constants'
 import { enDay, quarterWeek, todayHoiAn } from '../../lib/newsletter/dates'
 import { plain } from '../../lib/newsletter/text'
@@ -42,7 +42,7 @@ function EyReminder({ groups }) {
   if (!rows || !weeks.length) return null
   const classes = EY_CLASS_KEYS.filter((k) => groups.includes(EY_CLASSES[k].yearGroup))
   const answers = new Map(rows.filter((r) => Number(r.week) === week).map((r) => [`${r.class_key}|${r.question}`, r.answer]))
-  const list = classes.map((k) => ({ k, ...progress(k, (q) => answers.get(`${k}|${q}`) || '') }))
+  const list = classes.map((k) => ({ k, ...progress(k, classAnswers(k, (c, q) => answers.get(`${c}|${q}`))) }))
   const todo = list.some((x) => x.done < x.total)
   return (
     <section className={`card flex flex-wrap items-center gap-4 p-4 ${todo ? 'border-amber-200 bg-amber-50/40' : ''}`}>

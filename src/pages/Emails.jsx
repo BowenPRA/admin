@@ -19,7 +19,7 @@ const strip = (t) => (t ? Object.fromEntries(Object.entries(t).filter(([k]) => !
 const FILTERS = [
   { id: 'all', en: 'All', vi: 'Tất cả', test: () => true },
   { id: 'family', en: 'To families', vi: 'Gửi gia đình', test: (r) => r.kind.endsWith('_family') },
-  { id: 'office', en: 'Office alerts', vi: 'Thông báo văn phòng', test: (r) => r.kind.endsWith('_office') || r.kind === 'notice' },
+  { id: 'office', en: 'Office alerts', vi: 'Thông báo văn phòng', test: (r) => r.kind.endsWith('_office') || ['notice', 'ey_reminder'].includes(r.kind) },
   { id: 'newsletter', en: 'Newsletters', vi: 'Bản tin', test: (r) => r.kind === 'newsletter' || r.kind === 'test' },
   { id: 'problems', en: 'Not sent', vi: 'Chưa gửi', test: (r) => ['failed', 'skipped'].includes(r.status) },
 ]
@@ -28,6 +28,7 @@ const FILTERS = [
 const placeOf = (r) => (r.kind.startsWith('enroll_') ? `/enrollments?form=${r.ref_id}`
   : r.kind.startsWith('web_') ? '/leads'
     : r.kind.startsWith('trial_') && r.ref_id ? `/students?student=${r.ref_id}`
+      : r.kind === 'ey_reminder' ? '/newsletter/questions'
       : ['newsletter', 'test', 'notice'].includes(r.kind) && r.ref_id ? `/newsletter/${r.ref_id}` : null)
 
 /**

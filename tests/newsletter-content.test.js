@@ -6,7 +6,7 @@ import { cleanHtml, plain, plainLines, safeUrl, wordingNotes, diffWords } from '
 import { buildPayload, enSnapshot, fingerprint, issueChecks, statusOf, viState } from '../src/lib/newsletter/payload.js'
 import { newsletterEmail, photoRows, chatMessage } from '../src/lib/newsletter/email.js'
 import { addDays, calendarLink, dateRange, fridayOf, quarterWeek, slugFor, timeSpan, todayHoiAn } from '../src/lib/newsletter/dates.js'
-import { quarterWeeks } from '../src/lib/newsletter/eyQuestions.js'
+import { answersText, classAnswers, holderOf, progress, quarterWeeks } from '../src/lib/newsletter/eyQuestions.js'
 import { newestAnswers } from '../src/lib/newsletter/eyAnswers.js'
 import { newIssue, nextFreeFriday } from '../src/lib/newsletter/newIssue.js'
 import { applyEdit } from '../src/lib/newsletter/data.js'
@@ -178,5 +178,33 @@ describe('wording and answers', () => {
     const read = new Map([['a', { answer: 'old', updated_at: '2026-12-10T05:00:00+00:00' }], ['c', { answer: 'theirs', updated_at: '2026-12-10T05:00:01+00:00' }]])
     expect(Object.fromEntries([...newestAnswers(shown, read)].map(([k, r]) => [k, r.answer]))).toEqual({ a: 'new', b: 'just added', c: 'theirs' })
     expect(newestAnswers(null, read).get('a').answer).toBe('old')
+  })
+})
+
+describe('Early Years: Cooking is one answer for both classes', () => {
+  const saved = (rows) => (ck, k) => rows[`${ck}|${k}`]
+  const count = (rows, ck) => progress(ck, classAnswers(ck, saved(rows))).done
+  it('written under either class, it counts for both', () => {
+    for (const ck of ['nursery', 'kindergarten']) {
+      const rows = { [`${ck}|cooking.1`]: 'We made banana pancakes.' }
+      expect([count(rows, 'nursery'), count(rows, 'kindergarten')]).toEqual([1, 1])
+    }
+    expect([count({}, 'nursery'), count({}, 'kindergarten')]).toEqual([0, 0])
+  })
+  it('two different answers, as some earlier weeks have, both stay', () => {
+    const rows = { 'nursery|cooking.1': 'Nursery made soup.', 'kindergarten|cooking.1': 'Kindergarten made bread.' }
+    expect(classAnswers('nursery', saved(rows))('cooking.1')).toBe('Nursery made soup.')
+    expect(classAnswers('kindergarten', saved(rows))('cooking.1')).toBe('Kindergarten made bread.')
+  })
+  it('a new one is kept under Nursery, and an answer there is changed there', () => {
+    expect(holderOf('kindergarten', 'cooking.1', () => false)).toBe('nursery')
+    expect(holderOf('nursery', 'cooking.1', (ck) => ck === 'kindergarten')).toBe('kindergarten')
+  })
+  it('every other section still belongs to its own class', () => {
+    expect(count({ 'nursery|math.1': 'Counting to ten.' }, 'kindergarten')).toBe(0)
+    expect(holderOf('kindergarten', 'math.1', (ck) => ck === 'nursery')).toBe('kindergarten')
+  })
+  it('copied, its heading says it is for both', () => {
+    expect(answersText('kindergarten', classAnswers('kindergarten', saved({ 'nursery|cooking.1': 'We made soup.' })))).toBe('🍳 Cooking | Nursery & Kindergarten\nWe made soup.')
   })
 })

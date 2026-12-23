@@ -116,6 +116,9 @@ export function TrialTab({ value, onChange, L, readOnly }) {
   )
 }
 
+/** Who hears about Early Years answers still missing, until the office writes someone else (the database's own default). */
+const EY_REPORT_TO = 'seth@pra.edu.vn'
+
 /** Who gets the office alerts and the newsletter notes. */
 export function OfficeTab({ value, onChange, L, readOnly }) {
   return (
@@ -135,6 +138,18 @@ export function OfficeTab({ value, onChange, L, readOnly }) {
         <input className="input" value={value.approvers || ''} disabled={readOnly} onChange={(e) => onChange((t) => ({ ...t, approvers: e.target.value }))} />
         <span className="mt-1 block text-xs text-slate-500">{L('Who may approve is set by the account (head or super admin), not by this list.', 'Ai được duyệt là do tài khoản (head hoặc super admin), không phải danh sách này.')}</span>
       </label>
+      {/* The check itself is in the database: supabase/updates-2026-12-23-ey-reminder.sql. */}
+      <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <input type="checkbox" className="mt-0.5" checked={value.ey_reminder?.on !== false} disabled={readOnly} onChange={(e) => onChange((t) => ({ ...t, ey_reminder: { ...t.ey_reminder, on: e.target.checked } }))} />
+        <span><b className="block text-slate-800">{L('Remind teachers about the Early Years questions', 'Nhắc giáo viên trả lời câu hỏi Early Years')}</b>
+          <span className="text-slate-600">{L('At 15:00 on Thursday, each person with sections still empty gets one email naming them. If Friday has no classes, it goes on Wednesday. Nothing goes in a break.', '15:00 thứ Năm, mỗi người còn mục chưa trả lời nhận một email nêu rõ các mục đó. Nếu thứ Sáu nghỉ, email gửi vào thứ Tư. Kỳ nghỉ thì không gửi.')}</span></span>
+      </label>
+      {value.ey_reminder?.on !== false && (
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">{L('Answers still missing at 8:00 the next morning are reported to', 'Mục còn thiếu lúc 8:00 sáng hôm sau được báo cho')}</span>
+          <input className="input" value={value.ey_reminder?.to ?? EY_REPORT_TO} disabled={readOnly} onChange={(e) => onChange((t) => ({ ...t, ey_reminder: { ...t.ey_reminder, to: e.target.value } }))} />
+        </label>
+      )}
     </div>
   )
 }

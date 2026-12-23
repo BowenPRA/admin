@@ -4,7 +4,7 @@ import { BookOpenCheck, Check, ChevronLeft, CircleDot, ClipboardCopy, ListChecks
 import { useAuth } from '../../lib/AuthContext'
 import { useData } from '../../lib/DataContext'
 import { useToast } from '../../lib/toast'
-import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, EY_FORMS, answered, answersText, areaName, areaText, progress, questionKey, quarterWeeks, weekRange, writersOf } from '../../lib/newsletter/eyQuestions'
+import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, EY_FORMS, answered, answersText, areaName, areaText, holderOf, progress, questionKey, quarterWeeks, weekRange, writersOf } from '../../lib/newsletter/eyQuestions'
 import { answerId, listAnswers, newestAnswers, saveAnswer } from '../../lib/newsletter/eyAnswers'
 import { quarterWeek, todayHoiAn } from '../../lib/newsletter/dates'
 import { PageHeader, Segmented, Spinner } from '../../components/ui'
@@ -110,17 +110,25 @@ function useAnswers(school_year, quarter, toast) {
     }
     if (ok && draftsRef.current[id] !== undefined) flush(id)
   }
-  const edit = (week, classKey, question, text) => {
+  // A shared section (Cooking) has one answer for both classes: the class it is kept under. A box
+  // being typed in stays where it is, even while it is empty.
+  const holder = (week, classKey, question) => holderOf(classKey, question, (ck) => drafts[draftId(week, ck, question)] !== undefined
+    || !!String(rows?.get(answerId(week, ck, question))?.answer || '').trim())
+  const edit = (week, forClass, question, text) => {
+    const classKey = holder(week, forClass, question)
     const id = draftId(week, classKey, question)
     meta.current[id] = { key, school_year, quarter, week, classKey, question }
     setDraft(id, text)
     clearTimeout(timers.current[id])
     timers.current[id] = setTimeout(() => flush(id), 900)
   }
-  const value = (week, classKey, question) => drafts[draftId(week, classKey, question)] ?? rows?.get(answerId(week, classKey, question))?.answer ?? ''
-  const row = (week, classKey, question) => rows?.get(answerId(week, classKey, question)) || null
+  const value = (week, forClass, question) => {
+    const classKey = holder(week, forClass, question)
+    return drafts[draftId(week, classKey, question)] ?? rows?.get(answerId(week, classKey, question))?.answer ?? ''
+  }
+  const row = (week, classKey, question) => rows?.get(answerId(week, holder(week, classKey, question), question)) || null
   /** Saves one box now (when it loses focus). */
-  const leave = (week, classKey, question) => flush(draftId(week, classKey, question))
+  const leave = (week, classKey, question) => flush(draftId(week, holder(week, classKey, question), question))
   const retry = () => failed.forEach((id) => flush(id))
   return { rows, error, value, row, edit, leave, save, unsaved: Object.keys(drafts).length, retry }
 }
@@ -242,6 +250,7 @@ function SectionCard({ section: s, cls, week, ans, teachers, reportSettings, me,
         <span className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
           {mine && <span className="chip bg-sky-100 text-sky-800"><Star size={11} className="mr-1" />{L('Yours', 'Của bạn')}</span>}
           {writers.length > 0 && <span className="text-slate-500">{writers.map(nameOf).join(', ')}</span>}
+          {s.shared && <span className="chip bg-amber-50 text-amber-800" title={L('Write it under either class: it shows and counts under both.', 'Viết ở lớp nào cũng được: câu trả lời hiện và được tính cho cả hai lớp.')}>{L('One answer for both classes', 'Một câu trả lời cho cả hai lớp')}</span>}
           {area ? <span className="chip bg-slate-100 text-slate-600" title={L('Where this goes on the Early Years report', 'Mục này thuộc phần nào trên báo cáo Early Years')}><BookOpenCheck size={11} className="mr-1" />{L(`Report: ${area}`, `Báo cáo: ${area}`)}</span>
             : <span className="chip bg-green-50 text-green-800">{L('Newsletter only', 'Chỉ cho bản tin')}</span>}
         </span>

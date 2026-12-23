@@ -21,6 +21,7 @@ export const MAIL_KINDS = {
   lesson_office: { en: 'Lesson request to the builder', vi: 'Yêu cầu bài giảng gửi người soạn' },
   trial_family: { en: 'Trial day email to the family', vi: 'Email học thử gửi gia đình' },
   trial_test: { en: 'Trial day email test', vi: 'Email học thử gửi thử' },
+  ey_reminder: { en: 'Early Years questions reminder', vi: 'Nhắc trả lời câu hỏi Early Years' },
 }
 export const MAIL_STATUS = {
   waiting: { en: 'Waiting for approval', vi: 'Chờ duyệt', tone: 'amber' },
