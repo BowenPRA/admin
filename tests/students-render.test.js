@@ -28,6 +28,7 @@ describe.each([['the office', true], ['a teacher', false]])('for %s', (_, isOffi
     expect(has(await draw('../src/pages/Students.jsx', '/students'), 'Ben Test')).toBe(true)
     expect(has(await draw('../src/pages/Students.jsx', '/students?trial=1'), 'Trần Test Ann')).toBe(true)
     expect(has(await draw('../src/pages/Students.jsx', '/students?tab=families'), 'aria-pressed="true">families')).toBe(true)
+    expect(has(await draw('../src/pages/Students.jsx', '/students?show=short'), 'stDatesMissing')).toBe(true)
     expect(has(await draw('../src/pages/TrialCalendar.jsx', '/trials'), 'tcComingUp')).toBe(true)
   }, 60000)
   it('each student’s window', async () => {

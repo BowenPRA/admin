@@ -92,7 +92,7 @@ export function cropToDataUrl(picture, frame) {
 }
 
 /** Whether a website form file can become a photo: the form's photo, as a picture (not a PDF). */
-const formPhotoFile = (files) => (files || []).find((f) => f?.kind === 'photo' && f.path && !/\.pdf$/i.test(f.name || f.path))
+export const formPhotoFile = (files) => (files || []).find((f) => f?.kind === 'photo' && f.path && !/\.pdf$/i.test(f.name || f.path))
 
 /**
  * Students whose photo the fill may take from their website form: no photo yet, nothing in

@@ -9,6 +9,7 @@ import { LEVELS, PROGRAMS, DEFAULT_FEES } from './fees'
 import { statusOf, contactsOf, ageOf, isPast } from './studentRecords'
 import { programOf } from './program'
 import { photoSrc, preparePhotos } from './report/photo'
+import { allergyText } from './allergies.js'
 
 const loadExcel = () => import('exceljs/dist/exceljs.min.js').then((m) => m.default || m)
 
@@ -129,7 +130,7 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
     { key: 'dob', head: 'Birthday', w: 13, group: 'ABOUT', numFmt: DATE_FMT, get: (s) => asDate(s.dob) || '' },
     { key: 'age', head: 'Age', w: 6, group: 'ABOUT' },
     { key: 'nation', head: 'Nationality', w: 13, group: 'ABOUT', get: (s) => s.nationality || '' },
-    { key: 'allergy', head: 'Allergies / medical', w: 30, group: 'ABOUT', h: 'left', get: (s) => s.allergies || '' },
+    { key: 'allergy', head: 'Allergies / medical', w: 30, group: 'ABOUT', h: 'left', get: (s) => allergyText(s.allergies) },
     { key: 'family', head: 'Family', w: 22, group: 'FAMILY & CONTACT', h: 'left', get: (s, x) => x.fam?.name || '' },
     { key: 'parents', head: 'Parents / guardians', w: 26, group: 'FAMILY & CONTACT', h: 'left', get: (s, x) => x.contacts.map((c) => [c.name, c.relation && `(${c.relation})`].filter(Boolean).join(' ')).filter(Boolean).join('\n') },
     { key: 'emails', head: 'Parent emails', w: 34, group: 'FAMILY & CONTACT', h: 'left', get: (s, x) => x.join('email') || (s.parents_email || '').split(/[,;\s]+/).filter(Boolean).join('\n') },
@@ -239,10 +240,10 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
       linked(wc.getCell(r, 5), 'gender', s, cap(s.gender))
       linked(wc.getCell(r, 6), 'dob', s, asDate(s.dob), { numFmt: DATE_FMT })
       linked(wc.getCell(r, 7), 'age', s, ageOf(s.dob))
-      linked(wc.getCell(r, 8), 'allergy', s, s.allergies, s.allergies ? { h: 'left', bg: C.red[0], ink: C.red[1], bold: true, size: 10 } : { h: 'left', size: 10 })
+      linked(wc.getCell(r, 8), 'allergy', s, allergyText(s.allergies), allergyText(s.allergies) ? { h: 'left', bg: C.red[0], ink: C.red[1], bold: true, size: 10 } : { h: 'left', size: 10 })
       const phones = ws.getCell(`${L.phones}${rowOf.get(s)}`).value
       linked(wc.getCell(r, 9), 'phones', s, phones, { h: 'left', size: 10 })
-      const tall = heightFor(Math.max(linesIn(phones, 30), linesIn(s.allergies, 34)))
+      const tall = heightFor(Math.max(linesIn(phones, 30), linesIn(allergyText(s.allergies), 34)))
       wc.getRow(r).height = tall
       placePhoto(wc, imageIds[rows.indexOf(s)], r, 2, tall)
       r++
@@ -254,7 +255,7 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
   const wa = wb.addWorksheet('Allergies', { properties: { tabColor: { argb: C.red[1] } }, views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] })
   const AL = [['Photo', 9], ['Nickname', 16], ['Full name', 30], ['Year group', 15], ['Allergies / medical', 70]]
   wa.columns = AL.map(([, w]) => ({ width: w }))
-  const allergic = current.filter((s) => (s.allergies || '').trim())
+  const allergic = current.filter((s) => allergyText(s.allergies))
   banner(wa, 'ALLERGIES & MEDICAL NOTES', subtitle(`${allergic.length} students   •   reads the Students tab`), AL.length)
   AL.forEach(([head], i) => paint(wa.getCell(4, i + 1), { bg: C.red[0], ink: C.red[1], bold: true, size: 10 }).value = head)
   wa.getRow(4).height = 22
@@ -265,8 +266,8 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
     linked(wa.getCell(row, 3), 'name', s, s.full_name, { h: 'left' })
     const [bg, ink] = stageOf(s.level)
     linked(wa.getCell(row, 4), 'level', s, s.level, { bg, ink, bold: true })
-    linked(wa.getCell(row, 5), 'allergy', s, s.allergies, { h: 'left', ink: C.red[1], bold: true })
-    const tall = heightFor(linesIn(s.allergies, 70) * 1.15) // 11pt bold here
+    linked(wa.getCell(row, 5), 'allergy', s, allergyText(s.allergies), { h: 'left', ink: C.red[1], bold: true })
+    const tall = heightFor(linesIn(allergyText(s.allergies), 70) * 1.15) // 11pt bold here
     wa.getRow(row).height = tall
     placePhoto(wa, imageIds[rows.indexOf(s)], row, 1, tall)
   })
@@ -350,7 +351,7 @@ export async function studentWorkbookBlob({ list, students, families, label = ''
       [count(level, `,${range('status')},"Pending"`), n(ss, (s) => statusOf(s) === 'pending')],
       [count(level, `${not},${range('gender')},"Male"`), n(ss, (s) => s.gender === 'male')],
       [count(level, `${not},${range('gender')},"Female"`), n(ss, (s) => s.gender === 'female')],
-      [count(level, `${not},${range('allergy')},"?*"`), n(ss, (s) => (s.allergies || '').trim())],
+      [count(level, `${not},${range('allergy')},"?*"`), n(ss, (s) => allergyText(s.allergies))],
       [count(level, not), ss.length],
     ]
     cells.forEach(([formula, result], ci) => { paint(S.getCell(row, ci + 2), { bold: ci === 5 }).value = { formula, result } })

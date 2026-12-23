@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { UserPlus, Users, ClipboardList, ChevronUp, ChevronDown, MoreHorizontal, BadgeCheck, Mail, Phone, Pencil, AlertTriangle, IdCard, FileSpreadsheet, Printer, Copy, Utensils, FolderOpen, Footprints } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { UserPlus, Users, ClipboardList, MoreHorizontal, BadgeCheck, Mail, Phone, Pencil, AlertTriangle, IdCard, FileSpreadsheet, Printer, Copy, FolderOpen, Footprints, SlidersHorizontal, X, ArrowDownAZ, ArrowUpAZ, List, LayoutGrid } from 'lucide-react'
 import { db, isDuplicate } from '../lib/db'
 import { exportStudentList } from '../lib/exportExcel'
 import { useT } from '../lib/i18n'
@@ -8,68 +8,39 @@ import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { LEVELS, PROGRAMS } from '../lib/fees'
-import { photoSrc } from '../lib/report/photo'
 import { proposeFamilies, familyNameFor, looksVietnamese, emailsOf } from '../lib/families'
-import { foldName } from '../lib/names'
 import { TRIAL_FROM_STAGES } from '../lib/leads'
 import { normalizeCode, needsCodeUpdate, nextStudentCode } from '../lib/studentIds'
-import { Card, Checkbox, Empty, Spinner, Avatar, Segmented, SearchInput, PageHeader, Menu } from '../components/ui'
+import { Card, Checkbox, Empty, Spinner, Segmented, SearchInput, PageHeader, Menu } from '../components/ui'
 import StudentModal from '../components/students/StudentModal'
 import FamilyModal from '../components/students/FamilyModal'
 import DriveDocsModal from '../components/students/DriveDocsModal'
-import { blankStudent, ageOf, blankFamily, contactsOf, familyMissingContact, isEnrolled, isPending, isPast, statusOf, familyStatus, partialFrom, endDateOf, startsLater, changedFields } from '../lib/studentRecords'
-import { finishingThisQuarter, dayText } from '../lib/studentDates'
-import { programInfo, programReason } from '../lib/program'
-import { isTrial, trialOf, trialLine, trialShort, nextSchoolDay, trialNote, trialMailState } from '../lib/trial'
+import Face from '../components/students/Face'
+import ShortTerm from '../components/students/ShortTerm'
+import { StudentFaces, StudentTable } from '../components/students/StudentRows'
+import { blankStudent, blankFamily, contactsOf, familyMissingContact, isEnrolled, isPending, isPast, statusOf, familyStatus, changedFields } from '../lib/studentRecords'
+import { finishingThisQuarter, currentQuarter } from '../lib/studentDates'
+import { programInfo } from '../lib/program'
+import { shortStayGroups, shortTitle } from '../lib/shortStay'
+import { searchIndex, matchesSearch } from '../lib/studentSearch'
+import { isTrial, trialOf, nextSchoolDay } from '../lib/trial'
 import { flagDaysOf, useTrialTemplate } from '../lib/trialMail'
-import { TrialMailChip } from '../components/students/TrialEmail'
 import { todayIso } from '../lib/attendanceSummary'
 import { withOpenSteps, startedBy, parentEmails } from '../lib/onboarding'
 import { emailIssues } from '../lib/emailCheck'
 import { useOnboardingSources } from '../lib/useOnboardingSources'
 
 const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().toLowerCase()
-// For the search box: "tran" finds Trần.
-const fold = (s) => foldName(norm(s))
 const levelIndex = (l) => { const i = LEVELS.indexOf(l); return i < 0 ? 99 : i }
 // Sorts S0007 before S0120, and BLE / missing IDs after the S numbers.
 const codeKey = (c) => { const m = normalizeCode(c).match(/^([A-Z]+)(\d+)$/); return m ? `${m[1] === 'S' ? 0 : 1}${m[1]}${m[2].padStart(6, '0')}` : `9${c || ''}` }
 
-// Meals at PRA on the list: Yes / No, marked with one click; amber while nobody has answered.
-function MealsMark({ value, onChange, disabled, t }) {
-  const known = value === true || value === false
-  if (!onChange) {
-    return known ? <span className={`chip ${value ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}`}>{value && <Utensils size={11} className="mr-0.5" />}{t(value ? 'mealsYes' : 'mealsNo')}</span>
-      : <span className="text-xs text-slate-300">—</span>
-  }
-  const option = (v) => {
-    const on = value === v
-    const tone = on ? (v ? 'bg-green-600 text-white' : 'bg-slate-500 text-white') : 'bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-700'
-    return (
-      <button type="button" disabled={disabled} aria-pressed={on} onClick={() => !on && onChange(v)}
-        className={`inline-flex items-center gap-0.5 px-2 py-0.5 text-xs font-semibold transition-colors disabled:opacity-60 ${tone}`}>
-        {v && <Utensils size={11} />}{t(v ? 'mealsYes' : 'mealsNo')}
-      </button>
-    )
-  }
-  return (
-    <span className={`inline-flex overflow-hidden rounded-full border ${known ? 'border-slate-200' : 'border-amber-300'}`} title={known ? t('mealsAtPra') : t('mealsUnknown')}>
-      {option(true)}{option(false)}
-    </span>
-  )
-}
-
-function SortTh({ col, sort, onSort, children, className = '' }) {
-  const active = sort.col === col
-  return (
-    <th className={`th ${className}`} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-      <button type="button" className="group inline-flex items-center gap-0.5 uppercase hover:text-slate-800" onClick={() => onSort(col)}>
-        {children}
-        {active ? (sort.dir === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />) : <ChevronUp size={13} className="opacity-0 group-hover:opacity-40" />}
-      </button>
-    </th>
-  )
-}
+// List or Faces, remembered on this computer.
+const VIEW_KEY = 'pra-admin-students-view'
+const savedView = () => { try { return localStorage.getItem(VIEW_KEY) === 'faces' ? 'faces' : 'list' } catch { return 'list' } }
+const SHOWS = ['active', 'pending', 'short', 'past', 'all']
+const SHOW_LABEL = { active: 'enrolled', pending: 'pending', short: 'stShort', past: 'past', all: 'all' }
+const SORTS = [['level', 'stClass'], ['name', 'fullName'], ['code', 'studentCode'], ['age', 'age'], ['program', 'program'], ['family', 'family'], ['meals', 'mealsAtPra']]
 
 export default function Students() {
   const { t, lang } = useT()
@@ -79,7 +50,13 @@ export default function Students() {
   const canEdit = isOffice
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'families' ? 'families' : 'students'
-  const setTab = (v) => setParams(v === 'families' ? { tab: v } : {}, { replace: true })
+  // The address keeps the tab, so a link or Back opens the same one: /students?show=short.
+  const editParams = (changes) => {
+    const next = Object.fromEntries([...params].filter(([k]) => !(k in changes)))
+    for (const [k, v] of Object.entries(changes)) if (v) next[k] = v
+    setParams(next, { replace: true })
+  }
+  const navigate = useNavigate()
   // Invoices, enrollment forms and leads, for the new-student checklist (office accounts).
   const sources = useOnboardingSources(canEdit)
   // How many days before a trial its email chip turns amber (Office > Emails > Trial day), as on Home.
@@ -88,7 +65,10 @@ export default function Students() {
   const [q, setQ] = useState('')
   // Home's "new students with steps to finish" opens this page as /students?steps=1: pending and enrolled together.
   const [steps, setSteps] = useState(() => params.get('steps') === '1')
-  const [status, setStatus] = useState(() => (params.get('steps') === '1' ? 'all' : params.get('trial') === '1' ? 'pending' : 'active'))
+  const show = SHOWS.includes(params.get('show')) ? params.get('show') : params.get('steps') === '1' ? 'all' : params.get('trial') === '1' ? 'pending' : 'active'
+  const status = tab === 'families' && show === 'short' ? 'active' : show // families have no Short-term tab
+  const setStatus = (v) => editParams({ show: v })
+  const setTab = (v) => editParams({ tab: v === 'families' ? v : null, show: status === 'active' ? null : status })
   const [level, setLevel] = useState('')
   const [program, setProgram] = useState('')
   const [noFamily, setNoFamily] = useState(false)
@@ -101,18 +81,22 @@ export default function Students() {
   const [trialOnly, setTrialOnly] = useState(() => params.get('trial') === '1')
   const [sort, setSort] = useState({ col: 'level', dir: 'asc' })
   const [editing, setEditing] = useState(null)
-  const [focusTrial, setFocusTrial] = useState(false) // opened with Make trial: the window scrolls to the trial days
+  const [at, setAt] = useState(null) // { part, field } the student window opens at
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [view, setViewState] = useState(savedView)
+  const setView = (v) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window */ } }
   const [editingFam, setEditingFam] = useState(null)
   const [docsOpen, setDocsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const rosterInput = useRef(null)
 
-  // A link from another page (an enrollment form) opens one student: /students?student=<id>.
+  // A link from another page (an enrollment form) opens one student: /students?student=<id>, with &part=reports (or family, dates, billing, documents) at that part.
   const wanted = params.get('student')
   const linked = useMemo(() => { const s = wanted ? students.find((x) => x.id === wanted) : null; return s ? { ...blankStudent(), ...s } : null }, [wanted, students])
   const shown = editing || linked
   const newFamily = useRef(null) // a family made for a student whose own save then failed: used again, not made twice
-  const closeStudent = () => { newFamily.current = null; setEditing(null); setFocusTrial(false); if (wanted) setParams({}, { replace: true }) }
+  const closeStudent = () => { newFamily.current = null; setEditing(null); setAt(null); if (wanted) editParams({ student: null, part: null }) }
+  const openStudent = (s, where = null) => { setAt(where); setEditing({ ...blankStudent(), ...s }) }
 
   const famById = useMemo(() => Object.fromEntries(families.map((f) => [f.id, f])), [families])
   const kidsByFamily = useMemo(() => {
@@ -140,7 +124,7 @@ export default function Students() {
   // Enrolled students expected to finish by the end of this quarter (lib/studentDates.js).
   const finishing = useMemo(() => finishingThisQuarter(students, calendar), [students, calendar])
   const finishingIds = useMemo(() => new Set(finishing.students.map((s) => s.id)), [finishing])
-  const toggleEnding = (on) => { setEnding(on); if (!on && params.get('ending')) setParams(Object.fromEntries([...params].filter(([k]) => k !== 'ending')), { replace: true }) }
+  const toggleEnding = (on) => { setEnding(on); if (!on && params.get('ending')) editParams({ ending: null }) }
   // New students with steps still open on their checklist (lib/onboarding.js).
   const checklistCtx = useMemo(() => ({ students, families, invoices: sources.invoices, enrollments: sources.enrollments, leads: sources.leads, loaded: sources.loaded, teachers, schoolYear: fees?.schoolYear }),
     [students, families, sources.invoices, sources.enrollments, sources.leads, sources.loaded, teachers, fees?.schoolYear])
@@ -148,7 +132,7 @@ export default function Students() {
   const toggleSteps = (on) => {
     setSteps(on)
     if (on) setStatus('all')
-    if (!on && params.get('steps')) setParams(Object.fromEntries([...params].filter(([k]) => k !== 'steps')), { replace: true })
+    else if (params.get('steps')) editParams({ steps: null, show: status })
   }
   const reloadAll = async () => { await refresh(); await sources.reload() }
   const toConvert = useMemo(() => students.filter(needsCodeUpdate), [students])
@@ -158,15 +142,22 @@ export default function Students() {
   // Trial students are Pending, so the filter opens the Pending tab.
   const toggleTrial = (on) => {
     setTrialOnly(on)
-    if (on && status !== 'all') setStatus('pending')
-    if (!on && params.get('trial')) setParams(Object.fromEntries([...params].filter(([k]) => k !== 'trial')), { replace: true })
+    if (on && !['all', 'pending', 'short'].includes(status)) setStatus('pending')
+    else if (!on && params.get('trial')) editParams({ trial: null, show: status })
   }
 
+  const today = todayIso()
+  // Everyone on a short stay, now, coming and finished this quarter (lib/shortStay.js).
+  const shortAll = useMemo(() => shortStayGroups(students, calendar, today), [students, calendar, today])
+  const shortIds = useMemo(() => new Set(shortAll.flatMap((g) => g.items.map((x) => x.s.id))), [shortAll])
+  const shortCount = shortAll.filter((g) => g.kind !== 'finished').reduce((n, g) => n + g.items.length, 0)
+
   // The 'past' tab is the 'inactive' status; the other two match it by name.
-  const inStatus = (s) => status === 'all' || statusOf(s) === (status === 'past' ? 'inactive' : status)
+  const inStatus = (s) => status === 'all' || (status === 'short' ? shortIds.has(s.id) : statusOf(s) === (status === 'past' ? 'inactive' : status))
+  const index = useMemo(() => new Map(students.map((s) => [s.id, searchIndex(s, famById[s.family_id], kidsByFamily[s.family_id])])), [students, famById, kidsByFamily])
+  const found = useMemo(() => students.filter((s) => matchesSearch(index.get(s.id), q)), [students, index, q])
   const rows = useMemo(() => {
-    const needle = fold(q)
-    const list = students
+    const list = found
       .filter(inStatus)
       .filter((s) => !level || s.level === level)
       .filter((s) => !program || programOfRow(s) === program)
@@ -175,7 +166,6 @@ export default function Students() {
       .filter((s) => !steps || openSteps.has(s.id))
       .filter((s) => !noMeals || s.meals == null)
       .filter((s) => !trialOnly || isTrial(s))
-      .filter((s) => !needle || fold(`${s.full_name} ${s.nickname} ${famById[s.family_id]?.name || ''} ${s.level} ${s.student_code} ${normalizeCode(s.student_code)} ${s.class_group}`).includes(needle))
     const dir = sort.dir === 'asc' ? 1 : -1
     const byName = (a, b) => (a.full_name || '').localeCompare(b.full_name || '')
     const cmp = {
@@ -188,19 +178,46 @@ export default function Students() {
       meals: (a, b) => mealsRank(a) - mealsRank(b) || byName(a, b),
     }[sort.col] || byName
     return [...list].sort((a, b) => cmp(a, b) * dir)
-  }, [students, q, status, level, program, noFamily, ending, finishingIds, steps, openSteps, noMeals, trialOnly, famById, sort, programs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [found, status, shortIds, level, program, noFamily, ending, finishingIds, steps, openSteps, noMeals, trialOnly, famById, sort, programs]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What was typed is looked for everywhere: the students found who are not in the list shown, by status.
+  const elsewhere = useMemo(() => {
+    if (!q.trim()) return { groups: [], filtered: 0 }
+    const shown = new Set(rows.map((s) => s.id))
+    const rest = found.filter((s) => !shown.has(s.id))
+    const byName = (a, b) => (a.full_name || '').localeCompare(b.full_name || '')
+    return {
+      filtered: rest.filter(inStatus).length,
+      groups: [['active', isEnrolled], ['pending', isPending], ['past', isPast]].map(([id, is]) => ({ id, rows: rest.filter(is).sort(byName) })).filter((g) => g.rows.length),
+    }
+  }, [q, found, rows]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const famRows = useMemo(() => {
-    const needle = fold(q)
     return families
       .filter((f) => status === 'all' || familyStatus(kidsByFamily[f.id]) === status)
       .filter((f) => !missingContact || familyMissingContact(f, kidsByFamily[f.id]))
-      .filter((f) => !needle || fold(`${f.name} ${f.email} ${f.phone} ${(kidsByFamily[f.id] || []).map((k) => `${k.full_name} ${k.nickname} ${k.student_code}`).join(' ')} ${contactsOf(f, kidsByFamily[f.id]).map((c) => c.name).join(' ')}`).includes(needle))
+      .filter((f) => {
+        const kids = kidsByFamily[f.id] || []
+        const one = searchIndex({}, f, kids) // the family with its children's names and IDs
+        return matchesSearch({ ...one, text: [one.text, ...kids.map((k) => index.get(k.id)?.text)].join(' ') }, q)
+      })
       .sort((a, b) => a.name.localeCompare(b.name))
-  }, [families, kidsByFamily, q, status, missingContact])
+  }, [families, kidsByFamily, index, q, status, missingContact])
 
-  const filtersOn = !!(q || level || program || noFamily || ending || steps || missingContact || noMeals || trialOnly)
-  const clearFilters = () => { setQ(''); setLevel(''); setProgram(''); setNoFamily(false); toggleEnding(false); toggleSteps(false); setMissingContact(false); setNoMeals(false); toggleTrial(false) }
+  // The filters that are on, as chips under the search box.
+  const active = tab === 'families' ? [missingContact && ['contact', t('missingContact'), () => setMissingContact(false)]].filter(Boolean) : [
+    level && ['level', level, () => setLevel('')],
+    program && ['program', programName(program), () => setProgram('')],
+    noFamily && ['family', t('withoutFamily'), () => setNoFamily(false)],
+    ending && ['ending', t('endingFilter'), () => toggleEnding(false)],
+    steps && ['steps', t('stepsFilter'), () => toggleSteps(false)],
+    trialOnly && ['trial', t('trialFilter'), () => toggleTrial(false)],
+    noMeals && ['meals', t('mealsFilter'), () => setNoMeals(false)],
+  ].filter(Boolean)
+  const clearFilters = () => {
+    setLevel(''); setProgram(''); setNoFamily(false); setEnding(false); setSteps(false); setMissingContact(false); setNoMeals(false); setTrialOnly(false)
+    editParams({ ending: null, steps: null, trial: null, show: status })
+  }
   const onSort = (col) => setSort((s) => (s.col === col ? { col, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: 'asc' }))
 
   const run = async (fn) => {
@@ -350,7 +367,7 @@ export default function Students() {
 
   // The students listed right now (status tab, filters, search and sort) as an Excel file.
   const exportList = () => run(async () => {
-    const label = [status === 'all' ? 'All students' : status === 'active' ? 'Enrolled' : status === 'pending' ? 'Pending' : 'Past', level, program && programName(program), ending && 'Finishing this quarter', trialOnly && 'Trial students'].filter(Boolean).join(' · ')
+    const label = [status === 'all' ? 'All students' : status === 'active' ? 'Enrolled' : status === 'pending' ? 'Pending' : status === 'short' ? 'Short-term' : 'Past', level, program && programName(program), ending && 'Finishing this quarter', trialOnly && 'Trial students'].filter(Boolean).join(' · ')
     await exportStudentList({ list: rows, students, families, label, schoolYear: fees?.schoolYear, calendar })
     toast(t('exportStudentListDone', { n: rows.length }))
   })
@@ -394,27 +411,45 @@ export default function Students() {
 
   if (loading) return <Spinner />
 
+  const classListsTo = `/print/class-lists${level ? `?group=${encodeURIComponent(level)}` : ''}`
+
   const familyOptions = [
     { value: '', label: `— ${t('noFamily')} —` },
     { value: '__new', label: t('newFamilyOption') },
     ...[...families].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ value: f.id, label: f.name })),
   ]
   const levelCounts = students.filter(inStatus).reduce((m, s) => { m[s.level] = (m[s.level] || 0) + 1; return m }, {})
-  const grouped = sort.col === 'level'
-  const today = todayIso()
+  const quarter = currentQuarter(calendar, today)
+  const quarterName = quarter ? (lang === 'vi' ? quarter.vi : quarter.en) : ''
+  const rowIds = new Set(rows.map((s) => s.id))
+  const shortGroups = shortAll.map((g) => ({ ...g, items: g.items.filter((x) => rowIds.has(x.s.id)) })).filter((g) => g.items.length)
+  // The headings of the list: short stays by when they come, else the year groups while sorted by class.
+  const groups = status === 'short' ? shortGroups.map((g) => ({ id: g.id, title: shortTitle(g, t, lang, quarterName), rows: g.items.map((x) => x.s) }))
+    : sort.col === 'level' ? [...new Set(rows.map((s) => s.level))].map((l) => ({ id: l || 'none', title: l || '—', rows: rows.filter((s) => s.level === l) }))
+      : rows.length ? [{ id: 'all', title: '', rows }] : []
+  const elseGroups = elsewhere.groups.map((g) => ({ ...g, title: t(SHOW_LABEL[g.id]) }))
+  const rowProps = {
+    today, canEdit, busy, famById, familyOptions, programs, openSteps, flagDays,
+    onOpen: openStudent, onFamily: (f) => setEditingFam({ ...blankFamily(), ...f }), onMeals: setMeals, onMove: assignFamily,
+    onTrial: (s) => { setAt({ part: 'dates', field: 'trial_from' }); setEditing({ ...blankStudent(), ...s, trial_from: nextSchoolDay(), trial_to: nextSchoolDay() }) },
+  }
+  const drawRows = ({ list, showStatus }) => (view === 'faces' ? <StudentFaces groups={list} x={rowProps} showStatus={showStatus} /> : <StudentTable groups={list} sort={sort} onSort={onSort} x={rowProps} showStatus={showStatus} />)
+  const tabCounts = { ...(tab === 'students' ? counts : famCounts), short: shortCount, all: (tab === 'students' ? students : families).length }
 
-  return (
+  return (<>
     <div className="space-y-5">
       <PageHeader title={tab === 'families' ? t('families') : t('students')}
         subtitle={`${t('studentsCount', { n: counts.active })} ${t('enrolled').toLowerCase()} · ${t('activeFamiliesCount', { n: famCounts.active })}`}>
-        <Link className="btn-secondary" to={`/print/class-lists${level ? `?group=${encodeURIComponent(level)}` : ''}`} title={t('classListsHint')}><Printer size={16} /> {t('classLists')}</Link>
+        {!canEdit && <Link className="btn-secondary" to={classListsTo} title={t('classListsHint')}><Printer size={16} /> {t('classLists')}</Link>}
         {canEdit && (
           <Menu label={t('more')} icon={MoreHorizontal} items={[
-            { label: t('loadRoster'), icon: ClipboardList, onClick: () => rosterInput.current?.click(), disabled: busy, hint: lang === 'vi' ? 'Chọn private/roster.json để thêm học viên còn thiếu' : 'Pick private/roster.json to add anyone missing' },
-            { label: t('buildFamilies'), icon: Users, onClick: buildFamilies, disabled: busy, hint: lang === 'vi' ? 'Theo email / điện thoại phụ huynh chung' : 'Match siblings by shared parent email or phone' },
-            { label: t('addFamily'), icon: Users, onClick: () => setEditingFam(blankFamily()) },
+            { label: t('classLists'), icon: Printer, onClick: () => navigate(classListsTo), hint: t('classListsHint') },
+            tab === 'students' && { label: t('copyEmails'), icon: Copy, onClick: copyParentEmails, disabled: !rows.length, hint: t('copyEmailsHint') },
             { label: t('exportStudentList'), icon: FileSpreadsheet, onClick: exportList, disabled: busy || !rows.length, hint: t('exportStudentListHint', { n: rows.length }) },
             { label: t('docsSummary'), icon: FolderOpen, onClick: () => setDocsOpen(true), hint: t('docsSummaryHint') },
+            { label: t('addFamily'), icon: Users, onClick: () => setEditingFam(blankFamily()) },
+            { label: t('buildFamilies'), icon: Users, onClick: buildFamilies, disabled: busy, hint: lang === 'vi' ? 'Theo email / điện thoại phụ huynh chung' : 'Match siblings by shared parent email or phone' },
+            { label: t('loadRoster'), icon: ClipboardList, onClick: () => rosterInput.current?.click(), disabled: busy, hint: lang === 'vi' ? 'Chọn private/roster.json để thêm học viên còn thiếu' : 'Pick private/roster.json to add anyone missing' },
           ]} />
         )}
         {canEdit && <input ref={rosterInput} type="file" accept=".json,application/json" className="hidden"
@@ -438,133 +473,102 @@ export default function Students() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented value={tab} onChange={setTab} options={[{ value: 'students', label: t('students') }, { value: 'families', label: t('families') }]} />
-        <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
-        <Segmented value={status} onChange={setStatus} options={[
-          { value: 'active', label: `${t('enrolled')} · ${(tab === 'students' ? counts : famCounts).active}` },
-          { value: 'pending', label: `${t('pending')} · ${(tab === 'students' ? counts : famCounts).pending}` },
-          { value: 'past', label: `${t('past')} · ${(tab === 'students' ? counts : famCounts).past}` },
-          { value: 'all', label: t('all') },
-        ]} />
+      <div className="flex flex-wrap-reverse items-end gap-x-4 gap-y-3 border-b border-slate-200">
+        <div className="-mb-px flex max-w-full overflow-x-auto" role="group" aria-label={t('status')}>
+          {SHOWS.filter((v) => v !== 'short' || tab === 'students').map((v) => (
+            <button key={v} type="button" aria-pressed={status === v} onClick={() => setStatus(v)}
+              className={`flex-none whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-sm font-semibold transition-colors focus-visible:rounded focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pra-sky sm:px-4 ${status === v ? 'border-pra-blue text-pra-blue' : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'}`}>
+              {t(SHOW_LABEL[v])} <span className={`ml-0.5 tabular-nums ${status === v ? '' : 'font-normal text-slate-400'}`}>{tabCounts[v]}</span>
+            </button>
+          ))}
+        </div>
+        <Segmented className="mb-2 ml-auto" value={tab} onChange={setTab} options={[{ value: 'students', label: t('students') }, { value: 'families', label: t('families') }]} />
       </div>
 
       <Card className="!p-0">
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          <SearchInput value={q} onChange={setQ} placeholder={tab === 'students' ? (lang === 'vi' ? 'Tên, mã, gia đình…' : 'Name, ID, family…') : t('search')} className="w-full sm:w-64" />
-          {tab === 'students' ? (<>
-            <select className="input w-auto" value={level} onChange={(e) => setLevel(e.target.value)} aria-label={t('yearGroup')}>
-              <option value="">{t('allYearGroups')}</option>
-              {LEVELS.map((l) => <option key={l} value={l}>{l}{levelCounts[l] ? ` (${levelCounts[l]})` : ''}</option>)}
-            </select>
-            <select className="input w-auto" value={program} onChange={(e) => setProgram(e.target.value)} aria-label={t('program')}>
-              <option value="">{t('allPrograms')}</option>
-              {PROGRAMS.map((p) => <option key={p.id} value={p.id}>{lang === 'vi' ? p.vi : p.en}</option>)}
-            </select>
-            {canEdit && <Checkbox checked={noFamily} onChange={setNoFamily} label={t('withoutFamily')} className="px-1" />}
-            {(finishing.students.length > 0 || ending) && <Checkbox checked={ending} onChange={toggleEnding} label={`${t('endingFilter')} (${finishing.students.length})`} className="px-1" />}
-            {canEdit && (openSteps.size > 0 || steps) && <Checkbox checked={steps} onChange={toggleSteps} label={`${t('stepsFilter')} (${openSteps.size})`} className="px-1" />}
-            {(trialCount > 0 || trialOnly) && <Checkbox checked={trialOnly} onChange={toggleTrial} label={`${t('trialFilter')} (${trialCount})`} className="px-1" />}
-            {canEdit && (mealsOpen > 0 || noMeals) && <Checkbox checked={noMeals} onChange={setNoMeals} label={`${t('mealsFilter')} (${mealsOpen})`} className="px-1" />}
-          </>) : (
-            <Checkbox checked={missingContact} onChange={setMissingContact} label={t('missingContact')} className="px-1" />
-          )}
-          {filtersOn && <button className="btn-ghost text-xs" onClick={clearFilters}>{t('clearFilters')}</button>}
-          <span className="ml-auto flex items-center gap-2 text-xs text-slate-400">
-            {tab === 'students' && canEdit && rows.length > 0 && (
-              <button type="button" className="btn-ghost px-2 py-1 text-xs text-pra-blue" onClick={copyParentEmails} title={t('copyEmailsHint')}><Copy size={13} /> {t('copyEmails')}</button>
+        <div className="space-y-3 border-b border-slate-100 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput value={q} onChange={setQ} aria-label={t(tab === 'students' ? 'stFind' : 'stFindFamily')} placeholder={t(tab === 'students' ? 'stFind' : 'stFindFamily')}
+              className="min-w-0 flex-1 basis-full sm:basis-64 [&_input]:py-2.5 [&_input]:text-base" />
+            <button type="button" className={`btn-secondary !py-2.5 ${filtersOpen ? '!bg-slate-100' : ''}`} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)}>
+              <SlidersHorizontal size={16} /> {t('stFilters')}{active.length ? ` · ${active.length}` : ''}
+            </button>
+            {tab === 'students' && (
+              <div className="seg" role="group" aria-label={t('stView')}>
+                {[['list', List, 'stList'], ['faces', LayoutGrid, 'stFaces']].map(([v, Icon, k]) => (
+                  <button key={v} type="button" aria-pressed={view === v} className="inline-flex items-center gap-1.5 !py-1.5" onClick={() => setView(v)}><Icon size={15} /> {t(k)}</button>
+                ))}
+              </div>
             )}
-            {tab === 'students' ? t('studentsCount', { n: rows.length }) : t('familiesCount', { n: famRows.length })}
-          </span>
+          </div>
+
+          {filtersOpen && (tab === 'families' ? <Checkbox checked={missingContact} onChange={setMissingContact} label={t('missingContact')} /> : (
+            <div className="grid gap-x-6 gap-y-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-[12rem_14rem_1fr]">
+              <label className="block"><span className="label">{t('yearGroup')}</span>
+                <select className="input" value={level} onChange={(e) => setLevel(e.target.value)}>
+                  <option value="">{t('allYearGroups')}</option>
+                  {LEVELS.map((l) => <option key={l} value={l}>{l}{levelCounts[l] ? ` (${levelCounts[l]})` : ''}</option>)}
+                </select>
+              </label>
+              <label className="block"><span className="label">{t('program')}</span>
+                <select className="input" value={program} onChange={(e) => setProgram(e.target.value)}>
+                  <option value="">{t('allPrograms')}</option>
+                  {PROGRAMS.map((p) => <option key={p.id} value={p.id}>{lang === 'vi' ? p.vi : p.en}</option>)}
+                </select>
+              </label>
+              <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-1 lg:row-span-2">
+                {(trialCount > 0 || trialOnly) && <Checkbox checked={trialOnly} onChange={toggleTrial} label={`${t('trialFilter')} (${trialCount})`} />}
+                {(finishing.students.length > 0 || ending) && <Checkbox checked={ending} onChange={toggleEnding} label={`${t('endingFilter')} (${finishing.students.length})`} />}
+                {canEdit && (openSteps.size > 0 || steps) && <Checkbox checked={steps} onChange={toggleSteps} label={`${t('stepsFilter')} (${openSteps.size})`} />}
+                {canEdit && (mealsOpen > 0 || noMeals) && <Checkbox checked={noMeals} onChange={setNoMeals} label={`${t('mealsFilter')} (${mealsOpen})`} />}
+                {canEdit && <Checkbox checked={noFamily} onChange={setNoFamily} label={t('withoutFamily')} />}
+              </div>
+              {status !== 'short' && (
+                <div className="lg:col-span-2">
+                  <label className="label" htmlFor="students-sort">{t('stSortBy')}</label>
+                  <div className="flex gap-1.5">
+                    <select id="students-sort" className="input" value={sort.col} onChange={(e) => setSort((v) => ({ ...v, col: e.target.value }))}>
+                      {SORTS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
+                    </select>
+                    <button type="button" className="btn-secondary flex-none px-2.5" aria-label={t(sort.dir === 'asc' ? 'stSortUp' : 'stSortDown')} title={t(sort.dir === 'asc' ? 'stSortUp' : 'stSortDown')}
+                      onClick={() => setSort((v) => ({ ...v, dir: v.dir === 'asc' ? 'desc' : 'asc' }))}>{sort.dir === 'asc' ? <ArrowDownAZ size={16} /> : <ArrowUpAZ size={16} />}</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {(active.length > 0 || q.trim()) && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              {active.map(([id, label, off]) => (
+                <button key={id} type="button" className="inline-flex items-center gap-1 rounded-full bg-sky-100 py-1 pl-3 pr-2 text-xs font-semibold text-pra-navy hover:bg-sky-200" aria-label={t('stRemoveFilter', { name: label })} onClick={off}>{label} <X size={13} /></button>
+              ))}
+              {active.length > 0 && <button type="button" className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline" onClick={clearFilters}>{t('clearFilters')}</button>}
+              {(tab === 'families' || rows.length > 0) && <span className="ml-auto text-xs text-slate-500" role="status">{tab === 'students' ? t('studentsCount', { n: rows.length }) : t('familiesCount', { n: famRows.length })}</span>}
+            </div>
+          )}
         </div>
 
-        {tab === 'students' ? (
-          rows.length === 0 ? <div className="p-4"><Empty text={students.length ? t('noMatches') : t('noData')} /></div> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50/60">
-                  <tr>
-                    <SortTh col="code" sort={sort} onSort={onSort} className="pl-4">ID</SortTh>
-                    <SortTh col="name" sort={sort} onSort={onSort}>{t('student')}</SortTh>
-                    <SortTh col="level" sort={sort} onSort={onSort}>{t('yearGroup')}</SortTh>
-                    <SortTh col="meals" sort={sort} onSort={onSort}>{t('mealsCol')}</SortTh>
-                    <SortTh col="age" sort={sort} onSort={onSort} className="hidden md:table-cell">{t('age')}</SortTh>
-                    <SortTh col="program" sort={sort} onSort={onSort} className="hidden md:table-cell">{t('program')}</SortTh>
-                    <SortTh col="family" sort={sort} onSort={onSort} className="hidden lg:table-cell">{t('family')}</SortTh>
-                    <th className="th hidden sm:table-cell" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((s, i) => {
-                    const age = ageOf(s.dob)
-                    const header = grouped && (i === 0 || rows[i - 1].level !== s.level)
-                    const code = s.student_code
-                    return [
-                      header && (
-                        <tr key={`h-${s.level}`} className="bg-slate-50/80">
-                          <td colSpan={8} className="px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-pra-navy">{s.level || '—'} <span className="font-semibold text-slate-400">· {rows.filter((r) => r.level === s.level).length}</span></td>
-                        </tr>
-                      ),
-                      <tr key={s.id} onClick={() => setEditing({ ...blankStudent(), ...s })}
-                        className={`cursor-pointer border-t border-slate-100 transition-colors hover:bg-sky-50/50 ${isPast(s) ? 'text-slate-400' : ''}`}>
-                        <td className="td pl-4">
-                          {code ? <span className={`code ${needsCodeUpdate(s) ? '!bg-sky-50 !text-sky-700' : ''}`} title={needsCodeUpdate(s) ? `→ ${normalizeCode(code)}` : undefined}>{code}</span>
-                            : <span className="text-xs text-amber-600">{t('noId')}</span>}
-                        </td>
-                        <td className="td">
-                          <div className="flex items-center gap-2.5">
-                            <Avatar src={photoSrc(s.photo)} name={s.full_name} size={32} className={isPast(s) ? 'opacity-60' : ''} />
-                            <div className="min-w-0">
-                              <div className={`truncate font-semibold ${isPast(s) ? '' : 'text-slate-800'}`}>{s.full_name}</div>
-                              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                                {s.nickname && <span>“{s.nickname}”</span>}
-                                {s.allergies && <span className="rounded bg-red-50 px-1 text-[10px] font-semibold text-red-700" title={s.allergies}>{lang === 'vi' ? 'dị ứng' : 'allergy'}</span>}
-                                {partialFrom(s) && <span className="rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-700" title={t('partialDay')}>{t('fromTime', { time: partialFrom(s) })}</span>}
-                                {isTrial(s) && <span className="whitespace-nowrap rounded bg-teal-50 px-1 text-[10px] font-semibold text-teal-800" title={`${t('trialRow')}: ${trialLine(trialOf(s), lang)}${trialNote(s) ? ` · ${trialNote(s)}` : ''}`}>{t('trialChip', { dates: trialShort(trialOf(s), lang) })}</span>}
-                                {finishingIds.has(s.id) && <span className="rounded bg-sky-50 px-1 text-[10px] font-semibold text-sky-800" title={t('endDate')}>{t(endDateOf(s) < today ? 'endedOnShort' : 'endsOnShort', { date: dayText(endDateOf(s), lang) })}</span>}
-                                <span className="md:hidden">{age != null ? `${age}y` : ''}</span>
-                              </div>
-                              {startsLater(s, today) && (
-                                <div className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-700"><AlertTriangle size={12} className="flex-none" />{t('startsLaterShort', { date: dayText(String(s.start_date).slice(0, 10), lang) })}</div>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="td whitespace-nowrap">{s.level}{s.class_group && s.class_group !== s.level && <div className="text-xs text-slate-400">{s.class_group}</div>}</td>
-                        <td className="td whitespace-nowrap" onClick={(e) => canEdit && e.stopPropagation()}>
-                          <MealsMark value={s.meals} onChange={canEdit ? (v) => setMeals(s, v) : null} disabled={busy} t={t} />
-                        </td>
-                        <td className="td hidden text-slate-500 md:table-cell">{age ?? '—'}</td>
-                        <td className="td hidden whitespace-nowrap text-slate-600 md:table-cell" title={programs.get(s.id)?.fromDates ? `${lang === 'vi' ? 'Theo ngày học' : 'From the dates'}: ${programReason(programs.get(s.id), lang)}` : undefined}>{programName(programOfRow(s))}</td>
-                        <td className="td hidden min-w-[190px] lg:table-cell" onClick={(e) => canEdit && e.stopPropagation()}>
-                          {canEdit ? (
-                            <select className={`input !py-1 text-xs ${s.family_id ? '' : '!border-amber-300 text-amber-700'}`} value={s.family_id || ''} disabled={busy} onChange={(e) => assignFamily(s, e.target.value)} aria-label={t('family')}>
-                              {familyOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                            </select>
-                          ) : <span className="text-slate-600">{famById[s.family_id]?.name || '—'}</span>}
-                        </td>
-                        <td className="td hidden whitespace-nowrap pr-4 text-right text-xs sm:table-cell">
-                          {openSteps.has(s.id) && <span className="chip mr-1 bg-sky-100 text-sky-800" title={t('obTitle')}>{t(openSteps.get(s.id) === 1 ? 'stepsOpenOne' : 'stepsOpen', { n: openSteps.get(s.id) })}</span>}
-                          {canEdit && (() => { const m = trialMailState(s, { today, flagDays }); return m && !m.sent ? <TrialMailChip m={m} className="mr-1" /> : null })()}
-                          {isPending(s) && <span className="chip mr-1 bg-amber-100 text-amber-700">{t('pending').toLowerCase()}</span>}
-                          {canEdit && isPending(s) && !isTrial(s) && (
-                            <button type="button" className="chip mr-1 gap-1 bg-teal-50 text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100" title={t('makeTrialHint')}
-                              onClick={(e) => { e.stopPropagation(); setFocusTrial(true); setEditing({ ...blankStudent(), ...s, trial_from: nextSchoolDay(), trial_to: nextSchoolDay() }) }}>
-                              <Footprints size={11} /> {t('makeTrial')}
-                            </button>
-                          )}
-                          {s.is_new && <span className="chip mr-1 bg-green-100 text-green-800">{lang === 'vi' ? 'mới' : 'new'}</span>}
-                          {s.legacy && <span className="chip mr-1 bg-purple-100 text-purple-800">legacy</span>}
-                          {s.q4_full && <span className="chip bg-slate-100 text-slate-600" title={t('q4Full')}>Q4</span>}
-                        </td>
-                      </tr>,
-                    ]
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
-        ) : (
+        {tab === 'students' ? (<>
+          {rows.length > 0 && (status === 'short' && view === 'list'
+            ? <ShortTerm groups={shortGroups} quarter={quarterName} ctx={checklistCtx} x={rowProps} />
+            : drawRows({ list: groups, showStatus: status === 'all' }))}
+          {rows.length > 0 && elseGroups.length > 0 && (
+            <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-600">
+              {t('stAlsoUnder', { list: '' })}
+              {elsewhere.filtered > 0 && <button type="button" className="mr-2 font-semibold text-pra-blue hover:underline" onClick={clearFilters}>{t('stFoundFiltered', { n: elsewhere.filtered })}</button>}
+              {!elsewhere.filtered && elseGroups.map((g) => <button key={g.id} type="button" className="mr-2 font-semibold text-pra-blue hover:underline" onClick={() => setStatus(g.id)}>{t('stFoundUnder', { n: g.rows.length, tab: g.title })}</button>)}
+            </p>
+          )}
+          {rows.length === 0 && (elseGroups.length > 0 ? (<>
+            <p className="px-4 py-3 text-sm font-semibold text-slate-700" role="status">
+              {elsewhere.filtered > 0 ? <>{t('stFoundFiltered', { n: elsewhere.filtered })}. <button type="button" className="text-pra-blue hover:underline" onClick={clearFilters}>{t('clearFilters')}</button></>
+                : t('stNotHere', { tab: t(SHOW_LABEL[status]), list: elseGroups.map((g) => t('stFoundUnder', { n: g.rows.length, tab: g.title })).join(', ') })}
+            </p>
+            {drawRows({ list: elseGroups })}
+          </>) : q.trim() ? <div className="px-4 py-10 text-center"><p className="font-semibold text-slate-700">{t('stNobody', { q: q.trim() })}</p><p className="mt-1 text-sm text-slate-500">{t('stNobodyHint')}</p></div>
+            : <div className="p-4"><Empty text={!students.length ? t('noData') : status === 'short' && !active.length ? t('stShortNone') : t('noMatches')} /></div>)}
+        </>) : (
           famRows.length === 0 ? <div className="p-4"><Empty text={families.length ? t('noMatches') : t('noData')} /></div> : (
             <ul className="divide-y divide-slate-100">
               {famRows.map((f) => {
@@ -580,9 +584,9 @@ export default function Students() {
                     </div>
                     <div className="flex flex-wrap content-start gap-1.5">
                       {kids.length ? kids.map((k) => (
-                        <button key={k.id} type="button" onClick={() => setEditing({ ...blankStudent(), ...k })}
+                        <button key={k.id} type="button" onClick={() => openStudent(k)}
                           className={`inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-0.5 pl-0.5 pr-2 text-xs hover:border-pra-blue ${isPast(k) ? 'opacity-50' : ''}`}>
-                          <Avatar src={photoSrc(k.photo)} name={k.full_name} size={20} />
+                          <Face student={k} size={20} />
                           <span className="font-semibold text-slate-700">{k.nickname || k.full_name.split(' ')[0]}</span>
                           <span className="text-slate-400">{k.level?.replace('Year ', 'Y')}</span>
                         </button>
@@ -613,17 +617,19 @@ export default function Students() {
       </Card>
 
       {!canEdit && <p className="flex items-center gap-1.5 text-xs text-slate-400"><BadgeCheck size={14} /> {t('viewOnly')}</p>}
+    </div>
 
+    {/* Outside the block above: its spacing would push a window's backdrop down from the top of the screen. */}
       {shown && (
         <StudentModal key={shown.id || 'new'} value={shown} onClose={closeStudent} onSave={saveStudent} onDelete={removeStudent}
           students={students} families={families} schoolYear={fees?.schoolYear} calendar={calendar} canEdit={canEdit} t={t} lang={lang}
-          checklist={canEdit ? { ctx: checklistCtx, me, onChanged: reloadAll } : null} onError={(m) => toast.error(m)} focusTrial={focusTrial} />
+          checklist={canEdit ? { ctx: checklistCtx, me, onChanged: reloadAll } : null} onError={(m) => toast.error(m)} openAt={at || (wanted && params.get('part') ? { part: params.get('part') } : null)}
+          onOpenStudent={openStudent} onEditFamily={(f) => setEditingFam({ ...blankFamily(), ...f })} />
       )}
-      {docsOpen && <DriveDocsModal onClose={() => setDocsOpen(false)} onOpenStudent={(s) => { setDocsOpen(false); setEditing({ ...blankStudent(), ...s }) }} />}
+      {docsOpen && <DriveDocsModal onClose={() => setDocsOpen(false)} onOpenStudent={(s) => { setDocsOpen(false); openStudent(s) }} />}
       {editingFam && (
         <FamilyModal key={editingFam.id || 'new-family'} value={editingFam} onClose={() => setEditingFam(null)} onSave={saveFamily} onDelete={removeFamily}
           kids={kidsByFamily[editingFam.id] || []} t={t} />
       )}
-    </div>
-  )
+  </>)
 }

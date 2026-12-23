@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
-import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, Printer, Eye, EyeOff, Lock, ChevronDown, ChevronUp, Plus, Users, Copy, Check, Languages, AlertTriangle, PenLine } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
+import { useParams, useSearchParams, Link } from 'react-router-dom'
+import { ArrowLeft, Printer, Eye, EyeOff, Lock, ChevronDown, ChevronUp, Plus, Users, Copy, Check, Languages, AlertTriangle, PenLine, History } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
 import { photoSrc } from '../../lib/report/photo'
 import { partialFrom } from '../../lib/studentRecords'
@@ -16,6 +16,8 @@ import { Card, Field, TextInput, TextArea, NumberInput, Select, Spinner, LevelPi
 import { Icon } from '../../components/report/icons'
 import { WritingTags } from '../../components/report/WritingTags'
 import ReportPdfPreview, { ReportCheckNotes } from '../../components/report/ReportPdfPreview'
+import { useEarlierReports, useWide, PastPanel, PastSheet, PastLine, PastHomeroomLine } from '../../components/report/PastReportView'
+import { periodName } from '../../lib/report/past'
 import { wordingIssues } from '../../lib/report/wording'
 import { legalFirstName } from '../../lib/names'
 
@@ -33,6 +35,7 @@ function Wording({ text, lang = 'en', name }) {
 }
 
 const GUIDE_KEY = 'pra-report-guide-hidden'
+const PAST_KEY = 'pra-report-previous-open'
 
 /** Notes for teachers, with the student's legal first name ready to copy. */
 function WritingGuide({ name }) {
@@ -177,6 +180,24 @@ function Editor({ id }) {
   const [showHomeroom, setShowHomeroom] = useState(false)
   // Header button that opens or closes every Vietnamese panel at once.
   const [viAll, setViAll] = useState(null)
+  // The student's earlier reports, read apart from this one (components/report/PastReportView.jsx).
+  // Beside the writing the panel stays as this computer last had it; the sheet of a narrow screen starts closed.
+  const past = useEarlierReports(report, bundle?.student)
+  const wide = useWide()
+  const [pastOpen, setPastOpen] = useState(() => { try { return localStorage.getItem(PAST_KEY) === '1' } catch { return false } })
+  const [pastSheet, setPastSheet] = useState(false)
+  const keepPast = useCallback((on) => { setPastOpen(on); try { localStorage.setItem(PAST_KEY, on ? '1' : '0') } catch { /* private window */ } }, [])
+  const closePast = useCallback(() => keepPast(false), [keepPast])
+  const closeSheet = useCallback(() => setPastSheet(false), [])
+  // The bar at the top can take two lines: the panel beside the writing starts under it.
+  const [bar, setBar] = useState(null)
+  const [barHeight, setBarHeight] = useState(57)
+  useEffect(() => {
+    if (!bar) return
+    const seen = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
+    seen.observe(bar)
+    return () => seen.disconnect()
+  }, [bar])
 
   // `latest` mirrors the three pieces of state so rapid keystrokes always build
   // on the newest value; it is only touched inside event handlers.
@@ -263,6 +284,12 @@ function Editor({ id }) {
     return () => { alive = false; document.removeEventListener('visibilitychange', onShow) }
   }, [auto, id, settings])
 
+  // Write on the reports list opens the report at that part (?area=english, ?area=homeroom).
+  const [params] = useSearchParams()
+  const area = params.get('area')
+  const loaded = !!bundle
+  useEffect(() => { if (loaded && area) document.getElementById(`sec-${area}`)?.scrollIntoView({ block: 'start' }) }, [loaded, area])
+
   const [adding, setAdding] = useState('')
   const addArea = async (key) => {
     if (adding) return
@@ -309,7 +336,13 @@ function Editor({ id }) {
   // Parts the template lets a teacher leave empty (Global Program: the homeroom comment and the learner skills).
   const optionalHomeroom = optionalPart(settings, report, 'homeroom')
   const optionalSkills = optionalPart(settings, report, 'skills')
-  const cardProps = { reviewScores, settings, levels, bi, teachers, isHead, signName: displayName, yearGroup: report.year_group, isLastPeriod, lastLabel, name, viAll, limits: L, minimums: MIN, report, prompts: programReport ? template?.prompts || [] : [] }
+  const hasPast = past.list.length > 0
+  const pastShown = hasPast && pastOpen && wide && !preview
+  const lastSkills = homeroomOk ? past.lastSkills : new Map()
+  const togglePast = () => { if (!wide) setPastSheet(true); else if (preview) { setPreview(false); keepPast(true) } else keepPast(!pastOpen) }
+  // With a panel beside the writing, a card puts the level and score above its boxes, which keep the full width.
+  const narrow = pastShown || (preview && wide)
+  const cardProps = { narrow, past, reviewScores, settings, levels, bi, teachers, isHead, signName: displayName, yearGroup: report.year_group, isLastPeriod, lastLabel, name, viAll, limits: L, minimums: MIN, report, prompts: programReport ? template?.prompts || [] : [] }
   // The Global Program page (since the redesign): its areas in two groups as the page shows
   // them, Subjects (a comment and next steps) and Also joined (a level only); else the tiers.
   const ownPage = ownLayout(settings, report)
@@ -359,9 +392,8 @@ function Editor({ id }) {
   }
 
   return (
-    <div className={`grid gap-6 ${preview ? 'xl:grid-cols-[1fr_auto]' : ''}`}>
-      <div className="min-w-0 space-y-5">
-        <div className="sticky top-[var(--header-h,0px)] z-30 -mx-4 border-b border-slate-200 bg-[#f5f7fa]/95 px-4 py-2 backdrop-blur">
+    <div style={{ '--bar-h': `${barHeight}px` }}>
+        <div ref={setBar} className="sticky top-[var(--header-h,0px)] z-30 -mx-4 border-b border-slate-200 bg-[#f5f7fa]/95 px-4 py-2 backdrop-blur">
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/reports" className="btn-ghost"><ArrowLeft size={16} /></Link>
             {photoSrc(student?.photo) ? <img src={photoSrc(student.photo)} alt="" className="h-9 w-9 rounded-full object-cover" /> : null}
@@ -375,6 +407,12 @@ function Editor({ id }) {
                 <option value="draft">Draft</option><option value="ready">Ready to review</option>{(isHead || published) && <option value="published">Published</option>}{(isHead || report.status === 'sent') && <option value="sent">Sent</option>}
               </select>
             ) : <ReportStatusChip status={report.status} />}
+            {hasPast ? (
+              <button type="button" className={`btn border border-pra-sky/50 text-pra-navy ${pastShown ? 'bg-sky-100' : 'bg-sky-50 hover:bg-sky-100'}`} aria-expanded={wide ? pastShown : pastSheet} onClick={togglePast} title={pastShown ? 'Close the earlier reports' : 'Read the earlier reports beside this one'}>
+                <History size={16} /> Previous reports <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold tabular-nums text-pra-navy ring-1 ring-pra-sky/40">{past.list.length === 1 ? periodName(past.list[0].report, report.school_year) : past.list.length}</span>
+              </button>
+            ) : past.status === 'ready' ? <span className="text-xs text-slate-500">No earlier report</span>
+              : past.status === 'failed' && <span className="text-xs text-amber-700">Earlier reports could not be read. <button type="button" className="font-semibold text-pra-blue hover:underline" onClick={past.retry}>Try again</button></span>}
             {bi && <button className="btn-secondary" onClick={() => setViAll((v) => ({ open: !v?.open }))} title="Open or close every Vietnamese version"><Languages size={16} /> {viAll?.open ? 'Hide' : 'Show'} Tiếng Việt</button>}
             <button className="btn-secondary hidden xl:inline-flex" onClick={() => setPreview((v) => !v)}>{preview ? <EyeOff size={16} /> : <Eye size={16} />} Preview</button>
             <Link to={`/print/report/${id}`} target="_blank" className="btn-primary" title="Open the PDF to print or save" onClick={(e) => openPdf(e, '')}><Printer size={16} /> {bi ? 'English PDF' : 'PDF'}</Link>
@@ -385,6 +423,8 @@ function Editor({ id }) {
           {preview && <ReportCheckNotes check={check} lang={shownLang} className="mt-1 hidden xl:block" />}
         </div>
 
+      <div className={`mt-5 grid gap-6 ${preview ? 'xl:grid-cols-[minmax(0,1fr)_auto]' : pastShown ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
+      <div className="min-w-0 space-y-5">
         {(!published || isHead) && <WritingGuide name={name} />}
 
         {!isHead && !published && (() => {
@@ -416,6 +456,7 @@ function Editor({ id }) {
         )}
 
         {(homeroomOk || showHomeroom) && (
+          <div id="sec-homeroom" className="scroll-mt-28">
           <Card title="Overview" locked={!homeroomOk} subtitle="Report details and the comment printed at the top of the page. Homeroom teacher or head.">
             <div className="grid gap-3 sm:grid-cols-4">
               <Field label="Report date"><TextInput type="date" value={report.report_date || ''} onChange={(v) => patchReport({ report_date: v })} disabled={!homeroomOk} /></Field>
@@ -427,6 +468,7 @@ function Editor({ id }) {
               <Field label="Class name" hint="Optional, e.g. Secondary"><TextInput value={report.class_name} onChange={(v) => patchReport({ class_name: v })} disabled={!homeroomOk} /></Field>
               <Field label="Reports" hint={bi ? 'Vietnamese prints as its own page' : undefined}><Select value={report.lang || 'en'} onChange={(v) => patchReport({ lang: v })} disabled={!homeroomOk} options={[{ value: 'en', label: 'English only' }, { value: 'bi', label: 'English and Vietnamese' }]} /></Field>
             </div>
+            {homeroomOk && <div className="mt-3"><PastHomeroomLine past={past} schoolYear={report.school_year} /></div>}
             <Field label={`${ownPage ? reportTitle(template, 'homeroom', 'en', { nickname: name.legal || 'the student' }) : 'Homeroom teacher comment'}${optionalHomeroom ? ' (optional)' : ''}`} className="mt-3" right={<Count text={report.homeroom_note} max={L.homeroom_note} min={optionalHomeroom ? 0 : MIN.homeroom_note} />}
               hint={optionalHomeroom && !(report.homeroom_note || '').trim() ? `Optional on ${template?.name || 'this'} reports: left empty, it is left off the page and the student's name takes the row.` : <Wording text={report.homeroom_note} name={name} />}>
               <TextArea {...EN} rows={4} value={report.homeroom_note} onChange={(v) => patchReport({ homeroom_note: v })} disabled={!homeroomOk} placeholder={`How has ${name.legal || 'the student'} settled in and approached learning ${programReport ? 'during their stay' : 'this quarter'}?`} />
@@ -443,6 +485,7 @@ function Editor({ id }) {
               </div>
             )}
           </Card>
+          </div>
         )}
 
         {editorGroups().map((grp) => (grp.sections.length > 0 || grp.teacherGroups?.length > 0) && (
@@ -452,7 +495,7 @@ function Editor({ id }) {
             <div className="space-y-4">
               {(grp.teacherGroups || []).map((g) => (
                 <TeacherCard key={g.id} group={g} settings={settings} levels={levels} bi={bi} isHead={isHead} subjectOk={subjectOk} onPatch={patchSection}
-                  yearGroup={report.year_group} name={name} viAll={viAll} limits={L} minimums={MIN} prompts={template?.prompts || []} />
+                  yearGroup={report.year_group} name={name} viAll={viAll} limits={L} minimums={MIN} prompts={template?.prompts || []} narrow={narrow} past={past} schoolYear={report.school_year} />
               ))}
               {grp.sections.map((s) => (
                 <SubjectCard key={s.id} tier={tierOf(settings, s, report.year_group)} section={s} editable={subjectOk(s.subject_key)} onPatch={(p) => patchSection(s.id, p)}
@@ -475,6 +518,7 @@ function Editor({ id }) {
                       <div key={it.key} className="rounded-xl border border-slate-200 p-3">
                         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"><Icon name={it.icon} size={15} className="text-pra-navy" /> {it.name}</div>
                         <LevelPicker size="sm" levels={levels} value={report.skills?.[it.key]} disabled={!homeroomOk} onChange={(v) => patchReport({ [skillField(it.key)]: v })} />
+                        {lastSkills.get(it.key) && <p className="mt-1.5 text-xs text-slate-500">{periodName(lastSkills.get(it.key).report, report.school_year)}: <b className="font-semibold" style={{ color: lastSkills.get(it.key).level.color }}>{lastSkills.get(it.key).level.name}</b></p>}
                       </div>
                     ))}
                   </div>
@@ -497,7 +541,7 @@ function Editor({ id }) {
 
       {preview && (
         <div className="hidden xl:block">
-          <div className="sticky top-[calc(var(--header-h,0px)+13px)] max-h-[calc(100vh-var(--header-h,0px)-23px)] overflow-auto rounded-xl border border-slate-300 bg-slate-200 p-3 shadow-inner" style={{ width: 'calc(210mm * 0.62 + 24px)' }}>
+          <div className="sticky top-[calc(var(--header-h,0px)+var(--bar-h)+13px)] max-h-[calc(100vh-var(--header-h,0px)-var(--bar-h)-23px)] overflow-auto rounded-xl border border-slate-300 bg-slate-200 p-3 shadow-inner" style={{ width: 'calc(210mm * 0.62 + 24px)' }}>
             {bi && (
               <div className="seg mb-2" role="group">
                 <button type="button" aria-pressed={previewLang === 'en'} onClick={() => setPreviewLang('en')}>English</button>
@@ -509,6 +553,16 @@ function Editor({ id }) {
           </div>
         </div>
       )}
+
+      {pastShown && (
+        <div>
+          <aside aria-label="Previous reports" className="card fade-in sticky top-[calc(var(--header-h,0px)+var(--bar-h)+13px)] flex h-[calc(100vh-var(--header-h,0px)-var(--bar-h)-26px)] flex-col overflow-hidden">
+            <PastPanel past={past} schoolYear={report.school_year} onClose={closePast} />
+          </aside>
+        </div>
+      )}
+      </div>
+      {pastSheet && hasPast && !wide && <PastSheet past={past} schoolYear={report.school_year} name={name.full} onClose={closeSheet} />}
     </div>
   )
 }
@@ -519,7 +573,7 @@ function Editor({ id }) {
  * group's lead section (teacherGroups in utils.js). Comments written earlier on the group's other
  * classes stay saved and are shown, as they no longer print.
  */
-function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, yearGroup, name, viAll, limits, minimums, prompts = [] }) {
+function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, yearGroup, name, viAll, limits, minimums, prompts = [], narrow, past, schoolYear }) {
   const lead = group.lead
   const editable = subjectOk(lead.subject_key)
   const sub = (s) => subjectByKey(settings, s.subject_key, yearGroup)
@@ -537,8 +591,8 @@ function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, 
       <Card className={`!p-4 ${editable ? '' : 'bg-slate-50/70'}`} locked={!editable}
         title={<span className="flex flex-wrap items-center gap-2"><Users size={18} className="text-pra-navy" /> {who}</span>}
         subtitle={`One comment and next steps for ${names.length > 1 ? `all ${names.length} classes` : 'the class'}: ${names.join(', ')}`}>
-        <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
-          <div className="space-y-3">
+        <div className={`grid gap-4 ${narrow ? '' : 'lg:grid-cols-[auto_1fr]'}`}>
+          <div className={narrow ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3'}>
             {group.sections.map((s) => {
               const ok = subjectOk(s.subject_key)
               const lvl = levelInfo(settings, s.level)
@@ -554,6 +608,7 @@ function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, 
           </div>
           <div className="space-y-3">
             {editable ? (<>
+              {group.sections.map((s) => <PastLine key={s.id} entry={past.last.get(s.subject_key)} schoolYear={schoolYear} named={group.sections.length > 1} />)}
               {commentPrompts.length > 0 && <PromptList title={`One comment on ${name?.legal || 'the student'} in ${names.length > 1 ? 'these classes' : 'this class'}, answering these questions`} prompts={commentPrompts} />}
               <Field label="Comment" right={<Count text={lead.comment} max={max} min={min} />} hint={<Wording text={lead.comment} name={name} />}>
                 <TextArea {...EN} rows={6} value={lead.comment} onChange={(v) => onPatch(lead.id, { comment: v })} placeholder={`${name?.legal || 'The student'} in ${names.join(', ')}: understanding, English, communication and taking part…`} />
@@ -599,7 +654,7 @@ function OverHundred({ pct }) {
   return overHundred(pct) ? <p role="alert" className="flex max-w-[16rem] items-center gap-1 text-xs font-semibold text-amber-700"><AlertTriangle size={13} className="flex-none" /> {t('scoreOver100')}</p> : null
 }
 
-function SubjectCard({ tier, section: s, reviewScores, settings, levels, bi, teachers, isHead, editable, onPatch, classList, note, onNote, signName, yearGroup, isLastPeriod, lastLabel, name, viAll, limits, minimums, report, prompts = [] }) {
+function SubjectCard({ tier, section: s, narrow, past, reviewScores, settings, levels, bi, teachers, isHead, editable, onPatch, classList, note, onNote, signName, yearGroup, isLastPeriod, lastLabel, name, viAll, limits, minimums, report, prompts = [] }) {
   const sub = subjectByKey(settings, s.subject_key, yearGroup)
   // The teacher comes from the Teachers page; a typed name is only used while nobody is linked.
   const linkedTeacher = teacherNameFor(teachers, s.subject_key, yearGroup)
@@ -654,19 +709,20 @@ function SubjectCard({ tier, section: s, reviewScores, settings, levels, bi, tea
   const commentMax = tier === 'academic' ? limits.academic_comment : limits.specialist_comment
   const commentMin = tier === 'academic' ? minimums.academic_comment : minimums.specialist_comment
   const topicsKey = tier === 'academic' ? 'academic_topics' : 'vocational_topics'
+  const last = past.last.get(s.subject_key)
 
   return (
     <div id={`sec-${s.subject_key}`} className="scroll-mt-28">
       <Card className="!p-4" title={<span className="flex flex-wrap items-center gap-2"><Icon name={sub.icon} size={18} className="text-pra-navy" /> {sub.name} <WritingTags writing={writing} className="ml-1" /></span>}
         actions={!teacher && signName ? <button className="btn-ghost text-xs" onClick={() => onPatch({ teacher_name: signName })}>Sign as {signName}</button> : null}>
-        <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
-          <div className="space-y-3">
+        <div className={`grid gap-4 ${narrow ? '' : 'lg:grid-cols-[auto_1fr]'}`}>
+          <div className={narrow ? 'grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]' : 'space-y-3'}>
             <div>
               <div className="label">Level this quarter</div>
               <LevelPicker levels={levels} value={s.level} onChange={(v) => onPatch({ level: v })} />
               <div className="mt-1 text-xs text-slate-500">
                 {levelInfo(settings, s.level) ? <>{levelInfo(settings, s.level).name}{levelInfo(settings, s.level).short && <span className="text-slate-400"> · {levelInfo(settings, s.level).short.toLowerCase()}</span>}</> : 'Not yet assessed'}
-                {s.level_prev != null && <span className="ml-2 text-slate-400">(prev: {levelInfo(settings, s.level_prev)?.name || '—'})</span>}
+                {s.level_prev != null && !last && <span className="ml-2 text-slate-400">(prev: {levelInfo(settings, s.level_prev)?.name || '—'})</span>}
               </div>
             </div>
             {scored && (
@@ -697,6 +753,7 @@ function SubjectCard({ tier, section: s, reviewScores, settings, levels, bi, tea
           </div>
 
           <div className="space-y-3">
+            {!writing.comment && <PastLine entry={last} schoolYear={report.school_year} />}
             {writing.description && (
               <div className="space-y-2 rounded-lg border border-dashed border-slate-300 p-3">
                 <Field label="Course description" right={<Count text={note?.description} max={limits[topicsKey]} min={minimums[topicsKey]} />} hint={<Wording text={note?.description} />}>
@@ -722,6 +779,7 @@ function SubjectCard({ tier, section: s, reviewScores, settings, levels, bi, tea
               <PromptList title={nextMax ? 'The comment answers these questions' : 'One comment that answers these questions'} prompts={commentPrompts} />
             )}
             {writing.comment && (<>
+              <PastLine entry={last} schoolYear={report.school_year} />
               <Field label={nextMax ? 'Comment' : 'Individual comment'} right={<Count text={s.comment} max={commentMax} min={commentMin} />} hint={<Wording text={s.comment} name={name} />}>
                 <TextArea {...EN} rows={tier === 'academic' ? 6 : 5} value={s.comment} onChange={(v) => onPatch({ comment: v })} placeholder={prompts.length ? `${name?.legal || 'The student'}: understanding of the subject, English, communication and taking part…` : `${name?.legal ? `${name.legal}'s s` : 'S'}trengths, progress and evidence from this quarter…`} />
               </Field>

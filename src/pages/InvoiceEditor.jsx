@@ -33,7 +33,7 @@ function CellEditor({ col, value, onChange }) {
 // Year + program pickers for a student's tuition row. Picking re-prices the invoice.
 function CurriculumPicker({ entry, quarterly, lang, t, onChange }) {
   const s = entry.student
-  const small = 'input !py-1 !px-1.5 text-xs'
+  const small = 'input !py-1 !pl-1.5 !pr-7 text-xs'
   return (
     <div className="space-y-1" style={{ minWidth: 150 }}>
       <select className={small} value={s.level} onChange={(e) => onChange({ student: { level: e.target.value } })} aria-label={t('levelForInvoice')}>

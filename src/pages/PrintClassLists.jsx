@@ -11,6 +11,7 @@ import { HEALTH_QUESTIONS, isYes } from '../lib/enrollment'
 import { photoSrc } from '../lib/report/photo'
 import { fullDate, many } from '../lib/printFormat'
 import { PrintShell, Masthead, layout, usePrintLang, H, mm } from '../components/print/Sheets'
+import { allergyText } from '../lib/allergies'
 
 // Class lists on paper: one A4 portrait page per class with each student's photo,
 // birthday, allergies and health notes, and who to call. Year groups taught as one
@@ -33,7 +34,7 @@ function studentRow(s, { families, students, enrollments, lang }) {
   const parents = clean(fam?.contacts?.length ? fam.contacts : d.parents?.length ? d.parents : contactsOf(fam, kids))
   const emergency = clean(d.emergency)
   const pickup = clean(d.pickup)
-  const allergies = [s.allergies, d.health?.allergies].map((x) => String(x || '').trim()).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join('; ')
+  const allergies = [s.allergies, d.health?.allergies].map(allergyText).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join('; ')
   const health = HEALTH_QUESTIONS.filter(([k]) => k !== 'allergy_food' && k !== 'allergy_medication' && isYes(d.health?.[k])).map(([, l]) => l[lang === 'vi' ? 1 : 0])
   const lines = Math.min(MM.maxLines, Math.max(1, parents.length) + emergency.length + (pickup.length ? 1 : 0))
   return { s, parents, emergency, pickup, allergies, health, h: Math.max(MM.rowMin, MM.rowPad + lines * MM.line) }

@@ -1,5 +1,6 @@
 import { db } from '../db'
 import { hasReviewScores, studentSections } from './utils'
+import { earlierReports } from './past'
 
 const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0)
 
@@ -71,3 +72,25 @@ export async function loadPreviousSections(studentIds, schoolYear, periodIndex) 
   for (const [studentId, r] of latest) out.set(studentId, sections.filter((s) => s.report_id === r.id))
   return out
 }
+
+/**
+ * Reports with their parts, for reading: [{ report, sections, notes }] in the order given. `notes`
+ * (the course descriptions) is null when only they could not be read. Two reads, however many reports.
+ */
+export async function loadReportParts(reports) {
+  if (!reports.length) return []
+  const every = (key) => [...new Set(reports.map((r) => r[key]).filter(Boolean))]
+  const [sections, notes] = await Promise.all([
+    db.sections.list({ report_id: reports.map((r) => r.id) }),
+    db.courseNotes.list({ school_year: every('school_year'), period_label: every('period_label'), year_group: every('year_group') }).catch(() => null),
+  ])
+  return reports.map((r) => ({
+    report: r,
+    sections: sections.filter((s) => s.report_id === r.id).sort(bySort),
+    notes: notes && notes.filter((n) => n.school_year === r.school_year && n.period_label === r.period_label && n.year_group === r.year_group),
+  }))
+}
+
+/** One student's reports from before `report`, newest first, with their parts. */
+export const loadEarlierReports = async (report) =>
+  loadReportParts(report.student_id ? earlierReports(await db.reports.list({ student_id: report.student_id }), report) : [])

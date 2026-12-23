@@ -177,8 +177,8 @@ export default function Invoices() {
                       <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} /></td>
                       <td className="whitespace-nowrap px-1.5 py-2"><Link className="font-semibold text-pra-blue" to={`/invoices/${i.id}`} onClick={(e) => e.stopPropagation()}>{i.number}</Link> <span className="text-[10px] uppercase text-slate-400">{i.lang}</span>{i.sent_at && <span className="ml-1 text-[10px] text-green-700" title={`${t('sentAt')}: ${new Date(i.sent_at).toLocaleString()}${i.sent_to ? ` → ${i.sent_to}` : ''}`}>✉</span>}{!i.sent_at && lastDraft(i) && <FilePen size={11} className="ml-1 inline text-slate-400" aria-label={t('draftSavedAt')} />}</td>
                       <td className="px-1.5">{i.student_names}</td>
-                      <td className="whitespace-nowrap px-1.5 text-slate-500">{i.family_name}</td>
-                      <td className="px-1.5">{i.period_label}</td>
+                      <td className="max-w-[10rem] truncate px-1.5 text-slate-500" title={i.family_name}>{i.family_name}</td>
+                      <td className="whitespace-nowrap px-1.5">{i.period_label}</td>
                       <td className="whitespace-nowrap px-1.5 text-slate-500">{dayText(i.issue_date, lang)}</td>
                       <td className={`whitespace-nowrap px-1.5 ${late ? 'font-semibold text-red-700' : ''}`}>{dayText(i.due_date, lang)}{late && <span className="chip ml-1.5 bg-red-100 px-1.5 text-[10px] text-red-700">{t('ibOverdue')}</span>}</td>
                       <td className="px-1.5 text-right tabular-nums">{fmt(i.total)}</td>

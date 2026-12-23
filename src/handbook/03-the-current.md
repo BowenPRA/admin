@@ -77,6 +77,7 @@ Every page you can open is listed in the menu down the left side of the screen, 
 | **Outreach** | Photos, Newsletter, Website | Office accounts |
 | **Setup**, at the foot | Settings, Signatures, Teachers (Super Admin and Head Teacher only), Handbook | Office accounts; Signatures for everyone on the Teachers page too |
 
+- The box above the pages, **Find a student…**, opens quick find: see [Finding a student quickly](#/handbook/the-current?s=finding-a-student-quickly).
 - A heading with no page you may open is left out. A teacher sees no Office or Outreach, and under Setup only Signatures.
 - Under the pages come the **English | Tiếng Việt** switch and your name, which opens your own menu.
 - On a laptop, the small round arrow button on the edge of the menu, beside the logo, makes the menu narrow: icons only, and each page's name shows when you point at its icon. The same button makes it wide again. Each computer remembers the choice. On a screen under 1,100 pixels wide the menu starts narrow.
@@ -86,14 +87,35 @@ Every page you can open is listed in the menu down the left side of the screen, 
 - The browser tab shows the name of the page you are on, for example "Invoices · The Current".
 - A red band at the top of the page reading "Could not load data." with an error after it means the app could not read the database. Reload the page. If it stays, copy the whole message and give it to Claude.
 
+## Finding a student quickly
+
+Since 23 December 2026 one box finds any student from any page.
+
+1. Click **Find a student…** at the top of the menu, or press **Ctrl K** (Cmd K on a Mac). In the narrow menu it is the magnifying glass; on a phone it is the magnifying glass at the top right.
+2. Type part of what you know: the full name, the nickname, the legal first name, the student ID ("120" finds S0120), the family's name, or a parent's name, email or phone number. Accents and capitals do not matter: "bong" finds Bống. Names that start with what you typed come first, and enrolled students before pending and past ones.
+3. Press **Enter** or click the student to open the student window. The arrow keys move up and down the list; **Esc** closes the box.
+
+- Each line shows the photo, name, year group, ID and where the student stands: Enrolled, Starts 5 Jan, Trial 5 Jan, Left 17 Dec. When it was not the name that matched, the line says what did, for example "Parent: ...".
+- Beside the list (on a phone, below it) is what people open next for the marked student: **Open record** and **Progress reports**, which lists that student's reports to open. Office accounts also have **Invoices**, **Enrollment form**, **Copy the parents' emails** and the phone numbers; clicking a number copies it. The **Tab** key goes to these.
+- The pages of the menu are found by name in English or Vietnamese: "invoice" goes to Invoices.
+- Office accounts also find leads and enrollment forms that have no student yet. These are read when the box opens; if one cannot be read, the box says so. A parent known only from a lead or a form leads to the student it belongs to.
+- Before you type, the box lists the last six students opened on this computer.
+- If a window with typing in it is open, the box asks before leaving it.
+
 ## The pages
 
 ### Home
 
 - **What it is for:** a first look at the day. It is **Home** at the top of the menu; clicking the logo opens it too.
-- **Office accounts see:** a greeting band with today's numbers as chips you can click (classes still to register, report parts left this quarter, leads that are new or due a follow-up, website messages waiting, who is traveling today, the ECAs meeting today (or, in the week before a term, the day ECAs start), students finishing this quarter, new students with checklist steps open, enrollment forms to check, and To-Do counts for you, late and to check); four quick links (**New invoice**, **Attendance**, **Students**, **Reports**); **Today's lessons** if you are on the Schedule; **Attendance today** with one row per class (Done, In progress, Not taken yet), or "No classes today." at a weekend or on a closed day; **Your reports**; the Invoiced, Paid and Outstanding totals in VND (void invoices left out); and the most recent invoices. The super admin also sees one amber line when a backup failed or is too old (see [Backups](#/handbook/behind?s=backups)).
-- **Teachers see:** the greeting band (with their own ECA when it meets today), Today's lessons, Attendance today for their classes, Your reports, and **Your classes** (each year group with its learning areas and what each still needs).
-- Deeper: each chip leads to the page that holds the work.
+- **Office accounts see**, from the top (laid out again on 23 December 2026):
+  - A greeting band with today's facts: classes still to register, report parts left this quarter, who is on trial or traveling today, and the ECAs meeting today (or, in the week before a term, the day ECAs start).
+  - **Waiting for someone**: one line for each thing that needs a person, with its number, and a click opens the place to do it. Enrollment forms to check, trial emails to send, leads to follow up (and how many are new), messages from the website, new students with steps left on their checklist, newsletters to approve, To-Do tasks for you, late or to check, and students finishing this quarter. "Emails not going out" shows in red when the admin@ mailer has stopped. A line with nothing waiting is left out. If a list could not be read, the card names it.
+  - **Go to**: Take attendance, New invoice, Students and Progress reports.
+  - **Today** if you are on the Schedule.
+  - **Trial days and new students**, a day at a time. Trials that are over and wait for an answer come first, with **Set to Enrolled** and **Didn't join**. Today and the next day are open; later days are one line each with the names, and a click opens them. Each child has a photo, class, how long the trial is, the time or note, any allergy in red, and **Write the email** once for each family (amber when it is due).
+  - **Attendance today** with one row per class (Done, In progress, Not taken yet), or "No classes today." at a weekend or on a closed day; **Your reports**; the Invoiced, Collected and Outstanding totals in VND (void invoices left out); and the most recent invoices.
+  - The super admin also sees one amber line when a backup failed or is too old (see [Backups](#/handbook/behind?s=backups)).
+- **Teachers see:** the greeting band (with their own ECA when it meets today), Today's lessons, trial days and new students for their classes (the next day is open when it is within a week), Attendance today for their classes, Your reports, and **Your classes** (each year group with its learning areas and what each still needs).
 
 ### Students
 
@@ -139,7 +161,7 @@ Every page you can open is listed in the menu down the left side of the screen, 
 Under **Teaching**.
 
 - **What it is for:** writing, checking, publishing and printing the quarterly progress reports.
-- **Main things you do:** pick the quarter and year group; open a report and write your parts (everything saves as you type); see what is still to write; print a whole year group with **Print all** (English) or **Tiếng Việt (n)**. The head also has **Create reports**, **Update class references**, **Translate** and **Settings** (the Report settings page: wording, periods, the five levels, learning areas, templates, learner skills, signature lines). The Super Admin also has **Report date**, which sets one date on every report of the quarter.
+- **Main things you do:** pick the quarter and year group; find a student by name; open a report and write your parts (everything saves as you type), with the student's **Previous reports** beside them; see what is still to write; print a whole year group with **Print all** (English) or **Tiếng Việt (n)**. The head also has **Create reports** and, under **More**, **Translate** and **Report settings** (wording, periods, the five levels, learning areas, templates, learner skills, signature lines). The Super Admin also has **Report date** under **More**, which sets one date on every report of the quarter.
 - **Who sees it:** everyone. What you can change depends on your Teachers row; only the head publishes.
 - Deeper: [Progress reports](#/handbook/reports).
 
@@ -223,7 +245,7 @@ Under **Office**.
 Under **Office**.
 
 - **What it is for:** the enrollment forms parents send from https://pra.edu.vn/admissions/enroll/. Each form arrives by itself and adds the child as a pending student, or links to an existing one.
-- **Main things you do:** open a form and read every answer, including the documents and ID details; **Mark checked**; **Add pending student** for a form that came in without one. **To check only** shows the forms nobody has checked.
+- **Main things you do:** press **Review** on a family: what they wrote stands beside what the records will say, and one button adds the students, saves the changes and marks the forms checked (see [Reviewing the forms of a family](#/handbook/students?s=reviewing-the-forms-of-a-family)). Click a child's name to read the whole form, including the documents and ID details. A family that still needs a student record is first on the page and has a card on the office's Home.
 - Each form shows at the top whether the family's thank-you and the alert to the office went. **Emails** (top right) holds the wording of the thank-you emails, who gets the alerts, and the outbox: every email The Current has sent or is waiting to send.
 - **Who sees it:** office accounts. Only the Super Admin can delete a form.
 - Deeper: [Students, families and enrollment](#/handbook/students?s=enrollment-forms).
@@ -306,7 +328,7 @@ Each printout opens with a toolbar (invoices, receipts and progress reports in a
 | Attendance summary: an overview sheet, then one register per year group with its notes (A4 landscape) | **Attendance** → **Summary** → **Print summary** | Everyone; teachers their own year groups |
 | ECA register: one A4 page per activity with its students, allergies, a box per week (marks taken so far filled in) and the waiting list | **ECAs** → an activity → **Print register**, or **Print all registers** on the ECAs page | Everyone who can open ECAs |
 | One incident: Injury report or Incident report, laid out like the old Word form, with its pictures | **Incidents** → an incident → **Print** | Everyone who can open that incident |
-| Class lists: one A4 page per class with photo, birthday, allergies and health notes, who to call, emergency contacts and pick-up list | **Students** → **Class lists** | Everyone; teachers their own classes; emergency contacts and pick-up for office accounts only. Marked confidential |
+| Class lists: one A4 page per class with photo, birthday, allergies and health notes, who to call, emergency contacts and pick-up list | **Students** → **More** → **Class lists** (teachers: the **Class lists** button) | Everyone; teachers their own classes; emergency contacts and pick-up for office accounts only. Marked confidential |
 | Fees summary: money received, invoiced, still owed and how late, for a month or the year | **Invoices** → **Print summary** | Office accounts |
 | Admissions summary: enquiries, stages, sources, tours and calls, enrollment forms, follow-ups due | **Leads** → **Print summary** | Office accounts |
 | One invoice, full screen | An invoice → **Open PDF** | Office accounts |

@@ -118,7 +118,7 @@ From the student window: **Travel** → **Add a trip**, with the same boxes.
 
 **Attendance today** on Home has one row per year group with its bar, "n/n students" and how many are absent, and a status: **Done**, **In progress** or **Not taken yet**. A homeroom year group is labelled as yours. The card's link and each row open **Attendance**. Office accounts see every year group; teachers see their own. The greeting band at the top also counts the classes still to register. At a weekend and on a day the academic calendar closes, the card says "No classes today." and the band leaves the count out (since 23 December 2026). A make-up day that is used shows as usual once the first student is marked in **Attendance**.
 
-A trial student on a trial day counts in their year group's numbers, and a year group whose only student that day is on trial gets a row too. Above it, the **Trial students** card lists who is on trial today and who starts later in your year groups (every year group for the office).
+A trial student on a trial day counts in their year group's numbers, and a year group whose only student that day is on trial gets a row too. Above it, **Trial days and new students** lists who is on trial today and who starts later in your year groups (every year group for the office).
 
 ## The summary
 
@@ -154,7 +154,7 @@ Teachers print their own year groups only.
 
 ### Class lists
 
-**Students** → **Class lists** prints one A4 page (portrait) per class: photo, birthday, allergies and health notes, who to call, and for office accounts the emergency contacts and pick-up list. Year groups taught as one class share a page. Each page is marked confidential.
+**Students** → **More** → **Class lists** (teachers have the button itself) prints one A4 page (portrait) per class: photo, birthday, allergies and health notes, who to call, and for office accounts the emergency contacts and pick-up list. Year groups taught as one class share a page. Each page is marked confidential.
 
 ### The timetable
 

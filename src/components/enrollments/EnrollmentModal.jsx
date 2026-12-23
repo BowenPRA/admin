@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, ExternalLink, Lock, Paperclip, Printer, Trash2, Undo2, UserPlus } from 'lucide-react'
+import { ArrowRight, ExternalLink, Lock, Paperclip, Printer, Trash2, Undo2 } from 'lucide-react'
 import { db } from '../../lib/db'
 import { fmtDay, fmtMoment, personName } from '../../lib/leads'
 import {
@@ -141,12 +141,13 @@ function PrivatePart({ id, studentName, t, lang }) {
 /**
  * One enrollment form, every answer. Nothing here is edited: it is what the
  * parent sent. `onCheck(e, checked)`, `onMakeStudent(e)` and `onDelete(e)`
- * return promises.
+ * return promises. `onReview()` goes to the family's review (FamilyReview.jsx), which
+ * makes the record right and marks the form checked; `reading` is the window opened
+ * from there, with only Print and Mark checked only.
  */
-export default function EnrollmentModal({ value: e, student, isSuper, onClose, onCheck, onMakeStudent, onDelete, checklist, t, lang }) {
+export default function EnrollmentModal({ value: e, student, isSuper, onClose, onReview, reading = false, onCheck, onMakeStudent, onDelete, checklist, t, lang }) {
   const [busy, setBusy] = useState(false)
-  // One at a time: "Add pending student" is on this window twice (at the foot and on the checklist), and
-  // two at once would each find no student yet and add the child twice.
+  // One at a time: a second press would do the same thing again.
   const run = async (fn) => { if (busy) return; setBusy(true); try { await fn() } finally { setBusy(false) } }
   const d = e.data || {}
   const i = lang === 'vi' ? 1 : 0
@@ -160,19 +161,18 @@ export default function EnrollmentModal({ value: e, student, isSuper, onClose, o
   return (
     <Modal open wide onClose={onClose} title={e.student_name} subtitle={subtitle}
       footer={<>
-        {isSuper && <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={() => run(() => onDelete(e))}><Trash2 size={16} /> {t('delete')}</button>}
+        {isSuper && !reading && <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={() => run(() => onDelete(e))}><Trash2 size={16} /> {t('delete')}</button>}
         <Link to={`/print/enrollment/${e.id}`} className="btn-secondary"><Printer size={16} /> {t('print')}</Link>
-        {place === 'none'
-          ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => run(() => onMakeStudent(e))}><UserPlus size={16} /> {t('enMakeStudent')}</button>
-          : <Link to={`/students?student=${e.student_id}`} className="btn-secondary">{t('enOpenStudent')}</Link>}
-        {e.checked_at
+        {!reading && place !== 'none' && <Link to={`/students?student=${e.student_id}`} className="btn-secondary">{t('enOpenStudent')}</Link>}
+        {!(reading && e.checked_at) && (e.checked_at
           ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(() => onCheck(e, false))}><Undo2 size={16} /> {t('enUncheck')}</button>
-          : <button type="button" className="btn-primary" disabled={busy} onClick={() => run(() => onCheck(e, true))}><Check size={16} /> {t('enMarkChecked')}</button>}
+          : <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(() => onCheck(e, true))}>{t('erMarkOnly')}</button>)}
+        {!reading && onReview && <button type="button" className="btn-primary" disabled={busy} onClick={onReview}>{t('erReview')} <ArrowRight size={16} /></button>}
       </>}>
       <div className="space-y-5">
         {e.source !== 'import' && <MailLine refId={e.id} L={(en, vi) => (lang === 'vi' && vi ? vi : en)} />}
         {/* The form's student on the new-student checklist; with no student yet, the one step is to add them. */}
-        {checklist && (place === 'none' || (student && onChecklist(student))) && (
+        {checklist && !reading && (place === 'none' || (student && onChecklist(student))) && (
           <NewStudentChecklist student={place === 'none' ? {} : student} ctx={checklist.ctx} me={checklist.me} t={t} lang={lang}
             onChanged={checklist.onChanged} onMakeStudent={() => run(() => onMakeStudent(e))} />
         )}

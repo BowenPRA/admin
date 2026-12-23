@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Plus, Printer, Trash2, ExternalLink, Settings, ArrowRight, Languages, Check, CalendarDays, Mail, X } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Plus, Printer, Trash2, Settings, Languages, Check, CalendarDays, Mail, X, Ellipsis, FileText, PenLine, Circle, History } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
 import { useAuth } from '../../lib/AuthContext'
 import { db } from '../../lib/db'
 import { LEVELS } from '../../lib/fees'
 import { loadPreviousSections } from '../../lib/report/loaders'
 import { savesSettled } from '../../lib/report/autosave'
-import { buildReport, buildSections, buildSection, completion, sectionDone, homeroomDone, descriptionTasks, writingFor, missingAreas, studentSections, templateForYearGroup, templateForStudent, optionalPart, fmtDate, subjectByKey, currentPeriod, scheduledHomeroom, isPublished, REPORT_STATUSES } from '../../lib/report/utils'
+import { buildReport, buildSections, buildSection, completion, sectionDone, homeroomDone, descriptionTasks, missingAreas, studentSections, templateForYearGroup, templateForStudent, optionalPart, fmtDate, subjectByKey, nameParts, currentPeriod, scheduledHomeroom, isPublished, REPORT_STATUSES } from '../../lib/report/utils'
 import { photoSrc } from '../../lib/report/photo'
+import { previousOf, periodName } from '../../lib/report/past'
+import { foldName } from '../../lib/names'
 import { isEnrolled, isPast, endDateOf } from '../../lib/studentRecords'
 import { reportShare, REPORT_SHARE_PCT } from '../../lib/studentDates'
 import { withProgram } from '../../lib/program'
 import { todayIso } from '../../lib/attendanceSummary'
-import { Card, Field, Select, Checkbox, Modal, Empty, Spinner, ReportStatusChip, TextInput } from '../../components/ui'
-import { WritingTags, WritingLegend } from '../../components/report/WritingTags'
+import { Card, Field, Select, Checkbox, Modal, Empty, Spinner, ReportStatusChip, TextInput, SearchInput, Avatar, Menu } from '../../components/ui'
+import { PastSheetFor } from '../../components/report/PastReportView'
+import RowMenu from '../../components/report/RowMenu'
 import TranslationModal from '../../components/report/TranslationModal'
 import FamilyEmailsModal from '../../components/report/FamilyEmailsModal'
 import ReportsTabs from '../../components/report/ReportsTabs'
@@ -36,24 +39,25 @@ function studentAge(dob) {
 }
 
 // Send in: the language of the email to the family, and so which PDF it carries.
-// Three options in one pill, as Meals on the Students list; amber until someone chooses.
+// Three options side by side, one click. Quiet while the report is being written; a finished
+// report (`due`) with nothing chosen has an amber edge, as has a choice with no Vietnamese page.
 const SEND_LANGS = [['en', 'English'], ['vi', 'Tiếng Việt'], ['bi', 'Both']]
 const NO_VI = 'This report has no Vietnamese page. Set it to English and Vietnamese in its Overview first.'
-function SendMark({ value, onChange, disabled, hasVi }) {
+function SendMark({ value, onChange, disabled, hasVi, due }) {
   const label = SEND_LANGS.find(([v]) => v === value)?.[1]
   const clash = !!value && value !== 'en' && !hasVi
   if (!onChange) {
     return label ? <span className={`chip ${clash ? 'bg-amber-100 text-amber-800' : 'bg-sky-50 text-sky-800'}`} title={clash ? NO_VI : undefined}>{label}</span>
-      : <span className="text-xs text-slate-300" title="Not chosen yet">—</span>
+      : <span className="text-xs text-slate-400" title="Not chosen yet">—</span>
   }
   return (
-    <span className={`inline-flex overflow-hidden rounded-full border ${value && !clash ? 'border-slate-200' : 'border-amber-300'}`} title={clash ? NO_VI : value ? undefined : 'Not chosen yet'}>
+    <span role="group" aria-label="Send in" className={`inline-flex rounded-lg bg-slate-100 p-0.5 ${clash || (due && !value) ? 'ring-1 ring-amber-400' : ''}`} title={clash ? NO_VI : value ? undefined : 'Not chosen yet'}>
       {SEND_LANGS.map(([v, l]) => {
         const on = value === v
         const noVi = v !== 'en' && !hasVi
         return (
           <button key={v} type="button" disabled={disabled || (noVi && !on)} aria-pressed={on} onClick={() => !on && onChange(v)} title={noVi ? NO_VI : undefined}
-            className={`border-l border-slate-200 px-2 py-0.5 text-xs font-semibold transition-colors first:border-l-0 disabled:opacity-60 ${on ? 'bg-pra-blue text-white' : 'bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-700'} ${noVi && !on ? 'cursor-not-allowed' : ''}`}>
+            className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs transition-colors sm:px-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-pra-sky ${on ? 'bg-white font-semibold text-pra-navy shadow-sm' : noVi ? 'cursor-not-allowed text-slate-300' : 'text-slate-500 hover:text-slate-900'}`}>
             {l}
           </button>
         )
@@ -69,17 +73,14 @@ function Tick({ checked, some, onChange, label }) {
   return <input ref={ref} type="checkbox" aria-label={label} title={label} className="h-4 w-4 cursor-pointer rounded border-slate-300 text-pra-blue focus:ring-pra-sky" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
 }
 
-/** A figure for the summary row: label, big number, optional bar and hint. */
-function Tile({ label, value, hint, tone = 'text-slate-800', bar }) {
-  return (
-    <div className="card px-4 py-3">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={`mt-0.5 text-2xl font-black tabular-nums ${tone}`}>{value}</div>
-      {bar != null && <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-pra-green" style={{ width: `${bar}%` }} /></div>}
-      {hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
-    </div>
-  )
-}
+/** How much is written, as a thin bar. */
+const Bar = ({ pct, className = '' }) => (
+  <span className={`h-1.5 flex-none overflow-hidden rounded-full bg-slate-200 ${className}`}><span className={`block h-full rounded-full ${pct === 100 ? 'bg-pra-green' : 'bg-pra-blue'}`} style={{ width: `${pct}%` }} /></span>
+)
+
+// A card whose rows reach its edges.
+const CARD_HEAD = '[&>div:first-child]:mb-0 [&>div:first-child]:px-4 sm:[&>div:first-child]:px-5 [&>div:first-child]:pt-4 [&>div:first-child]:pb-3'
+const LEFT_SHOWN = 6 // rows of Still to write before "Show all"
 
 export default function Reports() {
   const { reportSettings, loading } = useData()
@@ -105,8 +106,15 @@ function ReportsList({ settings }) {
   const [period, setPeriod] = useState(() => currentPeriod(settings)?.label || '')
   const [params] = useSearchParams()
   const [group, setGroup] = useState(() => params.get('group') || '') // the home page links straight to a class
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('') // a student's name; it stays when the quarter is changed
+  const [status, setStatus] = useState('') // one report status, or '' for all
+  const [allLeft, setAllLeft] = useState(false) // every row of Still to write
+  const [reading, setReading] = useState(null) // the report whose earlier ones are open
   const [mineOnly, setMineOnly] = useState(true)
-  const scoped = !isHead && mineOnly && !!myYearGroups
+  // Someone with no classes (an office account) sees every report from the start.
+  const hasOwn = !isHead && !!myYearGroups?.length
+  const scoped = hasOwn && mineOnly
   const [reports, setReports] = useState(null)
   const [sections, setSections] = useState([])
   const [notes, setNotes] = useState([]) // the period's course descriptions (adm_course_notes)
@@ -121,6 +129,7 @@ function ReportsList({ settings }) {
   const [emailing, setEmailing] = useState(false) // the super admin's Family emails window
   const [picked, setPicked] = useState(() => new Set()) // the head's ticked reports, for one status change
   const [bulk, setBulk] = useState('') // progress while that change saves
+  const [earlier, setEarlier] = useState(undefined) // report id -> the student's report before it; null when they could not be read
   // Translation files write every teacher's parts, so only head teachers and super admins get them.
   const canTranslate = ['super_admin', 'head'].includes(me?.access)
   // Everyone sees Send in; the Super Admin, the head teacher and the office (Admin) set it.
@@ -144,6 +153,16 @@ function ReportsList({ settings }) {
     return () => { alive = false }
   }, [settings, period, reloadKey])
 
+  // The report before each one on the list, read after the list itself so it never holds it up.
+  useEffect(() => {
+    const ids = [...new Set((reports || []).map((r) => r.student_id).filter(Boolean))]
+    if (!ids.length) return
+    let alive = true
+    db.reports.list({ student_id: ids }).then((all) => { if (alive) setEarlier(previousOf(reports, all)) }).catch(() => { if (alive) setEarlier(null) })
+    return () => { alive = false }
+  }, [reports])
+  const closeReading = useCallback(() => setReading(null), [])
+
   const byGroup = useMemo(() => {
     const m = new Map()
     for (const r of reports || []) {
@@ -156,16 +175,14 @@ function ReportsList({ settings }) {
     return [...m.entries()].sort((a, b) => byYearGroup(a[0], b[0]))
   }, [reports, group, scoped, myYearGroups])
 
-  // The learning areas this teacher writes, grouped by what each needs:
-  // [{ writing, names: ['English (Year 7)', …] }] for both, comments only, descriptions only,
-  // and levels only (an area with a fixed description, as Movement).
-  const myWriting = useMemo(() => {
-    const kinds = [{ comment: true, description: true }, { comment: true, description: false }, { comment: false, description: true }, { comment: false, description: false }]
-    return kinds.map((writing) => ({
-      writing,
-      names: (me?.subjects || []).filter((k) => { const w = writingFor(settings, ...k.split(':')); return w.comment === writing.comment && w.description === writing.description })
-        .map((k) => { const [s, g] = k.split(':'); return `${subjectByKey(settings, s).name}${g ? ` (${g})` : ''}` }),
-    })).filter((x) => x.names.length)
+  // What this teacher writes, by year group: [{ yearGroup, names: ['English Literacy', 'homeroom'] }].
+  const areaName = (key, yearGroup) => nameParts(subjectByKey(settings, key, yearGroup).name).head
+  const myParts = useMemo(() => {
+    const m = new Map()
+    const add = (g, name) => m.set(g, [...(m.get(g) || []), name])
+    for (const k of me?.subjects || []) { const [key, g] = k.split(':'); add(g || 'Every year group', nameParts(subjectByKey(settings, key, g).name).head) }
+    for (const g of me?.homeroom_groups || []) add(g === '*' ? 'Every year group' : g, 'homeroom')
+    return [...m].map(([yearGroup, names]) => ({ yearGroup, names })).sort((a, b) => byYearGroup(a.yearGroup, b.yearGroup))
   }, [me, settings])
 
   // "Still to write" lists this person's own classes only: what is on their
@@ -180,7 +197,7 @@ function ReportsList({ settings }) {
       if (isPublished(r)) continue
       const mine = shown.filter((s) => s.report_id === r.id && ownSubject(s.subject_key, r.year_group) && !sectionDone(settings, s, r, { sections: shown.filter((x) => x.report_id === r.id), teachers }))
       const overview = ownHomeroom(r) && !homeroomDone(settings, r)
-      if (mine.length || overview) out.push({ report: r, parts: [...mine.map((s) => subjectByKey(settings, s.subject_key).name), overview ? 'homeroom comment' : null].filter(Boolean) })
+      if (mine.length || overview) out.push({ report: r, parts: [...mine.map((s) => ({ key: s.subject_key, name: areaName(s.subject_key, r.year_group) })), overview && { key: 'homeroom', name: 'homeroom comment' }].filter(Boolean) })
     }
     return out
   }, [reports, shown, settings, me]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -240,227 +257,249 @@ function ReportsList({ settings }) {
 
   const periods = settings.periods || []
   const periodInfo = periods.find((p) => p.label === period)
-  const homeroomGroups = me?.homeroom_groups || []
-  // Figures for the reports on screen (the chosen period, year group and class filter).
-  const visible = byGroup.flatMap(([, list]) => list)
+  const studentById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students])
+  // The reports of the chosen period, year group and classes; then those the name and the status leave.
+  const inView = byGroup.flatMap(([, list]) => list)
+  const words = foldName(query).split(/\s+/).filter(Boolean)
+  const named = (r) => {
+    if (!words.length) return true
+    const s = studentById.get(r.student_id)
+    const all = foldName([s?.full_name, s?.nickname, s?.first_name, r.student_name].filter(Boolean).join(' '))
+    return words.every((w) => all.includes(w))
+  }
+  const found = (r) => (!status || r.status === status) && named(r)
+  const visible = inView.filter(found)
   const pickedHere = isHead ? visible.filter((r) => picked.has(r.id)) : [] // a hidden year group's ticks do not count
-  const count = (status) => visible.filter((r) => r.status === status).length
-  const finished = visible.filter(isPublished).length
   const pctOf = (r) => completion(r, shown.filter((s) => s.report_id === r.id), settings, teachers).pct
-  const avgPct = visible.length ? Math.round(visible.reduce((n, r) => n + pctOf(r), 0) / visible.length) : 0
-  const stillToWrite = todo.length + todoDescriptions.length
+  const avgPct = inView.length ? Math.round(inView.reduce((n, r) => n + pctOf(r), 0) / inView.length) : 0
+  // Still to write, as rows: the course descriptions (one for a whole year group), then the students.
+  const inGroup = (r) => !group || r.year_group === group
+  const leftOf = new Map(todo.map((x) => [x.report.id, x.parts]))
+  const leftRows = [
+    ...(words.length ? [] : todoDescriptions.filter((d) => inGroup(d.report)).map((d) => ({
+      id: `${d.yearGroup}:${d.key}`, report: d.report, area: d.key, title: `${areaName(d.key, d.yearGroup)}: course description`,
+      about: `${d.yearGroup} · one for the year group · ${d.note?.description?.trim() ? 'too short' : 'not written yet'}`,
+    }))),
+    ...todo.filter((x) => inGroup(x.report) && named(x.report)).map(({ report, parts }) => ({
+      id: report.id, report, area: parts[0].key, student: studentById.get(report.student_id) || null,
+      title: studentById.get(report.student_id)?.full_name || report.student_name, about: `${report.year_group} · ${parts.map((p) => p.name).join(', ')}`,
+    })),
+  ]
+  // A teacher's own parts of one report, each written or not.
+  const partsOf = (r) => {
+    const of = shown.filter((s) => s.report_id === r.id)
+    return [
+      ...of.filter((s) => canSubject(s.subject_key, r.year_group)).map((s) => ({ key: s.subject_key, name: areaName(s.subject_key, r.year_group), done: sectionDone(settings, s, r, { sections: of, teachers }) })),
+      ...(canHomeroom(r) ? [{ key: 'homeroom', name: optionalPart(settings, r, 'homeroom') ? 'Homeroom (optional)' : 'Homeroom', done: homeroomDone(settings, r) }] : []),
+    ]
+  }
+  const previousLink = (r) => {
+    const prev = earlier?.get(r.id)
+    return prev && (
+      <button type="button" className="flex items-center gap-1 whitespace-nowrap rounded text-xs font-semibold text-pra-blue hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pra-sky" onClick={() => setReading(r)}
+        aria-label={`Read ${r.student_name}'s ${periodName(prev, settings.schoolYear)} report`} title={`Read the ${periodName(prev)} report`}>
+        <History size={13} /> {prev.school_year === settings.schoolYear ? prev.period_label : prev.school_year}
+      </button>
+    )
+  }
   const shortDate = (d) => fmtDate(d, { day: 'numeric', month: 'short' })
-  const pill = (done) => `chip gap-1 ${done ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`
 
   return (
     <div className="space-y-5">
-      {/* Header: title, what this teacher writes, and the head's tools. */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-pra-blue">{settings.schoolYear}</div>
           <h1 className="text-2xl font-black tracking-tight text-slate-800">Progress reports</h1>
-          {!isHead && (
-            <div className="mt-1 text-sm text-slate-500">
-              {myWriting.length || homeroomGroups.length ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-semibold text-slate-600">You write</span>
-                  {myWriting.map((x, i) => <span key={i} className="inline-flex flex-wrap items-center gap-1.5"><WritingTags writing={x.writing} /><span className="text-slate-700">{x.names.join(', ')}</span></span>)}
-                  {homeroomGroups.length > 0 && <span className="inline-flex items-center gap-1.5"><span className="chip bg-amber-50 text-amber-800 ring-1 ring-amber-200">Homeroom</span><span className="text-slate-700">{homeroomGroups.map((g) => (g === '*' ? 'every year group' : g)).join(', ')}</span></span>}
-                </div>
-              ) : 'You are not linked to any classes yet, so reports are read-only. Ask the head teacher to add you on the Teachers page.'}
-            </div>
-          )}
+          <p className="mt-0.5 text-sm text-slate-500">{settings.schoolYear}{periodInfo?.start && <> · {period}, {shortDate(periodInfo.start)} to {shortDate(periodInfo.end)}</>}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ReportsTabs />
-          {isHead && <Link to="/reports/settings" className="btn-secondary"><Settings size={16} /> Settings</Link>}
-          {canTranslate && <button className="btn-secondary" onClick={() => setTranslating(true)} title="Download the reports for translation in the Claude desktop app, then upload the Vietnamese"><Languages size={16} /> Translate</button>}
           {isSuper && reports?.length > 0 && <button className="btn-secondary" onClick={() => setEmailing(true)} title={`One Gmail draft per family in admin@’s Drafts, with the ${period} reports chosen under Send in`}><Mail size={16} /> Family emails</button>}
+          {(isHead || canTranslate) && (
+            <Menu label="More" icon={Ellipsis} items={[
+              isSuper && reports?.length > 0 && { label: 'Report date', icon: CalendarDays, hint: `${sharedDate(reports) ? fmtDate(sharedDate(reports)) : reports.some((r) => r.report_date) ? 'Not the same on every report' : 'Not set'}. One date for every ${period} report.`, onClick: () => setDating(true) },
+              canTranslate && { label: 'Translate', icon: Languages, hint: 'Download the reports for translation in the Claude desktop app, then upload the Vietnamese.', onClick: () => setTranslating(true) },
+              isHead && { label: 'Report settings', icon: Settings, hint: 'Wording, quarters, levels, learning areas and templates.', onClick: () => navigate('/reports/settings') },
+            ]} />
+          )}
           {isHead && <button className="btn-green" onClick={() => setCreating(true)}><Plus size={16} /> Create reports</button>}
         </div>
       </div>
 
-      {/* Which quarter, which year group, whose classes. */}
+      {!isHead && (
+        <p className="!mt-3 max-w-5xl text-sm leading-relaxed text-slate-500">
+          {myParts.length ? <>You write {myParts.map(({ yearGroup, names }, i) => <span key={yearGroup}>{i > 0 && ' · '}<b className="whitespace-nowrap font-semibold text-slate-700">{yearGroup}</b> {names.join(', ')}</span>)}</>
+            : canSend ? 'The teachers write the reports. You can read all of them and choose the language each family gets under Send in.'
+              : 'You are not linked to any classes yet, so reports are read-only. Ask the head teacher to add you on the Teachers page.'}
+        </p>
+      )}
+
+      {/* Find a report: the quarter, the student, the year group, whose classes. */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="seg" role="group" aria-label="Period">
-          {periods.map((p) => <button key={p.label} type="button" aria-pressed={p.label === period} title={`${shortDate(p.start)} – ${shortDate(p.end)}`} onClick={() => { setGroup(''); if (p.label !== period) { setPeriod(p.label); setReports(null); setFailed(false); setPicked(new Set()) } }}>{p.label}</button>)}
+        <div className="seg" role="group" aria-label="Quarter">
+          {periods.map((p) => <button key={p.label} type="button" className="whitespace-nowrap !px-2.5 sm:!px-3" aria-pressed={p.label === period} title={`${shortDate(p.start)} – ${shortDate(p.end)}`} onClick={() => { setGroup(''); setStatus(''); if (p.label !== period) { setPeriod(p.label); setReports(null); setFailed(false); setPicked(new Set()) } }}><span className="sm:hidden">{String(p.label).replace(/^Quarter\s*/, 'Q')}</span><span className="hidden sm:inline">{p.label}</span></button>)}
         </div>
-        <select className="input w-auto" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Year group">
+        <SearchInput className="min-w-[12rem] flex-1 sm:max-w-xs" value={query} onChange={setQuery} placeholder="Find a student" aria-label="Find a student" onKeyDown={(e) => { if (e.key === 'Enter' && visible.length === 1) navigate(`/reports/${visible[0].id}`) }} />
+        <select className="input !w-auto" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Year group">
           <option value="">All year groups</option>
           {[...new Set([...(reports || []).map((r) => r.year_group), group].filter(Boolean))].sort(byYearGroup).map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
-        {!isHead && myYearGroups && (
-          <div className="seg" role="group">
+        {hasOwn && (
+          <div className="seg" role="group" aria-label="Whose reports">
             <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly(true)}>My classes</button>
             <button type="button" aria-pressed={!mineOnly} onClick={() => setMineOnly(false)}>All reports</button>
           </div>
         )}
-        {isHead && reports && visible.length > 0 && (
-          <label className="inline-flex cursor-pointer select-none items-center gap-2 px-1 text-sm text-slate-600">
-            <Tick checked={pickedHere.length === visible.length} some={pickedHere.length > 0} onChange={(on) => pick(visible.map((r) => r.id), on)} />
-            Select all ({visible.length})
-          </label>
-        )}
-        <div className="ml-auto flex flex-wrap items-center gap-3">
-          {periodInfo?.start && <span className="text-xs text-slate-500">{period}: {shortDate(periodInfo.start)} – {shortDate(periodInfo.end)}</span>}
-          {isSuper && reports?.length > 0 && (
-            <button type="button" className="btn-secondary text-xs" onClick={() => setDating(true)} title={`Set one report date on every ${period} report`}>
-              <CalendarDays size={14} /> Report date: {sharedDate(reports) ? fmtDate(sharedDate(reports)) : reports.some((r) => r.report_date) ? 'mixed' : 'not set'}
-            </button>
-          )}
-        </div>
       </div>
 
       {!reports ? (failed ? (
         <Empty text={`The ${period} reports could not be loaded. Check the internet connection. `}><button className="font-semibold text-pra-blue" onClick={() => { setFailed(false); load() }}>Try again →</button></Empty>
       ) : <Spinner />) : !byGroup.length ? (
-        <Empty text={`No ${period} reports yet. `}>{isHead && <button className="font-semibold text-pra-blue" onClick={() => setCreating(true)}>Create them →</button>}</Empty>
+        <Empty text={`No ${period} reports yet${scoped ? ' in your classes' : ''}. `}>{isHead && <button className="font-semibold text-pra-blue" onClick={() => setCreating(true)}>Create them →</button>}</Empty>
       ) : (<>
-        {/* The period at a glance. */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Tile label="Reports" value={visible.length} hint={`${byGroup.length} year group${byGroup.length === 1 ? '' : 's'}`} />
-          <Tile label="Average completion" value={`${avgPct}%`} bar={avgPct} />
-          {isHead
-            ? <Tile label="Ready to review" value={count('ready')} hint={`${count('draft')} still in draft`} tone={count('ready') ? 'text-sky-700' : 'text-slate-800'} />
-            : <Tile label="Still to write" value={stillToWrite} hint={stillToWrite ? `${todoDescriptions.length} course description${todoDescriptions.length === 1 ? '' : 's'} · ${todo.length} student${todo.length === 1 ? '' : 's'}` : 'All your parts are written'} tone={stillToWrite ? 'text-amber-700' : 'text-green-700'} />}
-          <Tile label="Published" value={finished} hint={[visible.length && `${Math.round((finished / visible.length) * 100)}% of reports`, count('sent') && `${count('sent')} sent`].filter(Boolean).join(' · ')} tone={finished ? 'text-green-700' : 'text-slate-800'} />
-        </div>
-
-        {/* This person's unfinished parts: course descriptions on the left, students on the right. */}
-        {stillToWrite > 0 && (
-          <Card className="border-amber-200 bg-amber-50/30" title="Still to write" subtitle={`${isHead ? 'Your own classes. ' : ''}Parts that are empty or shorter than their minimum. A comment below its minimum does not count as written.`}>
-            <div className={`grid gap-5 ${todoDescriptions.length && todo.length ? 'lg:grid-cols-2' : ''}`}>
-              {todoDescriptions.length > 0 && (
-                <div>
-                  <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"><WritingTags writing={{ description: true }} /> <span>· once per year group</span></div>
-                  <ul className="divide-y divide-amber-100 rounded-xl border border-amber-100 bg-white">
-                    {todoDescriptions.map((d) => (
-                      <li key={`${d.yearGroup}:${d.key}`}>
-                        <Link to={`/reports/${d.report.id}`} className="group flex items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50">
-                          <span className="font-semibold text-slate-800">{d.name}</span>
-                          <span className="chip bg-slate-100 text-slate-600">{d.yearGroup}</span>
-                          <span className="text-xs text-slate-500">{d.note?.description?.trim() ? 'too short' : 'not written yet'}</span>
-                          <ArrowRight size={14} className="ml-auto text-slate-300 group-hover:text-pra-blue" />
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {todo.length > 0 && (
-                <div>
-                  <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"><WritingTags writing={{ comment: true }} /> <span>· {todo.length} student{todo.length === 1 ? '' : 's'}</span></div>
-                  <ul className="divide-y divide-amber-100 rounded-xl border border-amber-100 bg-white">
-                    {todo.slice(0, 20).map(({ report, parts }) => (
-                      <li key={report.id}>
-                        <Link to={`/reports/${report.id}`} className="group flex items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50">
-                          <span className="font-semibold text-slate-800">{report.student_name}</span>
-                          <span className="chip bg-slate-100 text-slate-600">{report.year_group}</span>
-                          <span className="min-w-0 truncate text-xs text-slate-500">{parts.join(', ')}</span>
-                          <ArrowRight size={14} className="ml-auto flex-none text-slate-300 group-hover:text-pra-blue" />
-                        </Link>
-                      </li>
-                    ))}
-                    {todo.length > 20 && <li className="px-3 py-2 text-xs text-slate-500">and {todo.length - 20} more below</li>}
-                  </ul>
-                </div>
-              )}
-            </div>
+        {/* This person's unfinished parts come first: course descriptions, then students. */}
+        {leftRows.length > 0 && (
+          <Card className={`!p-0 overflow-hidden ${CARD_HEAD}`} title={<span className="flex items-baseline gap-2">Still to write<span className="text-sm font-normal text-slate-500">{leftRows.length}</span></span>} subtitle={`${isHead ? 'Your own classes. ' : ''}Parts that are empty or shorter than their minimum.`}>
+            <ul className="divide-y divide-slate-100 border-t border-slate-100">
+              {(allLeft ? leftRows : leftRows.slice(0, LEFT_SHOWN)).map((x) => (
+                <li key={x.id} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
+                  {x.student !== undefined ? <Avatar src={photoSrc(x.student?.photo)} name={x.title} size={34} /> : <span className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><FileText size={17} /></span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-slate-800">{x.title}</div>
+                    <div className="line-clamp-2 text-xs text-slate-500 sm:line-clamp-1" title={x.about}>{x.about}</div>
+                  </div>
+                  {x.student !== undefined && <span className="hidden sm:block">{previousLink(x.report)}</span>}
+                  <Link to={`/reports/${x.report.id}?area=${x.area}`} className="btn-primary flex-none !px-3 !py-1.5 text-xs" aria-label={`Write: ${x.title}`}><PenLine size={14} /> Write</Link>
+                </li>
+              ))}
+            </ul>
+            {leftRows.length > LEFT_SHOWN && <button type="button" className="w-full border-t border-slate-100 px-5 py-2.5 text-left text-xs font-semibold text-pra-blue hover:bg-slate-50" onClick={() => setAllLeft((v) => !v)}>{allLeft ? 'Show fewer' : `Show all ${leftRows.length}`}</button>}
           </Card>
         )}
 
-        {/* One card per year group. */}
+        {/* How far the quarter is; each status is also a filter. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Show reports with this status">
+            {[['', 'All'], ...REPORT_STATUSES].map(([v, l]) => {
+              const n = v ? inView.filter((r) => r.status === v).length : inView.length
+              const on = status === v
+              return (
+                <button key={v || 'all'} type="button" aria-pressed={on} disabled={!n && !on} onClick={() => setStatus(v)}
+                  className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-pra-sky disabled:opacity-50 ${on ? 'bg-white font-semibold text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 enabled:hover:bg-white'}`}>
+                  {l} <span className={`ml-0.5 tabular-nums ${v === 'ready' && n ? 'font-bold text-sky-700' : 'text-slate-400'}`}>{n}</span>
+                </button>
+              )
+            })}
+          </div>
+          <span className="inline-flex items-center gap-2 text-sm text-slate-500" title="How much of these reports is filled in"><Bar pct={avgPct} className="w-24" /><span className="tabular-nums">{avgPct}% written</span></span>
+          {isHead && visible.length > 0 && (
+            <label className="ml-auto inline-flex cursor-pointer select-none items-center gap-2 text-sm text-slate-600">
+              <Tick checked={pickedHere.length === visible.length} some={pickedHere.length > 0} onChange={(on) => pick(visible.map((r) => r.id), on)} />
+              Select all ({visible.length})
+            </label>
+          )}
+        </div>
+        {earlier === null && <p className="!mt-2 text-xs text-amber-700">The earlier reports could not be read. <button type="button" className="font-semibold text-pra-blue hover:underline" onClick={load}>Try again</button></p>}
+
+        {!visible.length && (
+          <Empty text={query.trim() ? `No ${period} report for “${query.trim()}”${group ? ` in ${group}` : scoped ? ' in your classes' : ''}${status ? ' with this status' : ''}. ` : 'No reports with this status. '}>
+            {status ? <button className="font-semibold text-pra-blue" onClick={() => setStatus('')}>Show every status →</button>
+              : group ? <button className="font-semibold text-pra-blue" onClick={() => setGroup('')}>Look in all year groups →</button>
+                : scoped && <button className="font-semibold text-pra-blue" onClick={() => setMineOnly(false)}>Look in all reports →</button>}
+          </Empty>
+        )}
+
+        {/* One card per year group. Its figures are for the whole group; the rows are those the filters leave. */}
         {byGroup.map(([yg, list]) => {
+          const rows = list.filter(found)
+          if (!rows.length) return null
           const gaps = isHead ? missingFor(list.filter((r) => !isPublished(r))) : []
-          const n = (status) => list.filter((r) => r.status === status).length
+          const n = (st) => list.filter((r) => r.status === st).length
           const groupPct = Math.round(list.reduce((a, r) => a + pctOf(r), 0) / list.length)
           const bi = list.filter((r) => r.lang === 'bi').length
           const printUrl = (lang) => `/print/reports?year=${encodeURIComponent(settings.schoolYear)}&period=${encodeURIComponent(period)}&group=${encodeURIComponent(yg)}${lang ? `&lang=${lang}` : ''}`
-          const ticked = list.filter((r) => picked.has(r.id)).length
+          const ticked = rows.filter((r) => picked.has(r.id)).length
           const summary = [n('sent') && `${n('sent')} sent`, n('published') && `${n('published')} published`, n('ready') && `${n('ready')} ready to review`, n('draft') && `${n('draft')} in draft`].filter(Boolean).join(' · ')
-          const unsent = sendOf ? list.filter((r) => !sendOf[r.id]).length : 0
+          const unsent = sendOf ? list.filter((r) => !sendOf[r.id]) : []
           return (
-            <Card key={yg} className="!p-0 overflow-hidden [&>div:first-child]:mb-0 [&>div:first-child]:px-5 [&>div:first-child]:pt-4 [&>div:first-child]:pb-3"
-              title={<span className="flex items-baseline gap-2">{yg}<span className="text-sm font-normal text-slate-500">{list.length} report{list.length === 1 ? '' : 's'}</span></span>}
-              subtitle={<span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1"><span className="inline-flex items-center gap-2"><span className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-pra-green" style={{ width: `${groupPct}%` }} /></span><span className="tabular-nums">{groupPct}% written</span></span>{summary && <span>{summary}</span>}{unsent > 0 && <span className="text-amber-700">Send in: {unsent} not chosen</span>}</span>}
+            <Card key={yg} className={`!p-0 overflow-hidden ${CARD_HEAD}`}
+              title={<span className="flex items-baseline gap-2">{yg}<span className="text-sm font-normal text-slate-500">{rows.length < list.length ? `${rows.length} of ${list.length}` : list.length} report{list.length === 1 ? '' : 's'}</span></span>}
+              subtitle={<span className="mt-0.5 inline-flex flex-wrap items-center gap-x-3 gap-y-1"><span className="inline-flex items-center gap-2"><Bar pct={groupPct} className="w-20" /><span className="tabular-nums">{groupPct}% written</span></span>{summary && <span>{summary}</span>}{unsent.length > 0 && <span className={unsent.some(isPublished) ? 'font-semibold text-amber-700' : ''}>Send in: {unsent.length} not chosen</span>}</span>}
               actions={(
-                <div className="flex flex-wrap justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-1">
                   {gaps.length > 0 && <button className="btn-secondary text-xs" disabled={busy === yg} onClick={() => addMissing(yg, gaps)} title="These reports were created before the area was added to this year group"><Plus size={14} /> Add {[...new Set(gaps.map((g) => subjectByKey(settings, g.key).name))].join(', ')} to {new Set(gaps.map((g) => g.r.id)).size} report{new Set(gaps.map((g) => g.r.id)).size === 1 ? '' : 's'}</button>}
-                  <Link className="btn-secondary text-xs" to={printUrl('')} target="_blank"><Printer size={14} /> Print all{bi ? ' (English)' : ''}</Link>
-                  {bi > 0 && <Link className="btn-secondary text-xs" to={printUrl('vi')} target="_blank" title="Only the reports set to English and Vietnamese"><Printer size={14} /> Tiếng Việt ({bi})</Link>}
+                  <Link className="btn-ghost whitespace-nowrap !px-2.5 !py-1.5 text-xs" to={printUrl('')} target="_blank"><Printer size={14} /> Print all{bi ? ' (English)' : ''}</Link>
+                  {bi > 0 && <Link className="btn-ghost whitespace-nowrap !px-2.5 !py-1.5 text-xs" to={printUrl('vi')} target="_blank" title="Only the reports set to English and Vietnamese"><Printer size={14} /> Tiếng Việt ({bi})</Link>}
                 </div>
               )}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50/70">
-                    <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      {isHead && <th className="w-px py-2 pl-5 pr-1"><Tick checked={ticked === list.length} some={ticked > 0} onChange={(on) => pick(list.map((r) => r.id), on)} label={`Tick every ${yg} report`} /></th>}
-                      <th className={`py-2 pr-3 ${isHead ? 'pl-2' : 'pl-5'}`}>Student</th>
-                      {!isHead && <th className="py-2 pr-3"><span className="flex flex-wrap items-center gap-x-3">Your part <WritingLegend className="font-normal normal-case tracking-normal" /></span></th>}
-                      <th className="py-2 pr-3">Completion</th>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2 pr-3" title="The language of the email to the family, and which PDF it carries">Send in</th>
-                      <th className="hidden py-2 pr-3 md:table-cell">Updated</th>
-                      <th className="py-2 pr-4" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.map((r) => {
-                      const student = students.find((s) => s.id === r.student_id)
-                      const pct = pctOf(r)
-                      const photo = photoSrc(student?.photo)
-                      const age = studentAge(student?.dob)
-                      const mine = shown.filter((s) => s.report_id === r.id && canSubject(s.subject_key, r.year_group))
-                      const moved = student?.level && student.level !== r.year_group
-                      const meta = [student?.nickname && `“${student.nickname}”`, age != null && `${age} yrs`, moved && `now ${student.level}`].filter(Boolean).join(' · ')
-                      return (
-                        <tr key={r.id} className={`border-t border-slate-100 ${picked.has(r.id) && isHead ? 'bg-sky-50' : 'hover:bg-slate-50/70'}`}>
-                          {isHead && <td className="py-2 pl-5 pr-1"><Tick checked={picked.has(r.id)} onChange={(on) => pick([r.id], on)} label={`Tick ${student?.full_name || r.student_name}`} /></td>}
-                          <td className={`py-2 pr-3 ${isHead ? 'pl-2' : 'pl-5'}`}>
-                            <Link to={`/reports/${r.id}`} className="flex items-center gap-2.5 hover:text-pra-blue">
-                              {photo ? <img src={photo} alt="" className="h-8 w-8 flex-none rounded-full object-cover" /> : <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-500">{(student?.nickname || r.student_name || '?')[0]}</span>}
-                              <span className="min-w-0">
-                                <span className="block truncate font-semibold text-slate-800">{student?.full_name || r.student_name}{settings.templates?.[r.template]?.forProgram && <span className="chip ml-1.5 bg-teal-50 align-middle text-[10px] font-semibold text-teal-700">{settings.templates[r.template].name}</span>}</span>
-                                {meta && <span className={`block truncate text-xs ${moved ? 'text-amber-700' : 'text-slate-400'}`}>{meta}</span>}
-                              </span>
-                            </Link>
-                          </td>
-                          {!isHead && (
-                            <td className="py-2 pr-3">
-                              <div className="flex flex-wrap gap-1">
-                                {mine.map((s) => { const done = sectionDone(settings, s, r, { sections: shown.filter((x) => x.report_id === r.id), teachers }); return <span key={s.id} className={pill(done)}>{done && <Check size={12} />}{subjectByKey(settings, s.subject_key).name} <WritingTags writing={writingFor(settings, s.subject_key, r.year_group, r)} compact size={11} /></span> })}
-                                {canHomeroom(r) && <span className={pill(homeroomDone(settings, r))}>{homeroomDone(settings, r) && <Check size={12} />}{optionalPart(settings, r, 'homeroom') ? 'Homeroom (optional)' : 'Homeroom'}</span>}
-                                {!mine.length && !canHomeroom(r) && <span className="text-xs text-slate-400">read-only</span>}
-                              </div>
-                            </td>
-                          )}
-                          <td className="py-2 pr-3">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${pct === 100 ? 'bg-pra-green' : 'bg-pra-blue'}`} style={{ width: `${pct}%` }} /></div>
-                              <span className={`text-xs tabular-nums ${pct === 100 ? 'font-semibold text-green-700' : 'text-slate-500'}`}>{pct}%</span>
-                            </div>
-                          </td>
-                          <td className="py-2 pr-3"><ReportStatusChip status={r.status} /></td>
-                          <td className="whitespace-nowrap py-2 pr-3">
-                            {sendOf ? <SendMark value={sendOf[r.id]} hasVi={r.lang === 'bi'} onChange={canSend ? (lang) => setSend(r, lang) : null} disabled={sending === r.id} />
-                              : <span className="text-xs text-slate-300" title="Run supabase/updates-2026-10-23-report-send.sql to set this up">{canSend ? 'not set up' : '—'}</span>}
-                          </td>
-                          <td className="hidden py-2 pr-3 text-xs text-slate-500 md:table-cell">{fmtDate(r.updated_at)}</td>
-                          <td className="whitespace-nowrap py-2 pr-4 text-right">
-                            <Link to={`/reports/${r.id}`} className="btn-secondary !py-1 text-xs">Open</Link>
-                            <Link to={`/print/report/${r.id}`} target="_blank" className="btn-ghost !py-1 text-xs" title="PDF"><ExternalLink size={14} /></Link>
-                            {isHead && <button className="btn-ghost !py-1 text-xs text-red-500" onClick={() => remove(r)} title="Delete"><Trash2 size={14} /></button>}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              {/* Fixed widths, so the columns stand in one line down the page. Under 1280 pixels the figures go under the name. */}
+              <table className="w-full table-fixed text-sm">
+                <thead>
+                  <tr className="border-y border-slate-100 bg-slate-50/70 text-left text-xs text-slate-500 [&>th]:py-1.5 [&>th]:pr-3 [&>th]:font-semibold">
+                    {isHead && <th className="w-11 pl-4 sm:pl-5"><Tick checked={ticked === rows.length} some={ticked > 0} onChange={(on) => pick(rows.map((r) => r.id), on)} label={`Tick every ${yg} report`} /></th>}
+                    <th className={isHead ? 'pl-1' : 'pl-4 sm:pl-5'}>Student</th>
+                    {!isHead && <th className="hidden w-[250px] xl:table-cell">Your parts</th>}
+                    <th className="hidden w-[128px] xl:table-cell">Written</th>
+                    <th className="hidden w-[132px] xl:table-cell">Status</th>
+                    <th className={`hidden xl:table-cell ${canSend ? 'w-[208px]' : 'w-[88px]'}`} title="The language of the email to the family, and which PDF it carries">Send in</th>
+                    {earlier?.size > 0 && <th className="hidden w-[108px] xl:table-cell">Previous</th>}
+                    <th className="w-[112px] !pr-4"><span className="sr-only">Open</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rows.map((r) => {
+                    const student = studentOf(r)
+                    const pct = pctOf(r)
+                    const age = studentAge(student?.dob)
+                    const parts = isHead ? [] : partsOf(r)
+                    const left = isPublished(r) ? null : leftOf.get(r.id)
+                    const moved = student?.level && student.level !== r.year_group
+                    const meta = [student?.nickname && `“${student.nickname}”`, age != null && `${age} yrs`, moved && `now ${student.level}`].filter(Boolean).join(' · ')
+                    const written = <span className="flex items-center gap-2" title={`Last changed ${fmtDate(r.updated_at)}`}><Bar pct={pct} className="w-14" /><span className={`text-xs tabular-nums ${pct === 100 ? 'font-semibold text-green-700' : 'text-slate-500'}`}>{pct}%</span></span>
+                    const send = sendOf ? <SendMark value={sendOf[r.id]} hasVi={r.lang === 'bi'} due={isPublished(r)} onChange={canSend ? (lang) => setSend(r, lang) : null} disabled={sending === r.id} />
+                      : <span className="text-xs text-slate-400" title="Run supabase/updates-2026-10-23-report-send.sql to set this up">{canSend ? 'not set up' : '—'}</span>
+                    const yours = parts.length ? (
+                      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                        {parts.map((p) => <li key={p.key} className={`inline-flex items-center gap-1 ${p.done ? 'text-slate-500' : 'font-semibold text-slate-700'}`}>{p.done ? <Check size={12} className="flex-none text-green-600" aria-label="written" /> : <Circle size={9} strokeWidth={3} className="mx-px flex-none text-amber-500" aria-label="to write" />}{p.name}</li>)}
+                      </ul>
+                    ) : <span className="text-xs text-slate-400">Read-only</span>
+                    return (
+                      <tr key={r.id} className={picked.has(r.id) && isHead ? 'bg-sky-50' : 'hover:bg-slate-50/70'}>
+                        {isHead && <td className="py-2 pl-4 align-top sm:pl-5 xl:align-middle"><Tick checked={picked.has(r.id)} onChange={(on) => pick([r.id], on)} label={`Tick ${student?.full_name || r.student_name}`} /></td>}
+                        <td className={`py-2 pr-3 ${isHead ? 'pl-1' : 'pl-4 sm:pl-5'}`}>
+                          <Link to={`/reports/${r.id}`} className="group flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-pra-sky" title={student?.full_name || r.student_name}>
+                            <Avatar src={photoSrc(student?.photo)} name={student?.full_name || r.student_name} size={34} />
+                            <span className="min-w-0">
+                              <span className="flex items-center gap-1.5"><span className="truncate font-semibold text-slate-800 group-hover:text-pra-blue">{student?.full_name || r.student_name}</span>{settings.templates?.[r.template]?.forProgram && <span className="chip flex-none bg-teal-50 text-[10px] text-teal-700">{settings.templates[r.template].name}</span>}</span>
+                              {meta && <span className={`block truncate text-xs ${moved ? 'text-amber-700' : 'text-slate-500'}`}>{meta}</span>}
+                            </span>
+                          </Link>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 xl:hidden"><ReportStatusChip status={r.status} />{written}{previousLink(r)}{(canSend || sendOf?.[r.id]) && <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><span className="hidden whitespace-nowrap sm:inline">Send in</span>{send}</span>}{!isHead && parts.length > 0 && <div className="basis-full">{yours}</div>}</div>
+                        </td>
+                        {!isHead && <td className="hidden py-2 pr-3 xl:table-cell">{yours}</td>}
+                        <td className="hidden py-2 pr-3 xl:table-cell">{written}</td>
+                        <td className="hidden py-2 pr-3 xl:table-cell"><ReportStatusChip status={r.status} /></td>
+                        <td className="hidden whitespace-nowrap py-2 pr-3 xl:table-cell">{send}</td>
+                        {earlier?.size > 0 && <td className="hidden py-2 pr-3 xl:table-cell">{previousLink(r)}</td>}
+                        <td className="whitespace-nowrap py-2 pr-3 text-right align-top xl:align-middle">
+                          <span className="inline-flex items-center gap-0.5">
+                            {left ? <Link to={`/reports/${r.id}?area=${left[0].key}`} className="btn-secondary !px-3 !py-1 text-xs !text-pra-blue">Write</Link> : <Link to={`/reports/${r.id}`} className="btn-secondary !px-3 !py-1 text-xs">Open</Link>}
+                            <RowMenu label={`More for ${student?.full_name || r.student_name}`} items={[
+                              { label: 'Open the PDF', icon: FileText, onClick: () => window.open(`${window.location.href.split('#')[0]}#/print/report/${r.id}`, '_blank') },
+                              isHead && { label: 'Delete this report', icon: Trash2, danger: true, onClick: () => remove(r) },
+                            ].filter(Boolean)} />
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </Card>
           )
         })}
       </>)}
+
+      {reading && <PastSheetFor report={reading} student={studentOf(reading)} onClose={closeReading} />}
 
       {/* The head's status bar, while reports are ticked. */}
       {pickedHere.length > 0 && (

@@ -18,17 +18,22 @@ body {
   .btn-green { @apply btn bg-pra-green text-white hover:bg-[#5d861f]; }
   .btn-danger { @apply btn bg-white text-red-600 border border-red-200 hover:bg-red-50; }
   .btn-ghost { @apply btn text-slate-600 hover:bg-slate-100; }
-  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-pra-sky/40 focus:border-pra-sky; }
+  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-pra-sky/40 focus:border-pra-sky disabled:bg-slate-50 disabled:text-slate-500 disabled:hover:border-slate-300; }
+  /* Every pick list has the same small arrow, with room for it. */
+  select.input:not([multiple]) { @apply appearance-none bg-no-repeat pr-9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-position: right 0.65rem center; }
   .label { @apply block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1; }
-  .card { @apply rounded-2xl bg-white border border-slate-200 shadow-sm; }
+  .card { @apply rounded-2xl bg-white border border-slate-200/80; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.03); }
   .chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-  .th { @apply py-2 pr-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500; }
-  .td { @apply py-2 pr-3 align-middle; }
+  .th { @apply py-2.5 pr-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500; }
+  .td { @apply py-2.5 pr-3 align-middle; }
   .code { @apply rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600; }
   .seg { @apply inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm font-semibold; }
   .seg > button { @apply rounded-md px-3 py-1 text-slate-600 transition-colors hover:text-slate-900; }
   .seg > button[aria-pressed='true'] { @apply bg-slate-800 text-white hover:text-white; }
 }
+
+/* Moving through a page with the Tab key: the same blue ring on every link, button and tick box. Boxes to type in have their own. */
+:where(a, button, summary, [tabindex], [type='checkbox'], [type='radio']):focus-visible { outline: 2px solid #2196e3; outline-offset: 2px; }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

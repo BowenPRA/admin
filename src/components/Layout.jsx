@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck } from 'lucide-react'
-import { useT } from '../lib/i18n'
+import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck, Search } from 'lucide-react'
+import { tFor, useT } from '../lib/i18n'
 import { auth, dbMode } from '../lib/db'
 import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
@@ -10,10 +10,12 @@ import { academicCalendar } from '../lib/newsletter/calendarFeed'
 import { runsEca } from '../lib/eca'
 import { inLessonsPilot } from '../lib/lessons'
 import { isOutdated } from '../lib/lazyPage'
+import { QUICK_FIND_EVENT, forgetRecentStudents } from '../lib/quickFind'
 import { preloadPage } from '../pages'
 import { ACCESS_ROLES, hasLogin } from '../data/staff'
 import { Avatar, Chip, Field, Modal, TextInput } from './ui'
 import PageError from './PageError'
+import QuickFind from './search/QuickFind'
 
 // The menu down the left. The first pages stand alone; the rest sit under a heading
 // (Teaching for everyone, Office and Outreach for office accounts, Setup at the foot),
@@ -68,6 +70,9 @@ const NAV = [
     { to: '/handbook', icon: BookMarked, label: 'handbookNav', who: 'office' },
   ] },
 ]
+const FIND_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ K' : 'Ctrl K'
+// A window open on the page (a student, a lead), but not the quick find box itself.
+const openWindow = () => [...document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([data-quick-find])')].at(-1) || null
 const under = (pathname, to) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`))
 
 // On a laptop the menu can shrink to a strip of icons. Each device remembers the choice;
@@ -109,6 +114,8 @@ export default function Layout() {
   const [pwOpen, setPwOpen] = useState(false)
   const [drawer, setDrawer] = useState(false)
   const [tip, setTip] = useState(null)
+  const [finding, setFinding] = useState(false)
+  const [fresh, setFresh] = useState(0) // goes up when quick find opens something on the page you are already on
   const [outdated, setOutdated] = useState(false)
   const [narrowPref, setNarrowPref] = useState(readNarrow)
   const [roomy, setRoomy] = useState(() => typeof window === 'undefined' || window.matchMedia(ROOMY).matches)
@@ -119,6 +126,8 @@ export default function Layout() {
 
   const can = { all: true, office: isOffice, head: isHead, teacher: !isOffice, eca: isOffice || isHead || runsEca(data.eca, me?.email), staff: isOffice || isHead || !!me?.linked, lessons: inLessonsPilot(me?.email) }
   const nav = NAV.map((s) => ({ ...s, pages: s.pages.filter((p) => can[p.who || 'all']) })).filter((s) => s.pages.length)
+  // The same pages for quick find, by their name in either language.
+  const findPages = nav.flatMap((s) => s.pages).map((p) => ({ to: p.to, icon: p.icon, label: t(p.label), names: [tFor('en')(p.label), tFor('vi')(p.label)] }))
   const current = nav.flatMap((s) => s.pages).find((p) => under(pathname, p.to))
   const narrow = narrowPref ?? !roomy
   const registerHour = useRegisterHour()
@@ -139,6 +148,37 @@ export default function Layout() {
     window.addEventListener('vite:preloadError', check)
     return () => window.removeEventListener('vite:preloadError', check)
   }, [])
+
+  // Quick find: Ctrl+K (Cmd+K on a Mac) from anywhere, the box in the menu, or a button on a page (openQuickFind).
+  useEffect(() => {
+    const open = () => { setDrawer(false); setMenu(false); setTip(null); setFinding(true) }
+    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); open() } }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener(QUICK_FIND_EVENT, open)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener(QUICK_FIND_EVENT, open) }
+  }, [])
+  // The window something was last typed or switched in, so that quick find asks before leaving it.
+  const touched = useRef(null)
+  useEffect(() => {
+    const mark = (e) => { if (e.type === 'input' || e.target.closest?.('button[aria-pressed]')) { const w = e.target.closest?.('[role="dialog"][aria-modal="true"]:not([data-quick-find])'); if (w) touched.current = w } }
+    document.addEventListener('input', mark)
+    document.addEventListener('click', mark, true)
+    return () => { document.removeEventListener('input', mark); document.removeEventListener('click', mark, true) }
+  }, [])
+  const goFind = (to) => {
+    const win = openWindow()
+    // The window typed in may have another on top of it (a document, the photo framing): it still counts.
+    if (touched.current?.isConnected && !window.confirm(t('qfLeave'))) return false
+    // Pages read their address when they open: something on the same page needs the page opened afresh.
+    // Students reads it all the time, so there the list keeps its place unless a window is in the way.
+    const top = (path) => path.split(/[/?]/)[1] || ''
+    if (top(to) === top(pathname) && (win || top(to) !== 'students')) {
+      // In a transition, as the router's own move is: opened afresh a moment earlier, the page would still read the old address.
+      startTransition(() => setFresh((n) => n + 1))
+    }
+    navigate(to)
+    return true
+  }
 
   const toggleNarrow = () => {
     const v = !narrow
@@ -268,7 +308,7 @@ export default function Layout() {
             <p className="mt-1.5 text-xs text-slate-500">{role.summary}</p>
           </div>
           {auth.enabled && <button role="menuitem" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-50" onClick={() => { setMenu(false); setPwOpen(true) }}><KeyRound size={16} className="text-slate-500" /> {t('changePassword')}</button>}
-          {auth.enabled && <button role="menuitem" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50" onClick={async () => { await auth.signOut(); navigate('/login') }}><LogOut size={16} /> {t('logout')}</button>}
+          {auth.enabled && <button role="menuitem" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50" onClick={async () => { await auth.signOut(); forgetRecentStudents(); navigate('/login') }}><LogOut size={16} /> {t('logout')}</button>}
           {dbMode === 'local' && <ViewAsPicker teachers={data?.teachers || []} viewAs={viewAs} setViewAs={(v) => { setViewAs(v); setMenu(false); navigate('/') }} />}
         </div>
       )}
@@ -292,6 +332,13 @@ export default function Layout() {
         {inDrawer && (
           <button ref={closeRef} type="button" className="ml-auto flex h-9 w-9 flex-none items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label={t('navClose')} onClick={() => setDrawer(false)}><X size={20} /></button>
         )}
+      </div>
+      <div className={`flex-none pb-2 ${rail ? 'px-2' : 'px-3'}`}>
+        <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={() => { setTip(null); setDrawer(false); setFinding(true) }} {...tipFor(rail, `${t('qfButton').replace('…', '')} (${FIND_KEYS})`)}
+          className={`flex h-10 w-full items-center rounded-lg border border-slate-300 bg-white text-sm text-slate-500 shadow-sm transition-colors hover:border-pra-blue hover:text-slate-700 ${rail ? 'justify-center' : 'gap-2 px-3'}`}>
+          <Search size={17} className="flex-none text-pra-blue" />
+          {!rail && <><span className="min-w-0 flex-1 truncate text-left">{t('qfButton')}</span>{!inDrawer && <kbd className="flex-none rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-slate-500">{FIND_KEYS}</kbd>}</>}
+        </button>
       </div>
       <nav data-side-nav aria-label={t('navMain')} className={`nav-scroll flex flex-1 flex-col overflow-y-auto pb-3 ${rail ? 'px-2' : 'px-3'}`}>
         {nav.map((s, i) => (
@@ -344,6 +391,7 @@ export default function Layout() {
           </button>
           <Link to="/" className="flex-none" aria-label={t('homeNav')}><Mark size={28} /></Link>
           <div className="min-w-0 flex-1 truncate pl-1 text-[15px] font-bold text-slate-800">{current && current.to !== '/' ? t(current.label) : t('appName')}</div>
+          <button type="button" className="flex h-10 w-10 flex-none items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label={t('qfTitle')} aria-haspopup="dialog" onClick={() => setFinding(true)}><Search size={21} /></button>
         </div>
         {dbMode === 'local' && (
           <div className="bg-amber-50 px-4 py-1 text-center text-xs font-semibold text-amber-800">
@@ -359,8 +407,9 @@ export default function Layout() {
         {data?.error && <div className="bg-red-50 px-4 py-1 text-center text-xs font-semibold text-red-700">{t('errorLoad')} {data.error}</div>}
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
-        <PageError where={pathname}><Outlet /></PageError>
+        <PageError where={pathname}><Fragment key={fresh}><Outlet /></Fragment></PageError>
       </main>
+      {finding && <QuickFind pages={findPages} onClose={() => setFinding(false)} onGo={goFind} />}
       {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} t={t} />}
     </div>
   )

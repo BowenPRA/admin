@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail, MapPin, CalendarPlus } from 'lucide-react'
+import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail, MapPin, CalendarPlus, Globe, Search } from 'lucide-react'
 import { db } from '../lib/db'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
@@ -9,11 +9,12 @@ import { useToast } from '../lib/toast'
 import { fmt, fmtDate } from '../lib/money'
 import { LEVELS } from '../lib/fees'
 import { splitSubjectKey } from '../data/staff'
-import { isEnrolled, activeFamilies, notExpected, partialFrom } from '../lib/studentRecords'
-import { onTrial, trialsFor, trialDay, trialLine, trialDayLabel, trialNote, trialMailState } from '../lib/trial'
+import { isEnrolled, notExpected } from '../lib/studentRecords'
+import { onTrial, trialsFor } from '../lib/trial'
 import { trialFamilies, flagDaysOf, useTrialTemplate } from '../lib/trialMail'
-import { TrialEmailList, TrialMailChip } from '../components/students/TrialEmail'
-import { photoSrc } from '../lib/report/photo'
+import { openQuickFind } from '../lib/quickFind'
+import TrialDays from '../components/home/TrialDays'
+import WaitingCard from '../components/home/WaitingCard'
 import { finishingThisQuarter, isClassDay } from '../lib/studentDates'
 import { withOpenSteps } from '../lib/onboarding'
 import { summarize } from '../lib/leads'
@@ -24,19 +25,21 @@ import { useOffDays, sessionsToday, sameEmail, activityName, timeText, currentTe
 import { teacherDay, teacherDayOn, todayIndex, isNow, subjectTone, splitWho, sameTeacher } from '../lib/schedule'
 import { isoDate } from '../lib/roomBookings'
 import { currentPeriod, reportWork, studentSections, HOMEROOM_PART, WRITING } from '../lib/report/utils'
-import { Card, StatusChip, Empty, Spinner, Avatar } from '../components/ui'
+import { Card, StatusChip, Empty, Spinner } from '../components/ui'
 import { WritingTags, WRITING_PARTS } from '../components/report/WritingTags'
 import CornerReminder from '../components/newsletter/CornerReminder'
 import HomeLessonsCard from '../components/lessons/HomeLessonsCard'
 import HomeCoverCard from '../components/cover/HomeCoverCard'
+import HomeFormsCard from '../components/enrollments/HomeFormsCard'
 import BackupLine from '../components/BackupLine'
 import { useToday } from '../components/attendance/useToday'
 import { savesSettled } from '../lib/report/autosave'
 
 // The home page. A teacher sees, in this order: today's lessons, then
 // attendance and report writing side by side (each its own card, nothing
-// mixed), then a plain list of the classes they teach. The office sees the
-// invoice figures plus the same attendance and report cards.
+// mixed), then a plain list of the classes they teach. The office sees what waits
+// for a person, trial children and new students by day, the same attendance and
+// report cards, and the invoice figures.
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const levelIndex = (l) => { const i = LEVELS.indexOf(l); return i < 0 ? 99 : i }
@@ -171,10 +174,15 @@ function Hero({ name, subtitle, facts = [] }) {
   const hello = lang === 'vi' ? 'Xin chào' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const date = new Date().toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-pra-navy via-pra-blue to-pra-green px-6 py-6 text-white shadow-sm">
+    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-pra-navy via-pra-blue to-pra-green px-5 py-5 text-white shadow-sm sm:px-6">
       <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/10" />
       <div className="pointer-events-none absolute -bottom-20 right-24 h-44 w-44 rounded-full bg-white/10" />
-      <div className="relative">
+      {/* On a laptop the same box stands at the top of the menu. */}
+      <button type="button" aria-haspopup="dialog" onClick={openQuickFind}
+        className="relative mb-4 flex h-11 w-full items-center gap-2.5 rounded-xl bg-white px-4 text-left text-sm text-slate-600 shadow-sm hover:text-slate-900 focus-visible:outline-white sm:absolute sm:right-6 sm:top-1/2 sm:mb-0 sm:w-60 sm:-translate-y-1/2 lg:hidden">
+        <Search size={18} className="flex-none text-pra-blue" /> {t('qfButton')}
+      </button>
+      <div className="relative sm:mr-64 lg:mr-0">
         <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">{t('appName')} · {date}</div>
         <h1 className="mt-1 text-3xl font-black tracking-tight">{hello}{name ? `, ${name}` : ''}</h1>
         {subtitle && <p className="mt-1 text-sm text-white/80">{subtitle}</p>}
@@ -236,63 +244,6 @@ function TodayCard({ items, onSchedule }) {
           ))}
         </ul>
       )}
-    </Section>
-  )
-}
-
-/**
- * Trial students (lib/trial.js) in these classes: in class today, starting later, and for the office
- * those whose trial ended in the last two weeks and who are still Pending. Hidden when there are none.
- * The time or note shows under the dates. `mail` (office only): the trial-day emails, a chip on each
- * child and the list of families under the cards (components/students/TrialEmail.jsx).
- * `onOutcome(s, status)` (office only, 30 Nov 2026): Set to Enrolled and Didn't join on a trial that
- * has ended or is on its last day; the trial days stay on the student either way.
- */
-function TrialCard({ trials, office, mail = null, onOutcome = null }) {
-  const { t, lang } = useT()
-  const today = todayIso()
-  const rows = [...trials.today.map((x) => ({ ...x, when: 'today' })), ...trials.coming.map((x) => ({ ...x, when: 'coming' })), ...trials.ended.map((x) => ({ ...x, when: 'ended' }))]
-  if (!rows.length) return null
-  return (
-    <Section icon={Footprints} tone="bg-teal-100 text-teal-700" title={t('trialCardTitle')} subtitle={t(office ? 'trialCardHintOffice' : 'trialCardHint')}
-      action={<span className="flex flex-wrap items-center gap-1">
-        <Link to="/trials" className="btn-ghost text-xs">{t('tcCalendarLink')} <ArrowRight size={14} /></Link>
-        <Link to={office ? '/students?trial=1' : '/attendance'} className="btn-ghost text-xs">{office ? t('students') : t('takeAttendance')} <ArrowRight size={14} /></Link>
-      </span>}>
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {rows.map(({ s, tr, when }) => {
-          const day = trialDay(tr, today)
-          const chip = when === 'today' ? { text: day.of > 1 ? t('trialToday', day) : t('trialTodayOne'), tone: 'bg-teal-600 text-white' }
-            : when === 'coming' ? { text: t('trialStarts', { date: trialDayLabel(tr.from, lang) }), tone: 'bg-slate-100 text-slate-600' }
-            : { text: t('trialEnded', { date: trialDayLabel(tr.to, lang) }), tone: 'bg-amber-100 text-amber-800' }
-          const decide = !!onOutcome && (when === 'ended' || (when === 'today' && tr.to === today))
-          return (
-            <li key={s.id} className={`overflow-hidden rounded-xl border transition-colors hover:border-pra-blue ${when === 'today' ? 'border-teal-300 bg-teal-50/50' : 'border-slate-200'}`}>
-              <Link to={`/students?student=${s.id}`} className="flex items-center gap-3 px-3 py-2.5">
-                <Avatar src={photoSrc(s.photo)} name={s.full_name} size={40} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-1.5"><span className="truncate font-semibold text-slate-800">{s.nickname || s.full_name}</span><span className="flex-none text-xs text-slate-500">{s.level}</span></span>
-                  <span className="block truncate text-xs text-slate-500">{trialLine(tr, lang)}</span>
-                  {trialNote(s) && <span className="block truncate text-xs font-semibold text-teal-800" title={trialNote(s)}>{trialNote(s)}</span>}
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    <span className={`chip !text-[11px] ${chip.tone}`}>{chip.text}</span>
-                    {mail && <TrialMailChip m={trialMailState(s, { today, flagDays: flagDaysOf(mail.tpl) })} />}
-                    {s.allergies && <span className="chip max-w-full truncate bg-red-50 !text-[11px] text-red-700" title={s.allergies}>{lang === 'vi' ? 'dị ứng' : 'allergy'}: {s.allergies}</span>}
-                    {partialFrom(s) && <span className="chip bg-amber-50 !text-[11px] text-amber-700" title={t('partialDay')}>{t('fromTime', { time: partialFrom(s) })}</span>}
-                  </span>
-                </span>
-              </Link>
-              {decide && (
-                <div className="flex flex-wrap gap-1.5 border-t border-slate-100 px-3 py-2">
-                  <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => onOutcome(s, 'active')}><Check size={13} /> {t('trialSetEnrolled')}</button>
-                  <button type="button" className="btn-ghost !py-1 text-xs text-slate-600" onClick={() => onOutcome(s, 'inactive')}>{t('trialNotJoined')}</button>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      {mail && <TrialEmailList {...mail} />}
     </Section>
   )
 }
@@ -460,12 +411,12 @@ export default function Home() {
   return isOffice ? <OfficeHome /> : <TeacherHome />
 }
 
-function QuickLink({ to, icon: Icon, tone, title, hint }) {
+/** The pages the office opens most, one line each. */
+function Shortcut({ to, icon: Icon, title }) {
   return (
-    <Link to={to} className="card group flex items-center gap-3 p-4 transition-colors hover:border-pra-blue">
-      <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-xl ${tone}`}><Icon size={20} /></span>
-      <span className="min-w-0 flex-1"><span className="block font-bold text-slate-800">{title}</span><span className="block truncate text-xs text-slate-500">{hint}</span></span>
-      <ArrowRight size={16} className="text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-pra-blue" />
+    <Link to={to} className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+      <Icon size={18} className="flex-none text-pra-blue" /><span className="min-w-0 flex-1 truncate">{title}</span>
+      <ArrowRight size={15} className="flex-none text-slate-300 group-hover:text-pra-blue" />
     </Link>
   )
 }
@@ -506,6 +457,8 @@ function OfficeHome() {
   const [todos, setTodos] = useState(null)
   const [toApprove, setToApprove] = useState(0)
   const [mailer, setMailer] = useState(null)
+  const [unread, setUnread] = useState([]) // what could not be read: said on the card, not taken for nothing to do
+  const missed = (key) => setUnread((list) => (list.includes(key) ? list : [...list, key]))
   const trialTpl = useTrialTemplate()
   const toast = useToast()
   const today = useTodayAttendance(data.students, data.travel, data.calendar)
@@ -535,18 +488,14 @@ function OfficeHome() {
   }
 
   useEffect(() => { db.invoices.list().then(setInvoices).catch(() => setNoInvoices(true)) }, [])
-  // Until supabase/updates-2026-09-30-leads.sql has run there is no leads table; the line is then left out.
-  useEffect(() => { db.leads.list().then(setLeadRows).catch(() => setLeadRows(null)) }, [])
-  // The same goes for messages from the website (updates-2026-09-30-website-forms.sql).
-  useEffect(() => { db.webMessages.list({ done_at: null }).then((ms) => setWebWaiting(ms.length)).catch(() => setWebWaiting(0)) }, [])
-  // And for enrollment forms from the website (updates-2026-09-30-enrollments.sql).
-  useEffect(() => { db.enrollments.list().then(setForms).catch(() => setForms(null)) }, [])
+  useEffect(() => { db.leads.list().then(setLeadRows).catch(() => missed('leadsNav')) }, [])
+  useEffect(() => { db.webMessages.list({ done_at: null }).then((ms) => setWebWaiting(ms.length)).catch(() => missed('hmWeb')) }, [])
+  useEffect(() => { db.enrollments.list().then(setForms).catch(() => missed('enrollNav')) }, [])
   const leads = leadRows ? summarize(leadRows) : null
   const formsToCheck = (forms || []).filter((f) => !f.checked_at).length
 
-  // And for the To-Do tab (updates-2026-10-01-todos.sql).
-  useEffect(() => { db.todos.list().then((ts) => setTodos(summarizeTodos(ts, me?.email || ''))).catch(() => setTodos(null)) }, [me?.email])
-  // And for the emails The Current sends (updates-2026-10-22-mail.sql): newsletters for Seth and Bowen to approve,
+  useEffect(() => { db.todos.list().then((ts) => setTodos(summarizeTodos(ts, me?.email || ''))).catch(() => missed('todoNav')) }, [me?.email])
+  // The emails The Current sends: newsletters for Seth and Bowen to approve,
   // and emails stuck because the mailer script in admin@ is not running.
   useEffect(() => {
     if (isApprover(me)) listNewsletterJobs().then((m) => setToApprove(Object.values(m).filter((j) => j.status === 'waiting').length)).catch(() => setToApprove(0))
@@ -565,18 +514,35 @@ function OfficeHome() {
   // A class with only a trial student in it today still has a register to take.
   const groups = [...new Set([...enrolled, ...data.students.filter((s) => onTrial(s, todayIso()))].map((s) => s.level).filter(Boolean))].sort(byLevel)
   const att = today(groups)
-  const trials = trialsFor(data.students, { withEnded: true })
-  // Trial families whose trial-day email is due (lib/trialMail.js): in the band, and listed on the trial card.
+  const trials = trialsFor(data.students)
+  // Trial families whose trial-day email is due (lib/trialMail.js): counted here, written on the trial card.
   const trialMailDue = trialFamilies(data.students, data.families, { flagDays: flagDaysOf(trialTpl) }).filter((g) => g.urgent).length
   const toRegister = att.filter((x) => x.total && x.marked < x.total).length
-  // Enrolled students expected to finish by the end of this quarter: the chip opens them on the Students page.
+  // Enrolled students expected to finish by the end of this quarter: the line opens them on the Students page.
   const finishing = finishingThisQuarter(data.students, data.calendar).students.length
-  // New students with steps still open on their checklist: the chip opens them on the Students page.
+  // New students with steps still open on their checklist: the line opens them on the Students page.
   const newSteps = !invoices && !noInvoices ? 0 : withOpenSteps(data.students, { families: data.families, invoices, enrollments: forms, leads: leadRows, schoolYear: data.fees?.schoolYear }).length
 
   const stat = (label, value, cls = '') => (
-    <div className="card p-5"><div className="label">{label}</div><div className={`text-2xl font-black tabular-nums ${cls}`}>{invoices ? fmt(value) : noInvoices ? '—' : '…'} <span className="text-sm font-semibold text-slate-400">VND</span></div></div>
+    <div className="px-5 py-3 first:pt-4 last:pb-4 sm:py-4"><div className="text-xs font-semibold text-slate-500">{label}</div><div className={`mt-0.5 text-xl font-black tabular-nums ${cls}`}>{invoices ? fmt(value) : noInvoices ? '—' : '…'} <span className="text-sm font-semibold text-slate-400">VND</span></div></div>
   )
+
+  // What waits for a person, most pressing first.
+  const waiting = [
+    mailStuck && { id: 'mailer', icon: MailWarning, to: '/emails', n: mailer.ready, label: t('hmMailStuck'), detail: t('hmMailStuckHint'), alert: true },
+    formsToCheck > 0 && { id: 'forms', icon: FileSignature, to: '/enrollments', n: formsToCheck, label: t('hmForms') },
+    trialMailDue > 0 && { id: 'trialmail', icon: Mail, onClick: () => document.getElementById('home-trials')?.scrollIntoView({ behavior: 'smooth' }), n: trialMailDue, label: t('hmTrialMail'), detail: t('hmTrialMailHint') },
+    leads && (leads.due || leads.new) > 0 && { id: 'leads', icon: Sprout, to: '/leads', n: leads.due || leads.new, label: t(leads.due ? 'hmLeadsDue' : 'hmLeadsNew'), detail: leads.due && leads.new ? t('ldNewShort', { n: leads.new }) : '' },
+    webWaiting > 0 && { id: 'web', icon: Globe, to: '/leads', n: webWaiting, label: t('hmWeb') },
+    newSteps > 0 && { id: 'steps', icon: ClipboardCheck, to: '/students?steps=1', n: newSteps, label: t('hmSteps') },
+    toApprove > 0 && { id: 'approve', icon: ShieldCheck, to: '/newsletter', n: toApprove, label: t('hmApprove') },
+    todos && (todos.mine || todos.late || todos.check) > 0 && {
+      id: 'todo', icon: ListTodo, to: '/todo', n: todos.mine || todos.late || todos.check, label: t(todos.mine ? 'hmTodoMine' : todos.late ? 'hmTodoLate' : 'hmTodoCheck'),
+      detail: [todos.mine && todos.late && t('tdHomeLate', { n: todos.late }), (todos.mine || todos.late) && todos.check && t('tdHomeCheck', { n: todos.check })].filter(Boolean).join(' · '),
+    },
+    finishing > 0 && { id: 'finishing', icon: CalendarX, to: '/students?ending=1', n: finishing, label: t('hmFinishing') },
+  ].filter(Boolean)
+  const reading = [['leadsNav', leadRows], ['enrollNav', forms], ['todoNav', todos]].some(([key, v]) => !v && !unread.includes(key))
 
   return (
     <div className="space-y-6">
@@ -584,26 +550,22 @@ function OfficeHome() {
         facts={[
           att[0]?.loaded && !att[0].off && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
           !reports.hidden && reports.work && !reports.work.error && reports.work.total > 0 && { icon: ClipboardList, text: `${reports.period.label}: ${reports.work.total - reports.work.done ? t('nLeft', { n: reports.work.total - reports.work.done }) : t('reportsAllDone')}` },
-          leads && (leads.new || leads.due || webWaiting) && { icon: Sprout, to: '/leads', text: `${t('leadsNav')}: ${[leads.new && t('ldNewShort', { n: leads.new }), leads.due && t('ldDueShort', { n: leads.due }), webWaiting && t('ldWebShort', { n: webWaiting })].filter(Boolean).join(' · ')}` },
           trialFact(trials, t),
-          trialMailDue > 0 && { icon: Mail, text: trialMailDue === 1 ? t('trialMailHomeOne') : t('trialMailHome', { n: trialMailDue }) },
           travelFact(data.travel, data.students, t, lang),
           ecaFact(data.eca, offDays, { email: me?.email, office: true }, t, lang),
-          finishing > 0 && { icon: CalendarX, to: '/students?ending=1', text: t('endingHome', { n: finishing }) },
-          newSteps > 0 && { icon: ClipboardCheck, to: '/students?steps=1', text: t(newSteps === 1 ? 'stepsHomeOne' : 'stepsHome', { n: newSteps }) },
-          formsToCheck > 0 && { icon: FileSignature, to: '/enrollments', text: t('enHomeShort', { n: formsToCheck }) },
-          toApprove > 0 && { icon: ShieldCheck, to: '/newsletter', text: t('nlApproveHome', { n: toApprove }) },
-          mailStuck && { icon: MailWarning, to: '/emails', text: t('mailStuckHome', { n: mailer.ready }) },
-          todos && (todos.mine || todos.late || todos.check) > 0 && { icon: ListTodo, to: '/todo', text: `${t('todoNav')}: ${[todos.mine && t('tdHomeMine', { n: todos.mine }), todos.late && t('tdHomeLate', { n: todos.late }), todos.check && t('tdHomeCheck', { n: todos.check })].filter(Boolean).join(' · ')}` },
         ]} />
 
       <BackupLine />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <QuickLink to="/invoices/new" icon={PlusCircle} tone="bg-green-100 text-green-700" title={t('newInvoice')} hint={t('quickStart')} />
-        <QuickLink to="/attendance" icon={CalendarCheck} tone="bg-amber-100 text-amber-700" title={t('attendance')} hint={t('takeAttendance')} />
-        <QuickLink to="/students" icon={Users} tone="bg-sky-100 text-sky-700" title={t('students')} hint={`${enrolled.length} ${t('enrolled').toLowerCase()} · ${t('activeFamiliesCount', { n: activeFamilies(data.families, data.students).length })}`} />
-        <QuickLink to="/reports" icon={ClipboardList} tone="bg-indigo-100 text-indigo-700" title={t('reports')} hint={data.reportSettings?.schoolYear || ''} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <WaitingCard items={waiting} loading={reading} failed={unread} />
+        <nav aria-label={t('hmShortcuts')} className="card p-3 sm:p-4">
+          <h2 className="px-3 pb-1.5 pt-1 text-base font-bold text-slate-800">{t('hmShortcuts')}</h2>
+          <Shortcut to="/attendance" icon={CalendarCheck} title={t('takeAttendance')} />
+          <Shortcut to="/invoices/new" icon={PlusCircle} title={t('newInvoice')} />
+          <Shortcut to="/students" icon={Users} title={t('students')} />
+          <Shortcut to="/reports" icon={ClipboardList} title={t('reports')} />
+        </nav>
       </div>
 
       <HomeLessonsCard queue />
@@ -612,14 +574,16 @@ function OfficeHome() {
 
       <HomeCoverCard />
 
-      <TrialCard trials={trials} office onOutcome={setTrialOutcome} mail={{ tpl: trialTpl, students: data.students, families: data.families, enrollments: forms, teachers: data.teachers, me, onSent: () => data.refresh(true) }} />
+      <HomeFormsCard forms={forms} />
 
-      <div className={`grid gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
+      <TrialDays students={data.students} office onOutcome={setTrialOutcome} mail={{ tpl: trialTpl, students: data.students, families: data.families, enrollments: forms, teachers: data.teachers, me, onSent: () => data.refresh(true) }} />
+
+      <div className={`grid items-start gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
         {groups.length > 0 && <AttendanceCard rows={att} />}
         {!reports.hidden && <ReportWorkCard period={reports.period} work={reports.work} />}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="card grid divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {stat(t('invoicedTotal'), invoiced)}
         {stat(t('paidTotal'), collected, 'text-green-700')}
         {stat(t('outstanding'), outstanding, outstanding > 0 ? 'text-amber-700' : '')}
@@ -629,17 +593,17 @@ function OfficeHome() {
         {noInvoices ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !invoices ? <Spinner /> : recent.length === 0 ? <Empty text={t('noData')} /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="py-2">{t('number')}</th><th>{t('student')}</th><th className="hidden sm:table-cell">{t('period')}</th><th className="hidden md:table-cell">{t('issued')}</th><th className="text-right">{t('total')}</th><th className="text-right">{t('balance')}</th><th className="pl-3">{t('status')}</th></tr></thead>
+              <thead><tr><th className="th">{t('number')}</th><th className="th">{t('student')}</th><th className="th hidden sm:table-cell">{t('period')}</th><th className="th hidden md:table-cell">{t('issued')}</th><th className="th !text-right">{t('total')}</th><th className="th !text-right">{t('balance')}</th><th className="th pl-3">{t('status')}</th></tr></thead>
               <tbody>
                 {recent.map((i) => (
                   <tr key={i.id} className="border-t border-slate-100 hover:bg-slate-50">
-                    <td className="py-2"><Link className="font-semibold text-pra-blue" to={`/invoices/${i.id}`}>{i.number}</Link></td>
-                    <td>{i.student_names}</td>
-                    <td className="hidden sm:table-cell">{i.period_label}</td>
-                    <td className="hidden md:table-cell">{fmtDate(i.issue_date, lang)}</td>
-                    <td className="text-right tabular-nums">{fmt(i.total)}</td>
-                    <td className="text-right tabular-nums">{fmt((i.total || 0) - (i.paid || 0))}</td>
-                    <td className="pl-3"><StatusChip status={i.status} t={t} /></td>
+                    <td className="td whitespace-nowrap"><Link className="font-semibold text-pra-blue" to={`/invoices/${i.id}`}>{i.number}</Link></td>
+                    <td className="td">{i.student_names}</td>
+                    <td className="td hidden sm:table-cell">{i.period_label}</td>
+                    <td className="td hidden whitespace-nowrap md:table-cell">{fmtDate(i.issue_date, lang)}</td>
+                    <td className="td text-right tabular-nums">{fmt(i.total)}</td>
+                    <td className="td text-right tabular-nums">{fmt((i.total || 0) - (i.paid || 0))}</td>
+                    <td className="td pl-3"><StatusChip status={i.status} t={t} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -693,13 +657,13 @@ function TeacherHome() {
 
       <HomeCoverCard />
 
-      <TrialCard trials={trials} />
+      <TrialDays students={data.students} groups={myYearGroups} />
 
       <CornerReminder />
 
       {!groups.length ? <Empty text={isHead ? '' : t('noClassesToTake')} /> : (
         <>
-          <div className={`grid gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
+          <div className={`grid items-start gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
             <AttendanceCard rows={att} homerooms={homerooms} />
             {!reports.hidden && <ReportWorkCard period={reports.period} work={reports.work} />}
           </div>

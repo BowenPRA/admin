@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { Lock, Search, X, CloudCheck } from 'lucide-react'
+import { Lock, Search, X, CloudCheck, Inbox } from 'lucide-react'
 import { fmt, parseMoney } from '../lib/money'
 
 export function Field({ label, children, className = '', hint, right }) {
@@ -67,7 +67,7 @@ export function Select({ value, onChange, options, ...rest }) {
 export function Checkbox({ checked, onChange, label, className = '', disabled }) {
   return (
     <label className={`inline-flex items-center gap-2 text-sm cursor-pointer select-none ${disabled ? 'opacity-60' : ''} ${className}`}>
-      <input type="checkbox" disabled={disabled} className="h-4 w-4 rounded border-slate-300 text-pra-blue focus:ring-pra-sky" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" disabled={disabled} className="h-4 w-4 flex-none rounded border-slate-300 accent-pra-blue" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
   )
@@ -162,7 +162,9 @@ export function Avatar({ src, name, size = 32, className = '' }) {
   const hues = ['bg-sky-100 text-sky-700', 'bg-green-100 text-green-700', 'bg-amber-100 text-amber-700', 'bg-violet-100 text-violet-700', 'bg-rose-100 text-rose-700', 'bg-teal-100 text-teal-700']
   const hue = hues[[...String(name || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length]
   const style = { width: size, height: size, fontSize: Math.max(10, size * 0.36) }
-  if (src) return <img src={src} alt="" style={style} className={`flex-none rounded-full object-cover ${className}`} />
+  // A photo that does not load (its link ran out, the file is gone) gives way to the initials.
+  const [broken, setBroken] = useState(null)
+  if (src && broken !== src) return <img src={src} alt="" style={style} onError={() => setBroken(src)} className={`flex-none rounded-full bg-slate-100 object-cover ${className}`} />
   return <span style={style} className={`flex flex-none items-center justify-center rounded-full font-bold ${hue} ${className}`}>{initials}</span>
 }
 
@@ -219,10 +221,10 @@ export function Menu({ label, icon: ButtonIcon, items, align = 'right' }) {
 
 export function PageHeader({ title, subtitle, children }) {
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
       <div className="mr-auto min-w-0">
-        <h1 className="text-2xl font-black tracking-tight text-slate-800">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        <h1 className="text-2xl font-black tracking-tight text-slate-900">{title}</h1>
+        {subtitle && <p className="mt-0.5 max-w-3xl text-sm text-slate-500">{subtitle}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -230,7 +232,12 @@ export function PageHeader({ title, subtitle, children }) {
 }
 
 export function Empty({ text, children }) {
-  return <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-400">{text}{children}</div>
+  return (
+    <div className="rounded-xl bg-slate-50 px-6 py-10 text-center text-sm text-slate-500">
+      <Inbox size={26} strokeWidth={1.5} className="mx-auto mb-2 text-slate-400" aria-hidden="true" />
+      {text}{children}
+    </div>
+  )
 }
 
 export function Chip({ tone = 'slate', children }) {

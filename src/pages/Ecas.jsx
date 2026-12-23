@@ -22,6 +22,7 @@ import { Avatar, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, 
 import { markQueue } from '../components/attendance/markQueue'
 import { Unread } from '../components/attendance/Unread'
 import { useToday } from '../components/attendance/useToday'
+import { allergyText } from '../lib/allergies'
 
 // ECAs, the after-class activities. The page opens on the term: a card with its dates and
 // where it stands, the week from Monday to Friday with each day's activities in that day's
@@ -861,7 +862,7 @@ function StudentList({ activity, list, canRun }) {
             <Flags flags={flags} s={s} a={activity} />
           </div>
           {s.nickname && <div className="truncate text-xs text-slate-500">{s.full_name}</div>}
-          {s.allergies && <div className="text-xs font-semibold text-red-700">{s.allergies}</div>}
+          {allergyText(s.allergies) && <div className="text-xs font-semibold text-red-700">{s.allergies}</div>}
           <NoteField value={m.note} canEdit={canRun && !busy} onSave={(note) => run(() => db.eca.members.patch(m.id, { note: note || null }))} />
         </div>
         {canRun && (

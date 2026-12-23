@@ -106,7 +106,7 @@ A vocational area can instead have a **Fixed course description** in Report sett
 
 Such an area can still be a specialist area in some year groups: **Specialist area instead in** in Report settings, under the fixed description, ticks them. There the area takes a level and an individual comment on each student (up to 550 characters, like the other specialist areas) and prints with the specialist cards. Movement is ticked for Year 7 only: Mr. Caleb writes a comment on each Year 7 student, as before 22 October, while Mr. Chiến's Years 1 to 6 keep the fixed description. Comments typed before a change like this stay saved and print again once the year group is ticked.
 
-On the Teachers page, the Reports page and the editor, a violet speech-bubble icon means "comments to write" and a green page icon means "a course description to write". An academic area has both. An area with a fixed description shows a grey "Level only" tag.
+On the Teachers page and in the editor, a violet speech-bubble icon means "comments to write" and a green page icon means "a course description to write". An academic area has both. An area with a fixed description shows a grey "Level only" tag.
 
 ### Master Minds, Movement and Social Studies
 
@@ -233,6 +233,18 @@ Agreed by Bowen and the head teacher on 3 November 2026, and raised from half to
 2. **Teaching** → **Schedule**: check the homeroom teacher of each class. The report header and the Homeroom Teacher signature line take the name from here.
 3. **Students**: check that every child who should get a report is Enrolled and in the right year group, with the right legal first name, the right partial-day time and a photo for progress reports. A child who joined this quarter needs their start date, and a child who is leaving or has left needs their expected end date (see [Leavers and late joiners](#/handbook/reports?s=leavers-and-late-joiners)).
 
+### Finding a report
+
+**Reports** opens on the quarter being written (since 23 December 2026 in this layout):
+
+- **Find a student** takes any part of a name or nickname, with or without the Vietnamese accents ("gia han" finds Gia Hân). It stays filled in when you change the quarter, so one child can be followed from quarter to quarter. Press Enter when one report is left to open it.
+- The year group menu, and the row of statuses under it (**All**, **Draft**, **Ready to review**, **Published**, **Sent**, each with its number), narrow the list further. Press **All** to see everything again.
+- A teacher starts on **My classes**; **All reports** shows the rest. An account with no classes, such as the office, sees every report from the start.
+- Each row has the student, how much is written (point at it for the date of the last change), the status, **Send in**, the report before this one, and **Open**. A teacher also sees their own parts, with a green tick when written and an amber ring when not, and **Write** in place of **Open** while something is left.
+- **Quarter 1** (or the year, for a report from an earlier one) on a row opens that child's earlier reports at the side, to read without leaving the list.
+- **...** at the end of a row has **Open the PDF** and, for the head, **Delete this report**, which asks first.
+- **More** at the top has **Report date** (Super Admin), **Translate** (head and Super Admin) and **Report settings** (head).
+
 ### Making the reports
 
 1. **Reports** → **Create reports** (head). The window "Create progress reports" asks for the **Period**, the **Template** and the **Year groups** (each shows how many enrolled students it has). For a child who joined after the reports were made, use **One student only (optional)** instead. Global Program students are left out of the year-group templates: make theirs with the **Global Program** template (see [Global Program reports](#/handbook/reports?s=global-program-reports)).
@@ -244,18 +256,18 @@ Agreed by Bowen and the head teacher on 3 November 2026, and raised from half to
 
 ### Writing
 
-- Teachers open **Reports** (it starts on **My classes**) or **Your reports** on the Home page. The **Still to write** card lists their unwritten course descriptions on the left and their students on the right.
+- Teachers open **Reports** (it starts on **My classes**) or **Your reports** on the Home page. The **Still to write** card comes first: the course descriptions still to write, then the students, each with the parts that are missing, a link to the earlier report and a **Write** button, which opens the report at the first missing part.
 - Every change saves by itself as it is typed. "Saved ✓" shows for a moment, then "All changes saved" stays until the next edit. A save that fails keeps your text in the box, shows "Not saved yet" with the reason in red, and is tried again every few seconds for about 15 minutes, and at once when the connection is back. This goes on after you leave the page, and closing the tab asks first (22 December 2026). Only the changed boxes are saved, so two teachers writing in different boxes of one report do not overwrite each other. In the same box, the last one to save wins. Leaving the page saves anything still waiting.
 - When the homeroom teacher thinks the report is complete, they set its status at the top of the editor to **Ready to review**.
 
 ### Reviewing, publishing, printing
 
-1. The head opens **Reports**. The **Ready to review** tile counts the reports waiting. Each year group's card shows its completion bar and "n ready to review · n in draft".
+1. The head opens **Reports**. **Ready to review** under the quarter buttons counts the reports waiting; press it to list only those. Each year group's card shows its completion bar and "n ready to review · n in draft".
 2. The head reads each report in the editor with **Preview** open and corrects what needs it.
 3. On each year group that has review scores, the head checks that every score is in. The class reference beside each score is the average of all the scores entered for that area in the year group that quarter, the student's own included. The Current works it out each time a report is shown or printed, so a late or corrected score changes every report's class reference at once, and the editor shows it under the score ("Class average 82%, from 10 scores in Year 7 so far"). There is nothing to press. Until 24 October 2026 the head pressed a **Class references** button and the figure was saved on each report; the saved figures are no longer used, which is why the Quarter 1 English figures printed before that date differ from report to report.
 4. Reports set to English and Vietnamese get their Vietnamese now (see [Vietnamese reports](#/handbook/reports?s=vietnamese-reports) below).
 5. The head sets the reports to **Published**, one at a time in the editor or many at once on the Reports page (see [Changing many statuses at once](#/handbook/reports?s=changing-many-statuses-at-once) below). A published report is locked for everyone but the head.
-6. The Super Admin sets the date the reports go out: **Report date** at the right of the quarter buttons shows the date the quarter's reports have now ("mixed" when they differ, "not set" when none has one). It opens a window with a date box, how many reports have which date, and **Set on N**, which writes that date on every report of the quarter in every year group, published ones included. An empty box clears the date. The date prints at the end of the line under the title, top right, in English (23 October 2026) and Vietnamese (23/10/2026). A report created later in the quarter takes the same date, and a homeroom teacher can still change one report's date in its Overview.
+6. The Super Admin sets the date the reports go out: **More** → **Report date** shows the date the quarter's reports have now ("Not the same on every report" when they differ, "Not set" when none has one). It opens a window with a date box, how many reports have which date, and **Set on N**, which writes that date on every report of the quarter in every year group, published ones included. An empty box clears the date. The date prints at the end of the line under the title, top right, in English (23 October 2026) and Vietnamese (23/10/2026). A report created later in the quarter takes the same date, and a homeroom teacher can still change one report's date in its Overview.
 7. **Print all** on each year group card opens one PDF with every report of that year group, one page per student, in English. When some reports are set to English and Vietnamese, the button reads **Print all (English)** and a second button, **Tiếng Việt (n)**, makes the Vietnamese PDF for those n reports.
 8. Save each PDF from the print page. The Super Admin's **Setup** → **Settings** → **Export to a folder** also writes every published report as a PDF into `Reports/2026-2027/Quarter 1/Year 3/` and so on, inside the export folder. That is the off-site copy (see [Behind the scenes](#/handbook/behind)).
 9. The PDFs go to the families. Before they do, the office sets **Send in** on every report (below). Quarter 1 2026-2027 went out by email from admin@ on 23 October 2026 (see [Report emails to families](#/handbook/reports?s=report-emails-to-families)).
@@ -265,11 +277,11 @@ Agreed by Bowen and the head teacher on 3 November 2026, and raised from half to
 
 The head (Seth, and Bowen as Super Admin) sees a tick box at the start of every row on **Reports** (since 26 October 2026):
 
-- Tick single reports, the box in a year group's header row for that whole year group, or **Select all (N)** beside the year group menu for every report on screen. The year group menu narrows what is on screen; a ticked report in a year group that is filtered out is not changed.
+- Tick single reports, the box in a year group's header row for that whole year group, or **Select all (N)** above the list for every report on screen. The name, the year group menu and the status buttons narrow what is on screen; a ticked report that is filtered out is not changed.
 - A bar appears at the bottom of the page: "N reports ticked", then **Draft**, **Ready to review**, **Published** and **Sent**. Press one and every ticked report takes that status. A button is greyed out when every ticked report already has that status. **Clear** unticks them all.
 - Two cases ask first: marking **Sent** on reports that are not published yet, and setting published or sent reports back to Draft or Ready to review (that opens them to the teachers again).
 - The ticks clear when the change is saved. If the database refuses some reports, a message says how many and why, and the ticks stay so the button can be pressed again.
-- **Sent** works like Published: the report is locked for everyone but the head, its parts count as written, and **Export to a folder** treats it as published. The **Published** tile counts published and sent reports together and adds "n sent"; each year group's line adds "n sent".
+- **Sent** works like Published: the report is locked for everyone but the head, its parts count as written, and **Export to a folder** treats it as published. **Published** and **Sent** each have their own number above the list, and each year group's line has both.
 - The database lock for Sent comes with `supabase/updates-2026-10-26-report-sent.sql`. Until that file is run, The Current already locks sent reports on screen.
 
 ### Send in: the language each family gets
@@ -280,7 +292,7 @@ Each year group's list on **Reports** has a **Send in** column (since 23 October
 - **Tiếng Việt**: the email is in Vietnamese and carries the Vietnamese PDF.
 - **Both**: the email is in both languages and carries both PDFs.
 
-It works like **Meals** on the Students list: one click on the choice, and the pill stays amber until someone has chosen. The year group card's subtitle counts the reports with nothing chosen ("Send in: 5 not chosen").
+One click makes the choice, and the chosen language turns white. The year group card's subtitle counts the reports with nothing chosen ("Send in: 5 not chosen"). While a report is being written this stays grey; once a report is published with nothing chosen, its buttons get an amber edge and the count turns amber (since 23 December 2026; before that every unchosen report was amber).
 
 - Everyone who can open Reports sees the column. The Super Admin, the Head Teacher (Seth) and the office accounts (Admin) can change it. Teachers see it read-only.
 - **Tiếng Việt** and **Both** need a Vietnamese page, so they are greyed out on a report set to English only. Set the report to English and Vietnamese in its Overview first. A choice that no longer matches (a report set back to English only) shows amber.
@@ -305,12 +317,26 @@ It works like **Meals** on the Students list: one click on the choice, and the p
 
 ### The editor
 
-- The bar at the top: the student's name, year group, quarter and completion; the save indicator; the status menu (homeroom teacher and head); **Show Tiếng Việt** on a bilingual report; **Preview** on a wide screen; **PDF**, or **English PDF** and **Tiếng Việt PDF**.
+- The bar at the top: the student's name, year group, quarter and completion; the save indicator; the status menu (homeroom teacher and head); **Previous reports** (below); **Show Tiếng Việt** on a bilingual report; **Preview** on a wide screen; **PDF**, or **English PDF** and **Tiếng Việt PDF**.
 - The **Writing comments** box gives the legal first name with a copy button, and the rules below. **Hide guidelines** folds it away.
 - Each text box has a counter with its limit and its minimum, and the wording checker's advice underneath. The browser's spell check is on.
 - On a report set to English and Vietnamese, the Vietnamese box sits beside each English one.
 - The report's language is in its **Overview** card: **Reports** → "English only" or "English and Vietnamese".
 - Text written before 24 September 2026 in the boxes that were removed that day (next focus, "in their own words", experiences) shows as a grey "no longer printed" note, so a teacher can move it into a comment. Those boxes no longer print.
+
+### Reading the earlier reports while you write
+
+Since 23 December 2026 the editor shows what the student's earlier reports said:
+
+- **Previous reports** in the bar at the top carries the quarter ("Quarter 1"), or how many there are. It opens a panel beside the writing, which scrolls on its own and stays open while you type; this computer remembers whether it was open. On a narrow window or a phone it opens over the page, and **Escape** or the cross closes it. The panel and **Preview** take the same place, so opening one closes the other.
+- With more than one earlier report, choose it at the top of the panel: this year's quarters, then last year's. **Open the PDF** opens the page the family received in a new tab.
+- **Your parts** come first: the learning areas on your Teachers row for this year group, and the homeroom comment and learner skills for the homeroom teacher. The rest follow in the order of the page. Each area has its level, its score where the year group has one, the comment, the course description and who wrote it. A Global Program report has one entry for each teacher, as one comment covers all their classes.
+- At each of your own boxes, one line says how that area was last time, such as "Quarter 1: On Target · 45/50 (90%) · Read the comment", and opens the words there. The learner skills show their earlier level in the same way.
+- Areas are matched by the area itself, so a child who changed year group or template keeps the history of the areas they still have. An area left empty last quarter shows the quarter before it.
+- "No earlier report" means the student has none from before this quarter. "Earlier reports could not be read" means the reading failed: press **Try again**. The writing is not affected.
+- Nothing in the panel can be typed in, and nothing there changes an earlier report.
+
+Who can read them: everyone who can open **Reports**. A teacher can read every student's reports, whole, for every year group and quarter, drafts included, and the Upper Secondary comments and transcripts. This was already so before the panel; the rule is in the database (`adm_is_report_staff`).
 
 ### Names
 
@@ -392,7 +418,7 @@ A report is translated when its language is set to "English and Vietnamese". The
 
 ### The translation file
 
-1. **Reports** → **Translate** (head and Super Admin). The window is "Translate reports with Claude".
+1. **Reports** → **More** → **Translate** (head and Super Admin). The window is "Translate reports with Claude".
 2. Step 1, **Download the English**: choose the period and year group. By default the file holds only the parts that still have no Vietnamese. Press **Download file**. It is a JSON file of the English text, with the rules, a glossary and each part's character limit inside it. Since 23 October 2026 (file version 2) it also gives the teacher who wrote each part, so Claude writes "thầy" or "cô", and the pronoun for the child ("bé" in Nursery and Kindergarten, "em" from Year 1), and its rules are the ones used for the first Vietnamese reports (below).
 3. Step 2, in the Claude desktop app: start a new chat, attach the file, and send the message the window gives (its **Copy** button copies it). Claude returns a file with the Vietnamese filled in. Download it.
 4. Step 3, **Upload Claude's file**: **Choose file** and pick it. The app says how many parts it will fill in and lists the ones with a warning: over the character limit, English changed since the file was made, not found, a word on the banned list, the nickname used.
@@ -417,7 +443,7 @@ Bowen asked on 23 October 2026, the day the English reports went out, for every 
 
 ## Report settings
 
-**Reports** → **Settings** opens "Report settings" (head only). A change there is live as soon as it is saved; no deploy is needed.
+**Reports** → **More** → **Report settings** (head only). A change there is live as soon as it is saved; no deploy is needed.
 
 | Part | What it holds |
 |---|---|
@@ -459,6 +485,7 @@ Bowen asked on 23 October 2026, the day the English reports went out, for every 
 | The class reference looks wrong | A score in the year group is missing, typed wrong, or typed as a percentage that does not match its raw score | Check the year group's scores in the editor; the reference follows them by itself |
 | A child is missing from Create reports | The student is Pending or Past, or in another year group | Fix the record on **Students**, then create that one student's report |
 | The Reports list shows "now Year X" beside a student | The student moved year group after the report was made | Decide with Seth which year group the report should be for |
+| "Earlier reports could not be read" at the top of the editor or the list | The connection dropped, or the sign-in has ended | Press **Try again**; if it stays, sign out and in |
 | "Permission denied" or reports will not save at all | A database file has not been run, or a rule is missing | See [Behind the scenes](#/handbook/behind) |
 | A report was deleted | Deleting a report deletes all its parts. There is no undo. | Create that student's report again and rewrite it |
 

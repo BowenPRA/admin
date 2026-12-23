@@ -1,25 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { rememberStudent } from '../../lib/quickFind'
+import { allergyText } from '../../lib/allergies'
 import { Link } from 'react-router-dom'
-import { Camera, Crop, RotateCcw, Trash2, AlertTriangle, Mail, Phone, ClipboardCheck, Sprout, History, Footprints } from 'lucide-react'
+import { Camera, Crop, RotateCcw, Trash2, AlertTriangle, Mail, Phone, ClipboardCheck, Sprout, History, Footprints, Pencil, UserRound, Users, CalendarDays, Receipt, FolderOpen, FileText, Plus } from 'lucide-react'
 import { LEVELS, PROGRAMS } from '../../lib/fees'
 import { suggestClass } from '../../lib/placement'
 import { guessFirstName } from '../../lib/names'
 import { photoSrc } from '../../lib/report/photo'
 import { nextStudentCode, codeTakenBy, normalizeCode } from '../../lib/studentIds'
-import { ageOf, STATUSES, statusOf, withStatus, partialFrom, DEFAULT_PARTIAL_FROM, endDateOf, startsLater } from '../../lib/studentRecords'
+import { ageOf, STATUSES, statusOf, withStatus, partialFrom, DEFAULT_PARTIAL_FROM, endDateOf, startsLater, changedFields } from '../../lib/studentRecords'
 import { quartersOf, currentQuarter, dayText, noClassDays } from '../../lib/studentDates'
 import { programInfo, programReason, DATED_PROGRAMS } from '../../lib/program'
 import { trialOf, nextSchoolDay, addSchoolDays, schoolDays, trialLine, trialNote, trialOutcome, trialStarted, trialMarks, trialHistoryOf, canRemoveTrial } from '../../lib/trial'
-import { onChecklist, onboardingOf, startedBy, startChecklist, ChecklistSetupError } from '../../lib/onboarding'
+import { onChecklist, onboardingOf, startedBy, startChecklist, checklistFor, formFor, ChecklistSetupError } from '../../lib/onboarding'
 import { todayIso } from '../../lib/leads'
 import { db } from '../../lib/db'
-import { Field, TextInput, Select, Checkbox, Modal, Avatar } from '../ui'
+import { fmt } from '../../lib/money'
+import { classForYearGroup } from '../../lib/schedule'
+import { useData } from '../../lib/DataContext'
+import { Field, TextInput, Select, Checkbox, Modal, StatusChip } from '../ui'
 import { StudentTrips } from '../attendance/Trips'
 import EmailSlip from '../EmailSlip'
 import NewStudentChecklist from './NewStudentChecklist'
 import StudentDocuments from './StudentDocuments'
 import PhotoFramer from './PhotoFramer'
 import LearnLoginLine from '../learn/LearnLoginLine'
+import PastReports from '../report/PastReports'
+import Face from './Face'
+import StudentHeader from './StudentHeader'
 
 function Section({ title, children }) {
   return (
@@ -30,13 +39,32 @@ function Section({ title, children }) {
   )
 }
 
+// The parts down the left side, or along the top on a phone; the window keeps one height while moving between them.
+const LAYOUT = 'grid gap-x-7 gap-y-4 sm:min-h-[calc(100vh-20rem)] sm:grid-cols-[11.5rem_minmax(0,1fr)]'
+function PartNav({ parts, part, onPick, label }) {
+  return (
+    <nav aria-label={label} className="sticky top-0 z-10 -mx-5 -mt-4 flex gap-1 self-start overflow-x-auto border-b border-slate-100 bg-white px-5 py-2 sm:mx-0 sm:mt-0 sm:flex-col sm:overflow-visible sm:border-0 sm:p-0">
+      {parts.map(([id, Icon, name, n]) => (
+        <button key={id} type="button" aria-current={part === id ? 'true' : undefined} onClick={() => onPick(id)}
+          className={`flex flex-none items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pra-sky ${part === id ? 'bg-sky-100 text-pra-navy' : 'text-slate-600 hover:bg-slate-100'}`}>
+          <Icon size={16} className={`flex-none ${part === id ? 'text-pra-blue' : 'text-slate-400'}`} /> {name}
+          {n > 0 && <span className="ml-auto rounded-full bg-amber-100 px-1.5 text-xs tabular-nums text-amber-800">{n}</span>}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
 /**
  * Add / edit a student (office accounts), or a read-only summary for teachers.
  * `onSave(row, opened)` and `onDelete(row)` return promises; the modal stays open on error.
  * `checklist` = { ctx, me, onChanged } shows the new-student checklist (office accounts).
- * `focusTrial` scrolls to the trial days on opening (Students > Make trial), past the checklist.
+ * The window has parts (Overview, Family, Dates and trial, ...). All of them are one form and stay in the page
+ * while another is shown, so nothing typed is lost by moving between them; a new student has them one under the other.
+ * `openAt` = { part, field } the part to open at, and the box to stand on (Short-term's "last day", say).
+ * `onOpenStudent(s)` opens a brother or sister, `onEditFamily(f)` the family's window on top of this one.
  */
-export default function StudentModal({ value, onClose, onSave, onDelete, students, families, schoolYear, calendar, canEdit, checklist, onError, focusTrial, t, lang }) {
+export default function StudentModal({ value, onClose, onSave, onDelete, students, families, schoolYear, calendar, canEdit, checklist, onError, openAt, onOpenStudent, onEditFamily, t, lang }) {
   const [s, setS] = useState(value)
   // The row as saved: ticks on the checklist are written straight away, apart from Save.
   const [saved, setSaved] = useState(value)
@@ -44,16 +72,44 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   // writes only what differs from it, so what a colleague changes meanwhile stays.
   const [opened, setOpened] = useState(() => students.find((x) => x.id === value.id) || null)
   const [busy, setBusy] = useState(false)
+  useEffect(() => { rememberStudent(value?.id) }, [value?.id]) // quick find lists the last ones opened
   const set = (k) => (v) => setS((cur) => ({ ...cur, [k]: v }))
   const isNew = !s.id
   const me = checklist?.me
   // After a write from the checklist: keep what it changed, and the rest of the form as typed.
+  // The parts of the window. Documents and Reports are read when they are first opened, and kept.
+  const { schedule } = useData()
+  const [part, setPart] = useState(openAt?.part || 'overview')
+  const [seen, setSeen] = useState(() => new Set([openAt?.part]))
+  const root = useRef(null)
+  const goTo = (id) => {
+    setPart(id)
+    setSeen((cur) => new Set([...cur, id]))
+    const box = root.current?.closest('.overflow-y-auto')
+    if (box) box.scrollTop = 0
+  }
+  useEffect(() => {
+    const el = openAt?.field && document.querySelector(`[role=dialog] [data-field="${openAt.field}"]`)
+    if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // What the form held when it opened, for "Unsaved changes": trial days filled in by Book trial days count as a change.
+  const [base, setBase] = useState(() => (value.id ? { ...value, trial_from: opened?.trial_from, trial_to: opened?.trial_to } : value))
+  const dirty = canEdit && Object.keys(changedFields(s, base)).length > 0
+  const mayLeave = () => !dirty || confirm(t('stDiscard', { name: s.nickname || s.full_name || t('student') }))
+  const leave = (fn) => { if (mayLeave()) fn() }
+  // A link to another page (an invoice, the form) asks first when something is not saved.
+  const guardLinks = (e) => {
+    const a = e.target.closest?.('a[href]')
+    if (!a || a.target === '_blank' || /^(mailto|tel):/.test(a.getAttribute('href')) || mayLeave()) return
+    e.preventDefault(); e.stopPropagation()
+  }
   const onChecklistSaved = (row) => {
     if (!row) return
     const written = { onboarding: row.onboarding, ...('lead_id' in row ? { lead_id: row.lead_id } : {}) }
     setSaved((cur) => ({ ...cur, ...row }))
     setS((cur) => ({ ...cur, ...written }))
     setOpened((cur) => cur && { ...cur, ...written })
+    setBase((cur) => ({ ...cur, ...written }))
   }
   // A past student brought back (To-Do #38): an expected end date that has gone by is cleared,
   // or it would keep them off the register and the invoices; one still to come is kept, and the
@@ -78,8 +134,6 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   // present or late on them (1 Dec 2026, lib/trial.js canRemoveTrial); otherwise they can be corrected,
   // not removed. Moving the first day keeps the trial's length; an emptied date box is ignored.
   const trialLength = (cur) => { const tr = trialOf(cur); return tr ? schoolDays(tr.from, tr.to) : 1 }
-  const trialRef = useRef(null)
-  useEffect(() => { if (focusTrial) trialRef.current?.scrollIntoView({ block: 'center' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const pickStatus = (v) => changeStatus(v)
   const bookTrial = () => setS((cur) => ({ ...cur, trial_from: nextSchoolDay(), trial_to: nextSchoolDay() }))
   // An Enrolled or Past student's trial is shown as a line; Correct the dates opens the boxes.
@@ -194,76 +248,135 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   const removePhoto = () => setS((cur) => ({ ...cur, photo: '', photo_from: 'removed' }))
   const photoFromForm = !!s.photo && String(s.photo_from || '').startsWith('auto:')
   const age = ageOf(s.dob)
+  const kids = students.filter((k) => fam && k.family_id === fam.id)
+  const siblings = kids.filter((k) => k.id !== s.id)
+  const homeroom = schedule && classForYearGroup(schedule, s.level)?.homeroom
+  const header = (extra) => <StudentHeader s={s} fam={fam} kids={kids} homeroom={homeroom} t={t} lang={lang} {...extra} />
+  const siblingList = siblings.length > 0 && (
+    <Section title={t('stSiblings')}>
+      <div className="flex flex-wrap gap-2">
+        {siblings.map((k) => (
+          <button key={k.id} type="button" onClick={() => leave(() => onOpenStudent?.(k))}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 py-1.5 pl-1.5 pr-3 text-left text-sm hover:border-pra-blue focus-visible:ring-2 focus-visible:ring-pra-sky">
+            <Face student={k} size={32} />
+            <span><span className="block font-semibold text-slate-800">{k.nickname || k.full_name}</span><span className="block text-xs text-slate-500">{[k.level, t(statusOf(k) === 'active' ? 'enrolled' : statusOf(k) === 'pending' ? 'pending' : 'past')].filter(Boolean).join(' · ')}</span></span>
+          </button>
+        ))}
+      </div>
+    </Section>
+  )
 
   if (!canEdit) {
-    const row = (label, v) => v ? <div className="flex gap-3 py-1.5 text-sm"><span className="w-36 flex-none text-slate-500">{label}</span><span className="text-slate-800">{v}</span></div> : null
+    const row = (label, v) => v ? <div className="flex gap-3 py-2 text-sm"><span className="w-36 flex-none text-slate-500">{label}</span><span className="min-w-0 break-words text-slate-800">{v}</span></div> : null
+    const parts = [['overview', UserRound, t('stOverview')], ['family', Users, t('stFamilyPart')], ['dates', CalendarDays, t('stDatesPart')], ['reports', FileText, t('stReportsPart')]]
+    const current = parts.some(([id]) => id === part) ? part : 'overview'
     return (
-      <Modal open onClose={onClose} title={s.full_name} subtitle={[s.student_code, s.level].filter(Boolean).join(' · ')}
-        footer={<button className="btn-secondary" onClick={onClose}>{t('close')}</button>}>
-        <div className="mb-4 flex items-center gap-4">
-          <Avatar src={photoSrc(s.photo)} name={s.full_name} size={64} />
-          <div>
-            {s.nickname && <div className="text-lg font-bold text-slate-800">“{s.nickname}”</div>}
-            <div className="text-sm text-slate-500">{programName(prog.program)}{age != null && ` · ${age} ${lang === 'vi' ? 'tuổi' : 'years old'}`}</div>
+      <Modal open wide onClose={onClose} title={header()} footer={<button className="btn-secondary" onClick={onClose}>{t('close')}</button>}>
+        <div ref={root} className={LAYOUT}>
+          <PartNav parts={parts} part={current} onPick={goTo} label={t('stParts')} />
+          <div className="min-w-0 space-y-5">
+            {current === 'overview' && (<>
+              <div className="divide-y divide-slate-100">
+                {row(t('legalFirstName'), (s.first_name || '').trim() || guessFirstName(s.full_name, s.nickname))}
+                {row(t('classGroup'), s.class_group)}
+                {row(t('program'), programName(prog.program))}
+                {row(t('allergies'), allergyText(s.allergies) && <span className="font-semibold text-red-700">{s.allergies}</span>)}
+                {row(t('dob'), s.dob && `${dayText(s.dob, lang)}${age != null ? ` · ${t('stYears', { n: age })}` : ''}`)}
+                {row(t('nationality'), s.nationality)}
+              </div>
+              {/* The PRA Learn login, for the student's teachers (LearnLoginLine shows nothing to anyone else). */}
+              <LearnLoginLine student={s} framed />
+            </>)}
+            {current === 'family' && (<>
+              <div className="divide-y divide-slate-100">
+                {row(t('family'), fam?.name)}
+                {row(t('parentsEmail'), s.parents_email)}
+                {row(t('parentPhone'), s.parent_phone)}
+              </div>
+              {!fam && !s.parents_email && !s.parent_phone && <p className="text-sm text-slate-500">{t('stNoContact')}</p>}
+              {siblingList}
+            </>)}
+            {current === 'dates' && (<>
+              <div className="divide-y divide-slate-100">
+                {row(t('startDate'), s.start_date && dayText(String(s.start_date).slice(0, 10), lang))}
+                {row(t('endDate'), end && <span className={endsThisQuarter ? 'font-semibold text-sky-800' : ''}>{dayText(end, lang)}{endsThisQuarter ? ` · ${t('endsThisQuarter')}` : ''}</span>)}
+                {row(t('trialRow'), trial && <span className={outcome === 'trial' ? 'font-semibold text-teal-800' : ''}>{trialLine(trial, lang)}{trialNote(s) ? ` · ${trialNote(s)}` : ''}{OUTCOME_WORDS[outcome] ? ` · ${t(OUTCOME_WORDS[outcome])}` : ''}</span>)}
+                {row(t('arrivesAt'), partialFrom(s) && <span className="font-semibold text-amber-700">{partialFrom(s)} · {t('partialDay')}</span>)}
+              </div>
+              {/* Trips are added from the attendance page by whoever takes the class; here they are only listed. */}
+              <Section title={t('travelSection')}><StudentTrips student={s} canEdit={false} /></Section>
+            </>)}
+            {current === 'reports' && <PastReports studentId={s.id} />}
           </div>
         </div>
-        <div className="divide-y divide-slate-100">
-          {row(t('legalFirstName'), (s.first_name || '').trim() || guessFirstName(s.full_name, s.nickname))}
-          {row(t('classGroup'), s.class_group)}
-          {row(t('allergies'), s.allergies && <span className="font-semibold text-red-700">{s.allergies}</span>)}
-          {row(t('trialRow'), trial && <span className={outcome === 'trial' ? 'font-semibold text-teal-800' : ''}>{trialLine(trial, lang)}{trialNote(s) ? ` · ${trialNote(s)}` : ''}{OUTCOME_WORDS[outcome] ? ` · ${t(OUTCOME_WORDS[outcome])}` : ''}</span>)}
-          {row(t('arrivesAt'), partialFrom(s) && <span className="font-semibold text-amber-700">{partialFrom(s)} · {t('partialDay')}</span>)}
-          {row(t('endDate'), end && <span className={endsThisQuarter ? 'font-semibold text-sky-800' : ''}>{dayText(end, lang)}{endsThisQuarter ? ` · ${t('endsThisQuarter')}` : ''}</span>)}
-          {row(t('dob'), s.dob)}
-          {row(t('nationality'), s.nationality)}
-          {row(t('family'), fam?.name)}
-          {row(t('parentsEmail'), s.parents_email)}
-          {row(t('parentPhone'), s.parent_phone)}
-        </div>
-        {/* Trips are added from the attendance page by whoever takes the class; here they are only listed. */}
-        <div className="mt-4 border-t border-slate-100 pt-4">
-          <div className="mb-2 text-xs font-bold uppercase tracking-wider text-pra-navy">{t('travelSection')}</div>
-          <StudentTrips student={s} canEdit={false} />
-        </div>
-        {/* The PRA Learn login, for the student's teachers (LearnLoginLine shows nothing to anyone else). */}
-        <LearnLoginLine student={s} framed />
       </Modal>
     )
   }
 
+  const form = formFor(s, checklist?.ctx?.enrollments)
+  const sourcesLoaded = !!checklist?.ctx?.loaded
+  const invoices = (checklist?.ctx?.invoices || []).filter((i) => (i.student_ids || []).includes(s.id))
+    .sort((a, b) => String(b.issue_date || b.created_at || '').localeCompare(String(a.issue_date || a.created_at || '')))
+  const stepsOpen = showChecklist ? checklistFor(s, checklist.ctx, lang).open : 0
+  const parts = [
+    ['overview', UserRound, t('stOverview')],
+    showChecklist && ['steps', ClipboardCheck, t('stStepsPart'), stepsOpen],
+    ['family', Users, t('stFamilyPart')],
+    ['dates', CalendarDays, t('stDatesPart')],
+    ['billing', Receipt, t('stBillingPart')],
+    ['documents', FolderOpen, t('docsSection')],
+    ['reports', FileText, t('stReportsPart')],
+  ].filter(Boolean)
+  const current = parts.some(([id]) => id === part) ? part : 'overview'
+  // A part that is not shown stays in the page, hidden, with what was typed in it.
+  const partProps = (id) => ({ 'data-part': id, hidden: !isNew && current !== id, className: 'space-y-5' })
+  // The browser refuses a half-typed date on Save: the part it is in is opened, or nothing would seem to happen.
+  const onInvalid = (e) => {
+    const id = e.target.closest('[data-part]')?.dataset.part
+    if (isNew || !id || id === current) return
+    const box = e.target
+    e.preventDefault()
+    setTimeout(() => { flushSync(() => goTo(id)); box.reportValidity?.() }, 0)
+  }
+  const photoControl = (
+    <span className="flex flex-none flex-col items-center gap-1">
+      <label className="group relative block cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-pra-sky focus-within:ring-offset-2" title={t('photoHint')}>
+        {s.photo ? <><Face student={s} size={84} className="ring-1 ring-slate-200" /><span className="absolute -bottom-0.5 right-0 flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm group-hover:text-pra-blue"><Camera size={14} /></span></>
+          : <span className="flex h-[84px] w-[84px] items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 group-hover:border-pra-blue group-hover:text-pra-blue"><Camera /></span>}
+        <input type="file" data-field="photo" accept="image/*,.heic,.heif" className="sr-only" aria-label={t('photoHint')} onChange={(e) => { if (e.target.files[0]) pickPhoto(e.target.files[0]); e.target.value = '' }} />
+      </label>
+      {s.photo && (
+        <span className="flex items-center gap-2 font-normal leading-4">
+          <button type="button" className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-pra-blue hover:underline" onClick={frameAgain}><Crop size={11} /> {t('photoFrame')}</button>
+          <button type="button" className="text-[11px] text-slate-500 hover:text-red-600" onClick={removePhoto}>{t('removePhoto')}</button>
+        </span>
+      )}
+    </span>
+  )
+
   return (
-    <Modal open onClose={onClose} wide title={isNew ? t(value.trial_from ? 'addTrialStudentTitle' : 'addStudent') : s.full_name || t('edit')}
-      subtitle={!isNew && [s.student_code, s.level, fam?.name].filter(Boolean).join(' · ')}
+    <Modal open onClose={() => leave(onClose)} wide title={isNew ? t(value.trial_from ? 'addTrialStudentTitle' : 'addStudent') : header({
+      photo: photoControl,
+      links: (<>
+        {form && <Link to={`/enrollments?form=${form.id}`} onClickCapture={guardLinks} className={`inline-flex items-center gap-1 rounded hover:underline ${form.checked_at ? 'text-pra-blue' : 'text-amber-700'}`}><FileText size={13} /> {t(form.checked_at ? 'stForm' : 'stFormToCheck')}</Link>}
+        {invoices.length > 0 && <button type="button" className="inline-flex items-center gap-1 rounded text-pra-blue hover:underline" onClick={() => goTo('billing')}><Receipt size={13} /> {t('stInvoices')} · {invoices.length}</button>}
+      </>),
+    })}
       footer={(<>
         {!isNew && onDelete && <button type="button" className="btn-ghost mr-auto text-red-600 hover:bg-red-50" onClick={() => onDelete(s)}><Trash2 size={16} /> {t('delete')}</button>}
+        {dirty && !isNew && <span className="text-xs font-semibold text-amber-700" role="status">{t('stUnsaved')}</span>}
         <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
         <button type="submit" form="student-form" className="btn-primary" disabled={busy || !s.full_name.trim() || !!taken || trialBad}>{busy ? t('saving') : t('save')}</button>
       </>)}>
-      <form id="student-form" onSubmit={save} className="space-y-5">
-        {showChecklist && (
-          <NewStudentChecklist student={s} record={saved} ctx={checklist.ctx} me={me} t={t} lang={lang}
-            locked={statusOf(s) !== statusOf(saved)}
-            onSaved={onChecklistSaved} onChanged={checklist.onChanged}
-            onTickFee={() => set('is_new')(true)} />
-        )}
-        <Section title={t('student')}>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-            <div className="flex flex-col items-center gap-1">
-              <label className="group relative cursor-pointer" title={t('photoHint')}>
-                {s.photo ? <img src={photoSrc(s.photo)} alt="" className="h-24 w-24 rounded-full object-cover ring-2 ring-slate-200" />
-                  : <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 group-hover:border-pra-blue group-hover:text-pra-blue"><Camera /></div>}
-                <input type="file" accept="image/*,.heic,.heif" className="hidden" onChange={(e) => { if (e.target.files[0]) pickPhoto(e.target.files[0]); e.target.value = '' }} />
-              </label>
-              {s.photo && (
-                <div className="flex items-center gap-2">
-                  <button type="button" className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-pra-blue hover:underline" onClick={frameAgain}><Crop size={11} /> {t('photoFrame')}</button>
-                  <button type="button" className="text-[11px] text-slate-400 hover:text-red-600" onClick={removePhoto}>{t('removePhoto')}</button>
-                </div>
-              )}
-              {photoFromForm && <p className="w-28 text-center text-[11px] leading-tight text-amber-700">{t('photoFromForm')}</p>}
-            </div>
-            <div className="grid flex-1 gap-3 sm:grid-cols-6">
-              <Field label={t('fullName')} className="sm:col-span-4"><TextInput value={s.full_name} onChange={set('full_name')} autoFocus={isNew} required /></Field>
+      <div ref={root} className={isNew ? '' : LAYOUT} onClickCapture={guardLinks}>
+        {!isNew && <PartNav parts={parts} part={current} onPick={goTo} label={t('stParts')} />}
+        <form id="student-form" onSubmit={save} onInvalidCapture={onInvalid} className="min-w-0 space-y-5">
+          <div {...partProps('overview')}>
+            {photoFromForm && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{t('photoFromForm')}</p>}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+              {isNew && photoControl}
+              <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-6">
+              <Field label={t('fullName')} className="sm:col-span-4"><TextInput value={s.full_name} onChange={set('full_name')} data-field="full_name" autoFocus={isNew} required /></Field>
               <Field label={t('nickname')} className="sm:col-span-2"><TextInput value={s.nickname} onChange={set('nickname')} /></Field>
               <Field label={t('legalFirstName')} className="sm:col-span-6" hint={!(s.first_name || '').trim() && s.full_name.trim() ? t('legalFirstNameHint', { name: guessFirstName(s.full_name, s.nickname) }) : undefined}>
                 <TextInput value={s.first_name} onChange={set('first_name')} placeholder={guessFirstName(s.full_name, s.nickname)} />
@@ -279,14 +392,9 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                   : isNew && <span className="mt-1 block text-xs text-slate-400">{t('idAutoHint')}</span>}
               </div>
               <Field label={t('status')} className="sm:col-span-3" hint={status === 'pending' && !s.trial_from ? t('pendingHint') : undefined}>
-                <Select value={status} onChange={pickStatus}
+                <Select value={status} onChange={pickStatus} data-field="status"
                   options={STATUSES.map((v) => ({ value: v, label: t(v === 'active' ? 'enrolled' : v === 'pending' ? 'pending' : 'past') }))} />
               </Field>
-              {status === 'pending' && !s.trial_from && (
-                <div className="sm:col-span-6">
-                  <button type="button" className="btn-secondary text-xs" onClick={bookTrial} title={t('makeTrialHint')}><Footprints size={14} /> {t('trialBook')}</button>
-                </div>
-              )}
               {backFromPast && (
                 <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 sm:col-span-6">
                   <History size={16} className="mt-0.5 flex-none text-sky-600" />
@@ -298,8 +406,94 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                   </div>
                 </div>
               )}
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+            <Field label={t('yearGroup')} hint={levelAuto && !levelTouched ?t('placeAutoHint') : undefined}>
+              <Select value={s.level} onChange={(v) => { setLevelTouched(true); set('level')(v) }} options={LEVELS.map((l) => ({ value: l, label: l }))} />
+            </Field>
+            <Field label={t('classGroup')} className="sm:col-span-2"><TextInput value={s.class_group} onChange={set('class_group')} placeholder={s.level} /></Field>
+            <Field label={t('dob')} right={age != null ? `${age} ${lang === 'vi' ? 'tuổi' : 'yrs'}` : null}><TextInput type="date" value={s.dob || ''} onChange={setDob} /></Field>
+            <Field label={t('gender')}><Select value={s.gender || ''} onChange={set('gender')} options={[{ value: '', label: '—' }, { value: 'female', label: t('female') }, { value: 'male', label: t('male') }]} /></Field>
+            <Field label={t('nationality')}><TextInput value={s.nationality} onChange={set('nationality')} /></Field>
+            <Field label={t('allergies')} className="sm:col-span-2"><TextInput value={s.allergies} onChange={set('allergies')} /></Field>
+              <Field label={t('notes')} className="sm:col-span-4"><TextInput value={s.notes} onChange={set('notes')} /></Field>
+            {/* An enrolled student added before the checklist existed (an August starter, say) can be given one. */}
+            {!isNew && checklist && status === 'active' && statusOf(saved) === 'active' && !onboardingOf(saved) && (
+              <div className="flex flex-wrap items-center gap-x-2 sm:col-span-4">
+                <button type="button" className="btn-ghost px-2 text-xs text-pra-blue" onClick={startTracking}><ClipboardCheck size={14} /> {t('obStartTracking')}</button>
+                <span className="text-xs text-slate-400">{t('obStartTrackingHint')}</span>
+              </div>
+            )}
+            </div>
+            {/* The PRA Learn login (learn.pra.edu.vn): username, New PIN, Disable, and the card to print. */}
+            {!isNew && <LearnLoginLine student={saved} framed />}
+          </div>
+
+          {/* Always in the page: an enrolled student's checklist closes by itself once everything on it is done. */}
+          {showChecklist && (
+            <div {...partProps('steps')}>
+              <NewStudentChecklist student={s} record={saved} ctx={checklist.ctx} me={me} t={t} lang={lang}
+                locked={statusOf(s) !== statusOf(saved)}
+                onSaved={onChecklistSaved} onChanged={checklist.onChanged}
+                onTickFee={() => set('is_new')(true)} />
+            </div>
+          )}
+
+          <div {...partProps('dates')}>
+            <Section title={t('sectionEnrollment')}>
+              <div className="grid gap-3 sm:grid-cols-4">
+            <Field label={t('startDate')}><TextInput type="date" value={s.start_date || ''} onChange={set('start_date')} data-field="start_date" /></Field>
+            <Field label={t('endDate')} hint={endsThisQuarter ? <span className="font-semibold text-sky-700">{t('endsThisQuarter')}</span> : undefined}>
+              <TextInput type="date" value={end} onChange={set('end_date')} data-field="end_date" />
+            </Field>
+            {/* Buttons sit outside the Field: a click inside its label would land on the date box. */}
+            {quarters.length > 0 && (
+              <div className="sm:col-span-2">
+                <span className="label">{t('endOfQuarter')}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {quarters.map((q) => (
+                    <button key={q.id} type="button" aria-pressed={end === q.end} title={t('quarterEnds', { quarter: lang === 'vi' ? q.vi : q.en, date: dayText(q.end, lang) })}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${end === q.end ? 'border-pra-blue bg-pra-blue text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-pra-blue hover:text-pra-blue'}`}
+                      onClick={() => set('end_date')(q.end)}>
+                      {lang === 'vi' ? q.vi : q.en.replace('Quarter ', 'Q')}
+                    </button>
+                  ))}
+                  {end && <button type="button" className="px-1.5 py-1.5 text-xs text-slate-400 hover:text-red-600" onClick={() => set('end_date')('')}>{t('clearEndDate')}</button>}
+                </div>
+              </div>
+            )}
+            <p className={`text-xs sm:col-span-4 ${endBeforeStart ? 'font-semibold text-red-600' : 'text-slate-400'}`}>{endBeforeStart ? t('endBeforeStart') : t('endDateHint')}</p>
+            {startsLater(s) && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-4">
+                <AlertTriangle size={16} className="mt-0.5 flex-none text-amber-600" />
+                <span>{t('startsLaterLong', { date: dayText(String(s.start_date).slice(0, 10), lang) })}</span>
+              </div>
+            )}
+            <Field label={t('program')} className="sm:col-span-4" hint={programHint}><Select value={s.program || 'regular'} onChange={set('program')} options={programChoices} /></Field>
+            <Field label={t('enrollmentStatus')} className="sm:col-span-4"><TextInput value={s.enrollment_status} onChange={set('enrollment_status')} placeholder="Enrolled, trial week…" /></Field>
+            <div className="sm:col-span-4">
+              <div className="flex min-h-[38px] flex-wrap items-center gap-x-4 gap-y-2">
+                <Checkbox checked={!!partialFrom(s)} onChange={(on) => set('partial_from')(on ? DEFAULT_PARTIAL_FROM : '')} label={t('partialDay')} />
+                {!!partialFrom(s) && (
+                  <label className="flex items-center gap-2 text-sm text-slate-600">{t('arrivesAt')}
+                    <span className="w-32"><TextInput type="time" value={s.partial_from} onChange={(v) => set('partial_from')(v || DEFAULT_PARTIAL_FROM)} /></span>
+                  </label>
+                )}
+              </div>
+              {!!partialFrom(s) && <p className="mt-1 text-xs text-slate-500">{t('partialDayHint')}</p>}
+            </div>
+              </div>
+            </Section>
+            {(status === 'pending' || !!s.trial_from || !!trialHistoryText) && <Section title={t('trialRow')}>
+              <div className="grid gap-3 sm:grid-cols-6">
+              {status === 'pending' && !s.trial_from && (
+                <div className="sm:col-span-6">
+                  <button type="button" className="btn-secondary text-xs" onClick={bookTrial} title={t('makeTrialHint')}><Footprints size={14} /> {t('trialBook')}</button>
+                </div>
+              )}
               {!!s.trial_from && (
-                <div ref={trialRef} className={`rounded-lg border px-3 py-2.5 sm:col-span-6 ${status === 'pending' ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50'}`}>
+                <div className={`rounded-lg border px-3 py-2.5 sm:col-span-6 ${status === 'pending' ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50'}`}>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-teal-900"><Footprints size={15} className="text-teal-600" /> {t(status === 'pending' ? 'trialCheck' : 'trialRow')}</div>
                     <span className="ml-auto flex items-center gap-3">
@@ -315,7 +509,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                     </div>
                   )}
                   {trialEditing && <div className="mt-2.5 grid gap-3 sm:grid-cols-6">
-                    <Field label={t('trialFrom')} className="sm:col-span-2"><TextInput type="date" value={s.trial_from} onChange={setTrialFrom} /></Field>
+                    <Field label={t('trialFrom')} className="sm:col-span-2"><TextInput type="date" value={s.trial_from} onChange={setTrialFrom} data-field="trial_from" /></Field>
                     <Field label={t('trialTo')} className="sm:col-span-2"><TextInput type="date" value={s.trial_to || ''} min={s.trial_from} onChange={setTrialTo} /></Field>
                     {/* Buttons sit outside the Field: a click inside its label would land on the date box. */}
                     <div className="sm:col-span-2">
@@ -346,98 +540,15 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                 </div>
               )}
               {trialHistoryText && <p className="text-xs text-slate-500 sm:col-span-6">{trialHistoryText}</p>}
-            </div>
+              </div>
+            </Section>}
+            {/* Trips save by themselves, apart from the Save button below. */}
+            {!isNew && <Section title={t('travelSection')}><StudentTrips student={s} /></Section>}
           </div>
-        </Section>
 
-        <Section title={t('sectionEnrollment')}>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Field label={t('yearGroup')} hint={levelAuto && !levelTouched ?t('placeAutoHint') : undefined}>
-              <Select value={s.level} onChange={(v) => { setLevelTouched(true); set('level')(v) }} options={LEVELS.map((l) => ({ value: l, label: l }))} />
-            </Field>
-            <Field label={t('program')} hint={programHint}><Select value={s.program || 'regular'} onChange={set('program')} options={programChoices} /></Field>
-            <Field label={t('classGroup')} className="sm:col-span-2"><TextInput value={s.class_group} onChange={set('class_group')} placeholder={s.level} /></Field>
-            <Field label={t('startDate')}><TextInput type="date" value={s.start_date || ''} onChange={set('start_date')} /></Field>
-            <Field label={t('endDate')} hint={endsThisQuarter ? <span className="font-semibold text-sky-700">{t('endsThisQuarter')}</span> : undefined}>
-              <TextInput type="date" value={end} onChange={set('end_date')} />
-            </Field>
-            {/* Buttons sit outside the Field: a click inside its label would land on the date box. */}
-            {quarters.length > 0 && (
-              <div className="sm:col-span-2">
-                <span className="label">{t('endOfQuarter')}</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {quarters.map((q) => (
-                    <button key={q.id} type="button" aria-pressed={end === q.end} title={t('quarterEnds', { quarter: lang === 'vi' ? q.vi : q.en, date: dayText(q.end, lang) })}
-                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${end === q.end ? 'border-pra-blue bg-pra-blue text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-pra-blue hover:text-pra-blue'}`}
-                      onClick={() => set('end_date')(q.end)}>
-                      {lang === 'vi' ? q.vi : q.en.replace('Quarter ', 'Q')}
-                    </button>
-                  ))}
-                  {end && <button type="button" className="px-1.5 py-1.5 text-xs text-slate-400 hover:text-red-600" onClick={() => set('end_date')('')}>{t('clearEndDate')}</button>}
-                </div>
-              </div>
-            )}
-            <p className={`text-xs sm:col-span-4 ${endBeforeStart ? 'font-semibold text-red-600' : 'text-slate-400'}`}>{endBeforeStart ? t('endBeforeStart') : t('endDateHint')}</p>
-            {startsLater(s) && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-4">
-                <AlertTriangle size={16} className="mt-0.5 flex-none text-amber-600" />
-                <span>{t('startsLaterLong', { date: dayText(String(s.start_date).slice(0, 10), lang) })}</span>
-              </div>
-            )}
-            <Field label={t('enrollmentStatus')} className="sm:col-span-4"><TextInput value={s.enrollment_status} onChange={set('enrollment_status')} placeholder="Enrolled, trial week…" /></Field>
-            <div className="sm:col-span-4">
-              <div className="flex min-h-[38px] flex-wrap items-center gap-x-4 gap-y-2">
-                <Checkbox checked={!!partialFrom(s)} onChange={(on) => set('partial_from')(on ? DEFAULT_PARTIAL_FROM : '')} label={t('partialDay')} />
-                {!!partialFrom(s) && (
-                  <label className="flex items-center gap-2 text-sm text-slate-600">{t('arrivesAt')}
-                    <span className="w-32"><TextInput type="time" value={s.partial_from} onChange={(v) => set('partial_from')(v || DEFAULT_PARTIAL_FROM)} /></span>
-                  </label>
-                )}
-              </div>
-              {!!partialFrom(s) && <p className="mt-1 text-xs text-slate-500">{t('partialDayHint')}</p>}
-            </div>
-            {/* An enrolled student added before the checklist existed (an August starter, say) can be given one. */}
-            {!isNew && checklist && status === 'active' && statusOf(saved) === 'active' && !onboardingOf(saved) && (
-              <div className="flex flex-wrap items-center gap-x-2 sm:col-span-4">
-                <button type="button" className="btn-ghost px-2 text-xs text-pra-blue" onClick={startTracking}><ClipboardCheck size={14} /> {t('obStartTracking')}</button>
-                <span className="text-xs text-slate-400">{t('obStartTrackingHint')}</span>
-              </div>
-            )}
-          </div>
-        </Section>
-
-        {/* Trips save by themselves, apart from the Save button below. */}
-        {!isNew && (
-          <Section title={t('travelSection')}>
-            <StudentTrips student={s} />
-          </Section>
-        )}
-
-        {/* The PRA Learn login (learn.pra.edu.vn): username, New PIN, Disable, and the card to print. */}
-        {!isNew && (
-          <Section title={lang === 'vi' ? 'Tài khoản PRA Learn' : 'PRA Learn login'}>
-            <LearnLoginLine student={saved} />
-          </Section>
-        )}
-
-        {/* Enrollment form, ID papers and photo, from the shared drive and the website form (office only). */}
-        {!isNew && (
-          <Section title={t('docsSection')}>
-            <StudentDocuments student={saved} onUsePhoto={(doc) => setFraming({ source: doc.url, from: `form:${doc.path}` })} />
-          </Section>
-        )}
-
-        <Section title={t('sectionPersonal')}>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Field label={t('dob')} right={age != null ? `${age} ${lang === 'vi' ? 'tuổi' : 'yrs'}` : null}><TextInput type="date" value={s.dob || ''} onChange={setDob} /></Field>
-            <Field label={t('gender')}><Select value={s.gender || ''} onChange={set('gender')} options={[{ value: '', label: '—' }, { value: 'female', label: t('female') }, { value: 'male', label: t('male') }]} /></Field>
-            <Field label={t('nationality')}><TextInput value={s.nationality} onChange={set('nationality')} /></Field>
-            <Field label={t('allergies')}><TextInput value={s.allergies} onChange={set('allergies')} /></Field>
-          </div>
-        </Section>
-
-        <Section title={t('sectionFamily')}>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div {...partProps('family')}>
+            {isNew && <h4 className="text-xs font-bold uppercase tracking-wider text-pra-navy">{t('sectionFamily')}</h4>}
+            <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('family')}>
               <Select value={s.family_id || ''} onChange={set('family_id')} options={[{ value: '', label: `— ${t('noFamily')} —` }, { value: '__new', label: t('newFamilyOption') }, ...[...families].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ value: f.id, label: f.name }))]} />
             </Field>
@@ -452,12 +563,13 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                     {c.phone && <span className="inline-flex items-center gap-1"><Phone size={12} />{c.phone}</span>}
                   </div>
                 ))}
+                {onEditFamily && <button type="button" data-field="parents_email" className="mt-1.5 inline-flex items-center gap-1 rounded font-semibold text-pra-blue hover:underline focus-visible:ring-2 focus-visible:ring-pra-sky" onClick={() => onEditFamily(fam)}><Pencil size={12} /> {t('stEditFamily')}</button>}
                 {/* A slip in a parent's address is put right on the family (Students > Families). */}
                 <EmailSlip value={(fam.contacts || []).map((c) => c.email).filter(Boolean).join(', ')} t={t} bad={false} className="mt-1" />
               </div>
             ) : (<>
               <div>
-                <Field label={t('parentsEmail')}><TextInput value={s.parents_email} onChange={set('parents_email')} /></Field>
+                <Field label={t('parentsEmail')}><TextInput value={s.parents_email} onChange={set('parents_email')} data-field="parents_email" /></Field>
                 <EmailSlip value={s.parents_email} onFix={set('parents_email')} t={t} className="mt-1" />
               </div>
               <Field label={t('parentPhone')}><TextInput value={s.parent_phone} onChange={set('parent_phone')} /></Field>
@@ -467,10 +579,12 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                 <Sprout size={13} className="text-pra-green" /> {t('obFromLead')} <Link to={`/leads?lead=${lead.id}`} className="font-semibold text-pra-blue hover:underline">{lead.family}</Link>
               </div>
             )}
+            </div>
+            {!isNew && siblingList}
           </div>
-        </Section>
 
-        <Section title={t('sectionBilling')}>
+          <div {...partProps('billing')}>
+            <Section title={t('sectionBilling')}>
           <div className="flex flex-col gap-2">
             <Checkbox checked={s.is_new} onChange={set('is_new')} label={t('isNew')} />
             <Checkbox checked={!!s.q4_full} onChange={set('q4_full')} label={t('q4Full')} />
@@ -480,9 +594,39 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
             <Select value={s.meals === true ? 'yes' : s.meals === false ? 'no' : ''} onChange={(v) => set('meals')(v === 'yes' ? true : v === 'no' ? false : null)}
               options={[{ value: '', label: t('mealsUnknown') }, { value: 'yes', label: t('mealsYes') }, { value: 'no', label: t('mealsNo') }]} />
           </Field>
-          <Field label={t('notes')} className="mt-3"><TextInput value={s.notes} onChange={set('notes')} /></Field>
-        </Section>
-      </form>
+            </Section>
+            {!isNew && (
+              <Section title={t('stInvoices')}>
+                {!sourcesLoaded ? <div className="h-10 animate-pulse rounded-lg bg-slate-100" />
+                  : !checklist.ctx.invoices ? <p className="text-sm text-red-600">{t('stInvoicesUnread')}</p>
+                    : !invoices.length ? <p className="text-sm text-slate-500">{t('stInvoicesNone')}</p> : (
+                      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                        {invoices.map((i) => (
+                          <li key={i.id}>
+                            <Link to={`/invoices/${i.id}`} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50">
+                              <span className="font-semibold text-pra-blue">{i.number || '—'}</span>
+                              <span className="min-w-0 flex-1 truncate text-slate-600">{[i.period_label, i.issue_date && dayText(String(i.issue_date).slice(0, 10), lang)].filter(Boolean).join(' · ')}</span>
+                              <span className="tabular-nums text-slate-700">{fmt(i.total)}</span>
+                              <StatusChip status={i.status || 'draft'} t={t} />
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                <Link to="/invoices/new" className="btn-secondary mt-2 !py-1.5 text-xs"><Plus size={14} /> {t('newInvoice')}</Link>
+              </Section>
+            )}
+          </div>
+
+          {/* Enrollment form, ID papers and photo, from the shared drive and the website form (office only). */}
+          {!isNew && (
+            <div {...partProps('documents')}>
+              {(seen.has('documents') || current === 'documents') && <StudentDocuments student={saved} onUsePhoto={(doc) => setFraming({ source: doc.url, from: `form:${doc.path}` })} />}
+            </div>
+          )}
+          {!isNew && <div {...partProps('reports')}>{(seen.has('reports') || current === 'reports') && <PastReports studentId={s.id} />}</div>}
+        </form>
+      </div>
       {framing && <PhotoFramer source={framing.source} onDone={framed} onClose={() => setFraming(null)} t={t} />}
     </Modal>
   )

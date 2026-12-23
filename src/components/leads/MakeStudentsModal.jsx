@@ -4,7 +4,8 @@ import { db, dbMode, genId } from '../../lib/db'
 import { LEVELS } from '../../lib/fees'
 import { suggestClass } from '../../lib/placement'
 import { blankStudent } from '../../lib/studentRecords'
-import { familyNameFor, looksVietnamese } from '../../lib/families'
+import { looksVietnamese } from '../../lib/families'
+import { familyNameFor, tidyName } from '../../lib/names'
 import { childrenToMake, emailsOf, familiesOfLead, fmtDay, studentsOfLead, todayIso, STAGES, stageOf, stageOnceMade } from '../../lib/leads'
 import { startedBy } from '../../lib/onboarding'
 import { Field, TextInput, Select, Modal } from '../ui'
@@ -29,7 +30,7 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
     const { linked, matched } = studentsOfLead(lead, students, families)
     return childrenToMake(lead, [...linked, ...matched]).map((c) => {
       const g = c.dob ? suggestClass({ dob: c.dob }, students, schoolYear) : null
-      return { id: genId(), name: c.name, dob: c.dob, note: c.note, level: g?.level || (lead.program === 'nursery' ? 'Nursery' : ''), start: '' }
+      return { id: genId(), name: tidyName(c.name), wrote: c.name, dob: c.dob, note: c.note, level: g?.level || (lead.program === 'nursery' ? 'Nursery' : ''), start: '' }
     })
   })
   const [email, setEmail] = useState(emails.join(', '))
@@ -52,7 +53,9 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
     return next
   }))
   const named = rows.filter((r) => r.name.trim())
-  const defaultFamName = familyNameFor(named.length ? named.map((r) => ({ full_name: r.name.trim() })) : [{ full_name: lead.family }])
+  // The parent on the lead, as other family records are named; the children's first names when the lead has none.
+  const parentName = notAName(lead.family) ? '' : tidyName(lead.family.replace(/\(.*?\)/g, ' '))
+  const defaultFamName = familyNameFor(named.map((r) => ({ full_name: r.name })), [{ name: parentName }])
   const ready = named.length > 0 && named.every((r) => r.level)
 
   const make = async () => {
@@ -62,8 +65,7 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
       let fid = familyId
       const addresses = emailsOf(email)
       if (fid === '__new') {
-        const parent = notAName(lead.family) ? '' : lead.family
-        const contacts = (addresses.length ? addresses : ['']).map((e, i) => ({ name: i === 0 ? parent : '', relation: '', email: e, phone: i === 0 ? lead.phone || '' : '' })).filter((c) => c.name || c.email || c.phone)
+        const contacts = (addresses.length ? addresses : ['']).map((e, i) => ({ name: i === 0 ? parentName : '', relation: '', email: e, phone: i === 0 ? lead.phone || '' : '' })).filter((c) => c.name || c.email || c.phone)
         newFamilyId.current ||= genId()
         newFamily.current ||= (await db.families.save({
           id: newFamilyId.current, name: famName.trim() || defaultFamName, email: addresses.join(', '), phone: lead.phone || '', language,
@@ -150,6 +152,10 @@ export default function MakeStudentsModal({ lead, students, families, schoolYear
                 <Field label={t('yearGroup')}><Select value={r.level} onChange={setRow(i, 'level')} options={[{ value: '', label: '—' }, ...LEVELS.map((l) => ({ value: l, label: l }))]} /></Field>
                 <Field label={t('startDate')}><TextInput type="date" value={r.start} onChange={setRow(i, 'start')} /></Field>
                 <button type="button" className="btn-ghost self-end px-2 text-slate-400 hover:text-red-600" aria-label={t('delete')} onClick={() => setRows((cur) => cur.filter((_, j) => j !== i))}><X size={16} /></button>
+                {/* The name's capitals and spaces are put right by themselves, or offered for one typed here. */}
+                {tidyName(r.name) !== r.name.trim()
+                  ? <p className="text-xs sm:col-span-5"><button type="button" className="font-semibold text-pra-blue hover:underline" onClick={() => setRow(i, 'name')(tidyName(r.name))}>{t('erUse', { value: tidyName(r.name) })}</button></p>
+                  : r.wrote && r.wrote !== r.name && tidyName(r.wrote) === r.name && <p className="text-xs text-slate-500 sm:col-span-5">{t('erLeadWrote', { name: r.wrote })}</p>}
                 {r.note && <p className="text-xs text-slate-500 sm:col-span-5">{t('mkNote', { text: r.note })}</p>}
               </div>
             ))}
