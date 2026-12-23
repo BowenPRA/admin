@@ -36,12 +36,10 @@ This chapter lists what is fragile, what is unfinished and what is waiting for a
 - **Plan:** Supabase Pro at USD 25 a month (daily backups kept for 7 days, never pauses). An email to Seth and Hien proposing it was drafted on 2 October 2026 (To-Do #40), with a storage figure still to fill in. It had not been sent (not checked since 15 October 2026).
 - **Until then:** run the folder export after every invoice batch and every report period, and copy the newest backups to an external disk now and then. The super admin's Home says when a copy failed or is too old (23 December 2026). See [Behind the scenes](#/handbook/behind?s=backups).
 
-### Anyone can create a login
+### The website's two forms can be filled up by a stranger
 
-- **Found:** 29 September 2026. **Status:** open; the way to close it was built on 23 December 2026.
-- Supabase self sign-up is switched on; **Teachers** → **Create login** in The Current relies on it until the `staff-login` function is deployed. A stranger who signs up gets "View only" and can read nothing, because every right needs a row on the [Teachers](#/teachers) page with that email address. The guard works, but sign-up should still be closed.
+- **Found:** 29 September 2026. **Status:** open.
 - The two forms on the website (contact and enrollment) have only overall hourly limits, so someone could fill them and block real families for an hour. Left as a decision on 1 October 2026.
-- **To close:** Bowen deploys the `staff-login` function, checks that it answers, then turns off **Allow new users to sign up** in Supabase. The steps, in that order, are in `supabase/functions/staff-login/README.md`.
 
 ### Office mail depends on the Wix account
 
@@ -242,6 +240,7 @@ Do not "fix" these.
 
 Move items here when they are fixed, newest first, with the date and one line on how.
 
+- **Anyone could create a login.** Supabase's own sign-up was switched on, because **Create login** on the Teachers page needed it. A stranger's login could read nothing. Closed 23 December 2026: the `staff-login` function makes teachers' logins, and **Allow new users to sign up** is off in Supabase.
 - **Older Vietnamese wording in The Current.** About 43 older strings used the old word for students; Bowen held them on 2 October 2026. Closed 20 October 2026: the invoices, the receipt, the force majeure clause and every screen label say "học viên". Invoices saved before then keep the old word in their saved table until they are rebuilt.
 - **The menu mailing list waited for the meals answers.** Closed 15 October 2026: every meals answer filled in, list synced.
 - **Student Google accounts could email anyone.** Closed 9 October 2026: delivery rules per unit.

@@ -2,10 +2,10 @@
 
 **Create login** on the Teachers page asks this function for a teacher's login. Only
 the service role can make one without open sign-up, and that key must never reach a
-browser. Once this works, sign-up can be closed in Supabase (step 3).
+browser. Sign-up is closed in Supabase, so this is the only way.
 
-**Not deployed yet (23 December 2026).** Until it is, Create login works the old way,
-through the open sign-up. The page notices by itself; nothing in it changes later.
+**Deployed on 23 December 2026, tested on the live page, and sign-up closed the same day.**
+The steps below are how it was done, and how to do it again.
 
 | It checks | Otherwise |
 |---|---|

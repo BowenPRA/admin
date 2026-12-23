@@ -1,7 +1,7 @@
 // "Create login" on the Teachers page: a login for a teacher, with a temporary password. The
 // staff-login Edge Function makes it (supabase/functions/staff-login) and checks who asks and for
-// whom. While that function is not deployed, the login is made the old way, by signing up as the
-// teacher; that stops working once sign-up is closed in Supabase.
+// whom. When that function cannot be reached the old way is tried, signing up as the teacher. Sign-up is
+// closed in Supabase since 23 December 2026, so that ends in "the function did not answer".
 
 import { createClient } from '@supabase/supabase-js'
 import { supabase, hasSupabase } from './supabaseClient.js'

@@ -24,8 +24,7 @@ export const OFFICE_ACCOUNTS = [
 // A teacher who is named on reports but has no login (Mr. Chiến) keeps a value
 // in `email` that cannot be an email address: "no-login:chien". Every login
 // email contains "@", so such a row never matches anyone who signs in, in the
-// app (AuthContext) or in the database rules (adm_email()), even though sign-up
-// is open. The column stays `not null unique`, so no database change is needed.
+// app (AuthContext) or in the database rules (adm_email()). The column stays `not null unique`, so no database change is needed.
 // A head teacher writes that teacher's parts of the reports.
 export const NO_LOGIN = 'no-login:'
 /** Whether a Teachers row belongs to someone who signs in (its `email` is an address). */

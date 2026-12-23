@@ -151,7 +151,7 @@ One line per feature of The Current (current.pra.edu.vn), grouped as the sidebar
 | Data export / Import roster (Excel) | Export Excel, Export student list, import a roster workbook. | `src/pages/Settings.jsx`, `src/lib/exportExcel.js` | 03, 05 | none |
 | Export to a folder | Super Admin: invoices, receipts, reports and lists into a Drive folder. | `src/components/FolderExportCard.jsx`, `src/lib/folderExport.js` | 04, 14 | Google Drive for desktop on the laptop |
 | Signatures `/signatures` | Sign on screen or upload a photo; printed on progress reports. | `src/pages/Signatures.jsx`, `src/components/signatures/SignSheet.jsx`, `src/components/signatures/UploadSheet.jsx`, `src/lib/signature.js` | 03, 07 | adm_signatures, `supabase/updates-2026-10-23-signatures.sql` |
-| Teachers `/teachers` | Who teaches what, homerooms, Head flag, Create login (a teacher's login only, through a function, so sign-up can be closed; 23 Dec 2026), add from schedule. | `src/pages/reports/Teachers.jsx`, `src/data/staff.js`, `src/lib/staffLogin.js` | 03, 07 | adm_teachers, function `supabase/functions/staff-login/index.ts`, `scripts/create-staff-accounts.mjs` (office accounts) |
+| Teachers `/teachers` | Who teaches what, homerooms, Head flag, Create login (a teacher's login only, through a function; sign-up in Supabase is closed since 23 Dec 2026), add from schedule. | `src/pages/reports/Teachers.jsx`, `src/data/staff.js`, `src/lib/staffLogin.js` | 03, 07 | adm_teachers, function `supabase/functions/staff-login/index.ts`, `scripts/create-staff-accounts.mjs` (office accounts) |
 | Handbook `/handbook`, `/handbook/:chapter` | Search, read and print the admin handbook. | `src/pages/Handbook.jsx`, `src/handbook/index.js`, `src/handbook/markdown.js` | 19 | `scripts/check-handbook.mjs` |
 
 ## Outside the app (often asked about)
@@ -182,5 +182,4 @@ Only this short table is written by hand: features that are in the code but not 
 | Incidents page and `/print/incident/:id` (deployed, but off the menu) | `supabase/updates-2026-11-03-incidents.sql`, then `who: 'staff'` on its line in `src/components/Layout.jsx` and a deploy |
 | Lessons: the list of books and the page pictures (the request form says there are no books yet) | `supabase/updates-2026-11-10-books.sql`, then loading the books (`books_sync.py` in the triage repository) |
 | The form's photo put on a student by itself (`src/lib/studentPhoto.js`); framing a photo by hand works | `supabase/updates-2026-11-25-photo-from.sql` |
-| Create login through its own function (until then through the open sign-up) | `supabase/functions/staff-login/index.ts` deployed in Supabase, then sign-up closed (its README) |
 | The mailer's fix of 3 November (an archive error no longer sends a newsletter again) | `scripts/mailer/the-current-mailer.gs` pasted into Apps Script again |
