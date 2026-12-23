@@ -353,7 +353,7 @@ Under each box, as the teacher types, the checker gives advice. It never blocks 
 - "tests" (say "assessments") and "term" as a period of time (say "quarter"; "long-term" and "in terms of" are fine);
 - the nickname written instead of the legal first name;
 - a Vietnamese name typed without its accents;
-- in Vietnamese text, the Vietnamese words for the same things (see [Rules and wording](#/handbook/rules)).
+- in Vietnamese text, the Vietnamese words for the same things (see [Rules and wording](#/handbook/rules)). Since 23 December 2026 that includes the old word for students: write "học viên", or "bé" or "em" for the child.
 
 ### Character limits
 
@@ -419,11 +419,23 @@ A report is translated when its language is set to "English and Vietnamese". The
 ### The translation file
 
 1. **Reports** → **More** → **Translate** (head and Super Admin). The window is "Translate reports with Claude".
-2. Step 1, **Download the English**: choose the period and year group. By default the file holds only the parts that still have no Vietnamese. Press **Download file**. It is a JSON file of the English text, with the rules, a glossary and each part's character limit inside it. Since 23 October 2026 (file version 2) it also gives the teacher who wrote each part, so Claude writes "thầy" or "cô", and the pronoun for the child ("bé" in Nursery and Kindergarten, "em" from Year 1), and its rules are the ones used for the first Vietnamese reports (below).
+2. Step 1, **Download the English**: choose the period and year group. By default the file holds the parts that still have no Vietnamese, and those whose English has changed since they were translated (23 December 2026); a line beside the button counts both. Press **Download file**. It is a JSON file of the English text, with the rules, a glossary and each part's character limit inside it. Since 23 October 2026 (file version 2) it also gives the teacher who wrote each part, so Claude writes "thầy" or "cô", and the pronoun for the child ("bé" in Nursery and Kindergarten, "em" from Year 1), and its rules are the ones used for the first Vietnamese reports (below). A part whose English has changed goes out with the earlier English and the earlier Vietnamese beside it (file version 3), and Claude is asked to change only what the new English needs.
 3. Step 2, in the Claude desktop app: start a new chat, attach the file, and send the message the window gives (its **Copy** button copies it). Claude returns a file with the Vietnamese filled in. Download it.
 4. Step 3, **Upload Claude's file**: **Choose file** and pick it. The app says how many parts it will fill in and lists the ones with a warning: over the character limit, English changed since the file was made, not found, a word on the banned list, the nickname used.
-5. Read the warnings. Nothing can be left out one by one: if a part looks wrong, have the file corrected and pick it again. Existing Vietnamese is replaced only if you choose that.
+5. Read the warnings. Nothing can be left out one by one: if a part looks wrong, have the file corrected and pick it again. Existing Vietnamese is replaced only if you tick **Also replace Vietnamese that is already written**. The parts that went out because their English had changed need no tick, unless somebody has edited their Vietnamese since the file was downloaded. A part that comes back with the same Vietnamese counts as still right.
 6. Press **Fill in N parts**. Only the Vietnamese boxes are written, so a teacher typing on the same report loses nothing.
+
+### When the English changes after the translation
+
+Since 23 December 2026 each Vietnamese box remembers the English it was made from.
+
+- When the English is edited later, the **Tiếng Việt** line on that card turns amber: "English changed since", with a count when the card has more than one box ("English changed since: 1 of 2"). Before this it went on saying "all written".
+- Open it and a note above the Vietnamese shows what changed: red for the words taken out, green for the new ones.
+- If the Vietnamese still says the same, press **The Vietnamese still fits**. If not, correct it first and then press the button, or run **Translate** again. The note stays until one of these is done, so correcting a comma does not hide it.
+- A course description is shared by the year group, so its note shows on every report of that year group until one person deals with it.
+- Vietnamese written before this, all of Quarter 1 included, has no such record and is never marked. It gets one the next time it is typed in or replaced from a translation file. Vietnamese put in by an SQL file gets one only if the file also fills the `_vi_from` column beside it.
+- **Family emails** and the PDFs do not check this. Look for amber **Tiếng Việt** lines, or open **Translate** and read the count, before the reports go out.
+- The record needs `supabase/updates-2026-12-23-report-vi.sql`. Until Bowen has run it, everything saves as before and nothing stays marked.
 
 ### The review step
 
@@ -479,6 +491,7 @@ Bowen asked on 23 October 2026, the day the English reports went out, for every 
 | A comment is written but still listed under Still to write | It is shorter than its minimum | Write more, up to the limit |
 | Red outline in the preview | Too much text for the box; the end is cut | Shorten that box |
 | Amber outline on the Vietnamese page | A part has no Vietnamese | Run the translation file again, or type it in |
+| "English changed since" on a Tiếng Việt line | The English was edited after it was translated | Correct the Vietnamese and press **The Vietnamese still fits**, or run the translation file again |
 | A new learning area is missing from this quarter's reports | The reports were made before it was added | **Add … to N reports** on the year group card |
 | A Year 1 report has no Master Minds card | The area has not been added to that year group's reports, or Master Minds has no teacher | **Add … to N reports**, and tick Master Minds for its teacher on the Teachers page |
 | A Nursery or Kindergarten report has no Cooking card, or no teacher on it | Cooking has not been added to that year group's reports, or nobody is ticked for it | **Add … to N reports**, and give Mr. Seth Cooking for Nursery and Kindergarten on the Teachers page (**Add … new classes from the schedule**, since 19 October 2026) |

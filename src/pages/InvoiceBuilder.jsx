@@ -6,7 +6,7 @@ import { useToast } from '../lib/toast'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
 import { LEVELS, PROGRAMS, QUARTER_IDS, hasProgram, periodInfo, periodQuarters, periodForQuarters, mealRateFor, nextLevel, rangeText } from '../lib/fees'
-import { annualTuition, buildDocument, CASH_NOTE, defaultStudentOptions, docTotals, PERIOD_OPTIONS, PLAN_OPTIONS, studentDisplayName, quarterDays, billedDays, withStudentChoice, onRoster, defaultQ4Full, orderedStudents, smartDueDate, quartersBeforeStart, defaultNewStudentFee, newStudentFeeForPlan } from '../lib/pricing'
+import { annualTuition, buildDocument, defaultStudentOptions, docTotals, PERIOD_OPTIONS, PLAN_OPTIONS, studentDisplayName, quarterDays, billedDays, withStudentChoice, onRoster, defaultQ4Full, orderedStudents, smartDueDate, quartersBeforeStart, defaultNewStudentFee, newStudentFeeForPlan } from '../lib/pricing'
 import { fmt, todayISO } from '../lib/money'
 import { suggestClass } from '../lib/placement'
 import { ageOf, isBillable, isPast, isPending, endDateOf } from '../lib/studentRecords'
@@ -16,8 +16,10 @@ import { shortDate } from '../lib/printFormat'
 import { invoiceQuarters, endOnInvoice, dayText, quartersOf } from '../lib/studentDates'
 import { withDates, dateShares, quartersAfterDates, billingQuarter, customPeriod, mealDaysFor, dayEcho, dayEchoShort, addDays, datesOk } from '../lib/invoiceDates'
 import { CHANGED_ELSEWHERE, contentKey, statusWithPayments } from '../lib/invoiceStatus'
+import { copyInputs, deductionsOf, notesOf, periodKey, putBack } from '../lib/invoiceCopy'
 import { withProgram, programOf } from '../lib/program'
 import { Card, Field, TextInput, NumberInput, MoneyInput, Select, Checkbox, SearchInput, Spinner } from '../components/ui'
+import InvoiceCopyNote from '../components/InvoiceCopyNote'
 
 const PLAN_PERIOD_DEFAULT = { earlyBird: 'year', standard: 'year', quarterly: 'q1', split: 'sem1', weekly: 'custom', trial: 'custom', staff: 'q1', none: 'q1' }
 
@@ -65,28 +67,34 @@ function Builder() {
   const levelPicked = useRef(new Set()) // students whose year was changed on this page
   const [guest, setGuest] = useState(null) // the "someone not in The Current" form, while it is open
   const [sourceNumber, setSourceNumber] = useState('') // the number of the invoice being changed or copied, for the page title
+  const [copied, setCopied] = useState(null) // a copy: what was left behind ({ cleared, period }), for the note at the top
   const loadedKey = useRef('') // the invoice being changed as it was when it was read (contentKey)
   const [prorateOpen, setProrateOpen] = useState(() => new Set()) // students whose Prorated quarters box was opened by hand
 
   // ?edit=<id> re-opens an existing invoice's options; ?copy=<id> duplicates.
   useEffect(() => {
     const id = params.get('edit') || params.get('copy')
-    if (!id || loadedFrom === id || !fees) return
+    if (!id || loadedFrom === id || !fees || !calendar) return
     const editing = !!params.get('edit')
     db.invoices.get(id).then((inv) => {
       if (inv?.inputs) {
         const next = { ...blankInputs(inv.lang), ...inv.inputs }
-        // A due date set by hand on the invoice page is kept through a rebuild; a copy starts from the plan's date.
-        if (!editing) next.dueDate = ''
-        else if (!next.dueDate && inv.due_date && inv.due_date !== smartDueDate(next, fees, inv.issue_date)) next.dueDate = inv.due_date
-        // A student added by hand past their expected end date stays on when the same invoice is
-        // changed; a copy is a new invoice, so there they are left off again by a change of quarters.
-        if (!editing) next.students = (next.students || []).map((e) => { const c = { ...e }; delete c.byHand; return c })
+        // A copy is a new invoice: what was true of the old one only is left behind (lib/invoiceCopy.js).
+        if (!editing) {
+          const copy = copyInputs(inv, next, fees, calendar)
+          setInputs(copy.inputs)
+          setCopied({ cleared: copy.cleared, period: periodKey(copy.inputs) })
+          setSourceNumber(inv.number || '')
+          setLoadedFrom(id)
+          return
+        }
+        // A due date set by hand on the invoice page is kept through a rebuild.
+        if (!next.dueDate && inv.due_date && inv.due_date !== smartDueDate(next, fees, inv.issue_date)) next.dueDate = inv.due_date
         // The deductions, notes and force majeure switch may have been changed on the invoice page
         // since it was built: a rebuild starts from the invoice as it is now, so they are kept.
-        if (editing && inv.doc) {
-          next.deductions = (inv.doc.deductions || []).map((d) => ({ label: d.label || '', amount: Number(d.amount) || 0 }))
-          const extra = (inv.doc.notes || []).filter((n, i) => !(i === 0 && next.cashOnly && (n === CASH_NOTE.en || n === CASH_NOTE.vi)))
+        if (inv.doc) {
+          next.deductions = deductionsOf(inv)
+          const extra = notesOf(inv)
           next.extraNotes = extra.length ? extra : ['']
           next.flags = { ...next.flags, forceMajeure: inv.doc.flags?.forceMajeure ?? next.flags?.forceMajeure ?? true }
         }
@@ -96,7 +104,11 @@ function Builder() {
       if (inv) setSourceNumber(inv.number || '')
       setLoadedFrom(id)
     }).catch((e) => toast.error(e.message || String(e)))
-  }, [params, loadedFrom, fees]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params, loadedFrom, fees, calendar]) // eslint-disable-line react-hooks/exhaustive-deps
+  const putBackItem = (item) => {
+    setInputs((s) => putBack(s, item, calendar))
+    setCopied((c) => ({ ...c, cleared: c.cleared.filter((x) => x !== item) }))
+  }
 
   // A new invoice starts on the quarter in progress (in a break, the one about to begin), not on
   // Quarter 1. An invoice being changed or copied keeps its own quarters.
@@ -393,6 +405,8 @@ function Builder() {
           {editId ? <p className="mt-0.5 text-sm text-slate-500">{t('ibChangeHint')}</p>
             : sourceNumber ? <p className="mt-0.5 text-sm text-slate-500">{t('ibCopyHint', { number: sourceNumber })}</p> : null}
         </div>
+        {copied && <InvoiceCopyNote number={sourceNumber} inputs={inputs} cleared={copied.cleared} onPutBack={putBackItem}
+          period={copied.period === periodKey(inputs) ? `${periodName}${inputs.plan === 'split' ? `, ${t('ibInstallment', { n: (inputs.billSplit ?? 0) + 1 })}` : ''}` : ''} />}
 
         {/* 1. Students */}
         <Card title={t('chooseStudents')} subtitle={t('selectFamilyHint')}>

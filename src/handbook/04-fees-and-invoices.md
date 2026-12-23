@@ -192,10 +192,29 @@ The invoice page shows the document as tables beside a live A4 preview of the PD
 - In the card **Tables on the invoice** every cell and heading can be changed by hand; tick **Edit column headings** to change the column labels too. A ticked column (**Billing now**) is billed on this invoice. **Add row** and **Add section** add more; deductions and notes can be added; **Show bank details**, **Show QR code** and the force majeure clause can be switched off.
 - The **Year / level** and **Program** pickers beside each student re-price the tuition table. Numbers typed by hand in that table are replaced. Changing the year here also changes it on the student record.
 - **Rebuild from options** reopens the builder for the same invoice. The page is titled **Change invoice** with the invoice's number, **Back to the invoice** is above the title, and the green button reads **Save changes**. The builder opens with the invoice's deductions, notes and force majeure switch as they are now, including any added on the invoice page, and Save keeps them, with the bank and QR switches (unless **Cash only** was changed). Save asks first, because it makes the tables again: numbers typed by hand into them are recalculated, and tables and rows added by hand are removed with their amounts, so the total can fall. The question says so (since 23 December 2026). The status follows the payments against the new total: an invoice paid in full and rebuilt to a higher total becomes Partly paid. (Since 3 November 2026. Before then a rebuild dropped deductions and notes added on the invoice page, with no warning.)
-- **Duplicate** copies the invoice as a new one. The builder says which invoice it is a copy of, and the copy gets its own number when it is saved.
+- **Duplicate** copies the invoice as a new one. The builder says which invoice it is a copy of, and the copy gets its own number when it is saved. What a copy keeps and leaves out is under "Duplicating an invoice" below.
 - **Internal notes (not printed)** are for the office.
 - **Save** keeps the changes. **Download PDF** saves the file; **Open PDF** shows it full screen to print.
 - The link **Invoices** above the invoice's number goes back to the list.
+
+### Duplicating an invoice
+
+Since 23 December 2026 a copy leaves out what was true of the old invoice only, so a Quarter 2 deduction or admission fee is not repeated in Quarter 3. (Before then only the due date was cleared.)
+
+| Left out of the copy | Kept |
+|---|---|
+| Deductions | The students, the plan and the period |
+| Extra notes | Meals, transport and their rates |
+| The admission fee tick | The **Tuition override** and the extra discount |
+| Trial days (kept on **Trial day only**) | The sibling discount and full-price Quarter 4 |
+| The first and last day, and prorated quarters | Cash payment only, the force majeure clause and the language |
+| Meal days and transport months typed by hand (back to the period's own number) | Weeks and the weekly rate |
+
+- A yellow box at the top of the builder lists each thing left out, with its amount. **Put back** beside a line puts that one thing on the copy.
+- The box also names any agreed price, extra discount or cash-only choice that was kept, so check that it still holds.
+- The copy starts on the old invoice's period. The box says so ("This copy is still for Quarter 2") until another period is chosen in step 2.
+- The deductions and notes are read from the old invoice as it is now, including those added on the invoice page. Numbers and rows typed by hand into its tables are not copied, as before.
+- The due date is worked out again from the plan.
 
 ### Switching the language
 
@@ -243,6 +262,7 @@ The **Invoice language** switch on the invoice page rebuilds the whole document 
 ### The default email
 
 - The default subject is "Fee announcement for (period), academic year (year) - (students)". The text greets the parents, says the announcement is attached, gives the total, the due date and the bank transfer details, asks for a screenshot of the transfer, and gives the refund note from the invoice. The Vietnamese version says the same. For a **Cash payment only** invoice both versions leave out the bank details and the screenshot (23 December 2026), unless **Show bank details** was switched back on for it on the invoice page.
+- Once a payment has been recorded, the email gives three amounts in place of the total (23 December 2026): the total, what has been received and the balance to pay ("Tổng cộng", "Đã thanh toán", "Còn lại cần thanh toán"). Before this it asked for the full total again. When nothing is left to pay, it says the invoice has been paid in full and leaves out the due date, the bank details and the screenshot. The attached PDF is the same announcement as before, with the full total. The new Vietnamese lines have not been read by Vietnamese staff (23 December 2026).
 - It was reworked on 8 October 2026 from the 16 announcements the office actually sent, and has been live since 15 October 2026: no invoice number line and no "any questions" line, because staff deleted them before sending.
 - Each email can be changed in the draft window and again in Gmail. The default itself is in the code (`src/lib/invoiceEmail.js`); changing it means asking Claude and a deploy.
 - Still open for Bowen's decision: a default copy to Hien, bringing back the invoice number line, an "IMPORTANT:" prefix or the office signature, different opening words per kind of invoice, and a Vietnamese staff read of the default.

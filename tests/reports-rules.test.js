@@ -177,6 +177,9 @@ describe('wording advice', () => {
     expect(issues('In terms of long-term progress, a preschooler.').length).toBe(0)
     expect(issues('Em học tốt ở trường.', { lang: 'vi' }).length).toBe(1)
     expect(issues('Môi trường học tập.', { lang: 'vi' }).length).toBe(0)
+    expect(issues('Học sinh chăm chỉ.', { lang: 'vi' })).toEqual([expect.stringContaining('học viên')])
+    expect(wordingIssues('Em là một học sinh giỏi.', { lang: 'vi' })).toEqual([expect.stringMatching(/^Dùng "học viên"/)])
+    expect(issues('Các học viên trong lớp rất quý em.', { lang: 'vi' })).toEqual([])
   })
   it('flags a nickname, not the ordinary word that looks like it', () => {
     const an = { legalName: 'Minh Khoa', nickname: 'An' }

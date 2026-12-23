@@ -19,6 +19,8 @@ import ReportPdfPreview, { ReportCheckNotes } from '../../components/report/Repo
 import { useEarlierReports, useWide, PastPanel, PastSheet, PastLine, PastHomeroomLine } from '../../components/report/PastReportView'
 import { periodName } from '../../lib/report/past'
 import { wordingIssues } from '../../lib/report/wording'
+import { viField, fromField, viState, viPatch, stillFits, viCounts } from '../../lib/report/viSource'
+import { diffWords } from '../../lib/newsletter/text'
 import { legalFirstName } from '../../lib/names'
 
 const STALE_MS = 2 * 60 * 1000 // a tab left open longer than this is read again when someone comes back to it
@@ -82,18 +84,18 @@ const filled = (v) => (Array.isArray(v) ? v.some((x) => (x || '').trim()) : !!(v
 
 /**
  * Vietnamese versions folded away under one button per card, so the English
- * fields stay compact. `pairs` = [[english, vietnamese], ...] for the status chip.
+ * fields stay compact. `parts` = [[row, field], ...] for the status chip, which
+ * also says when the English has changed since (lib/report/viSource.js).
  */
-function ViPanel({ pairs, openAll, children }) {
+function ViPanel({ parts, openAll, children }) {
   const [open, setOpen] = useState(!!openAll?.open)
   // The header's Show/Hide button opens or closes every panel; each can still be toggled on its own after.
   const [seen, setSeen] = useState(openAll)
   if (openAll !== seen) { setSeen(openAll); if (openAll) setOpen(openAll.open) }
-  const needed = pairs.filter(([en]) => filled(en))
-  const done = needed.filter(([, vi]) => filled(vi)).length
-  const [label, tone] = !needed.length ? ['nothing to translate yet', 'bg-slate-100 text-slate-500']
-    : done === needed.length ? ['all written', 'bg-green-100 text-green-800']
-      : [`${done} of ${needed.length} written`, 'bg-amber-100 text-amber-800']
+  const { needed, missing, changed } = viCounts(parts)
+  const [label, tone] = !needed ? ['nothing to translate yet', 'bg-slate-100 text-slate-500']
+    : !missing && !changed ? ['all written', 'bg-green-100 text-green-800']
+      : [[missing && `${needed - missing} of ${needed} written`, changed && `English changed since${needed > 1 ? `: ${changed} of ${needed}` : ''}`].filter(Boolean).join(' · '), 'bg-amber-100 text-amber-800']
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50/70">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
@@ -103,6 +105,33 @@ function ViPanel({ pairs, openAll, children }) {
         <span className="ml-auto flex items-center gap-1 font-normal text-slate-400">{open ? 'Hide' : 'Show'} {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span>
       </button>
       {open && <div className="space-y-2 border-t border-slate-200 p-3">{children}</div>}
+    </div>
+  )
+}
+
+/**
+ * One Vietnamese box. While the English has changed since the Vietnamese was made, a note above it
+ * shows which words, until someone says the Vietnamese fits (or a new translation is filled in).
+ */
+function ViBox({ label, row, field, onPatch, rows, max, min, name, disabled }) {
+  const text = row?.[viField(field)]
+  return (
+    <div className="space-y-1.5">
+      {viState(row, field) === 'changed' && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-950">
+          <div className="font-semibold">The English changed since this was translated</div>
+          <div className="mt-1 text-slate-700 [&_del]:mr-0.5 [&_del]:bg-red-100 [&_del]:text-red-800 [&_ins]:bg-green-100 [&_ins]:text-green-900 [&_ins]:no-underline" dangerouslySetInnerHTML={{ __html: diffWords(row[fromField(field)], row[field]) }} />
+          {!disabled && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => onPatch(stillFits(row, field))}><Check size={13} /> The Vietnamese still fits</button>
+              <span>If it does not, correct it below first, then press this.</span>
+            </div>
+          )}
+        </div>
+      )}
+      <Field label={label} right={<Count text={text} max={max} min={min} />} hint={<Wording lang="vi" text={text} name={name} />}>
+        <TextArea {...VI} rows={rows} value={text || ''} onChange={(v) => onPatch(viPatch(row, field, v))} disabled={disabled} />
+      </Field>
     </div>
   )
 }
@@ -477,10 +506,8 @@ function Editor({ id }) {
             <NoLongerPrinted label="The experiences list" text={(report.experiences || []).some((e) => (e || '').trim()) ? report.experiences : report.experiences_vi} />
             {bi && (
               <div className="mt-3">
-                <ViPanel pairs={[[report.homeroom_note, report.homeroom_note_vi]]} openAll={viAll}>
-                  <Field label="Homeroom teacher comment" right={<Count text={report.homeroom_note_vi} max={L.homeroom_note} min={optionalHomeroom ? 0 : MIN.homeroom_note} />} hint={<Wording lang="vi" text={report.homeroom_note_vi} name={name} />}>
-                    <TextArea {...VI} rows={3} value={report.homeroom_note_vi} onChange={(v) => patchReport({ homeroom_note_vi: v })} disabled={!homeroomOk} />
-                  </Field>
+                <ViPanel parts={[[report, 'homeroom_note']]} openAll={viAll}>
+                  <ViBox label="Homeroom teacher comment" row={report} field="homeroom_note" onPatch={patchReport} rows={3} max={L.homeroom_note} min={optionalHomeroom ? 0 : MIN.homeroom_note} name={name} disabled={!homeroomOk} />
                 </ViPanel>
               </div>
             )}
@@ -630,15 +657,9 @@ function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, 
               <p className="text-xs font-semibold text-amber-700">Nobody is linked to {names.join(', ')} for {yearGroup} on the {isHead ? <Link to="/teachers" className="text-pra-blue">Teachers page</Link> : 'Teachers page'}, so {names.length > 1 ? 'these classes share' : 'it has'} a comment of {names.length > 1 ? 'their' : 'its'} own, written by the head. Link a class to its teacher and it joins that teacher&apos;s comment.</p>
             )}
             {bi && editable && (
-              <ViPanel openAll={viAll} pairs={[[lead.comment, lead.comment_vi], ...(nextMax ? [[lead.next_focus, lead.next_focus_vi]] : [])]}>
-                <Field label="Comment" right={<Count text={lead.comment_vi} max={max} min={min} />} hint={<Wording lang="vi" text={lead.comment_vi} name={name} />}>
-                  <TextArea {...VI} rows={4} value={lead.comment_vi} onChange={(v) => onPatch(lead.id, { comment_vi: v })} />
-                </Field>
-                {nextMax > 0 && (
-                  <Field label="Next steps" right={<Count text={lead.next_focus_vi} max={nextMax} min={minimums.next_steps} />} hint={<Wording lang="vi" text={lead.next_focus_vi} name={name} />}>
-                    <TextArea {...VI} rows={2} value={lead.next_focus_vi || ''} onChange={(v) => onPatch(lead.id, { next_focus_vi: v })} />
-                  </Field>
-                )}
+              <ViPanel openAll={viAll} parts={[[lead, 'comment'], ...(nextMax ? [[lead, 'next_focus']] : [])]}>
+                <ViBox label="Comment" row={lead} field="comment" onPatch={(p) => onPatch(lead.id, p)} rows={4} max={max} min={min} name={name} />
+                {nextMax > 0 && <ViBox label="Next steps" row={lead} field="next_focus" onPatch={(p) => onPatch(lead.id, p)} rows={2} max={nextMax} min={minimums.next_steps} name={name} />}
               </ViPanel>
             )}
           </div>
@@ -803,26 +824,16 @@ function SubjectCard({ tier, section: s, narrow, past, reviewScores, settings, l
               )}
             </div>
             {bi && (
-              <ViPanel openAll={viAll} pairs={[
-                ...(writing.description ? [[note?.description, note?.description_vi]] : []),
-                ...(writing.comment ? [[s.comment, s.comment_vi]] : []),
-                ...(writing.comment && nextMax ? [[s.next_focus, s.next_focus_vi]] : []),
+              <ViPanel openAll={viAll} parts={[
+                ...(writing.description ? [[note, 'description']] : []),
+                ...(writing.comment ? [[s, 'comment']] : []),
+                ...(writing.comment && nextMax ? [[s, 'next_focus']] : []),
               ]}>
                 {writing.description && (
-                  <Field label={<span className="inline-flex items-center gap-1">Course description <Users size={12} className="text-slate-400" /></span>} right={<Count text={note?.description_vi} max={limits[topicsKey]} min={minimums[topicsKey]} />} hint={<Wording lang="vi" text={note?.description_vi} />}>
-                    <TextArea {...VI} rows={2} value={note?.description_vi || ''} onChange={(v) => onNote({ description_vi: v })} />
-                  </Field>
+                  <ViBox label={<span className="inline-flex items-center gap-1">Course description <Users size={12} className="text-slate-400" /></span>} row={note} field="description" onPatch={onNote} rows={2} max={limits[topicsKey]} min={minimums[topicsKey]} />
                 )}
-                {writing.comment && (
-                  <Field label={nextMax ? 'Comment' : 'Individual comment'} right={<Count text={s.comment_vi} max={commentMax} min={commentMin} />} hint={<Wording lang="vi" text={s.comment_vi} name={name} />}>
-                    <TextArea {...VI} rows={4} value={s.comment_vi} onChange={(v) => onPatch({ comment_vi: v })} />
-                  </Field>
-                )}
-                {writing.comment && nextMax > 0 && (
-                  <Field label="Next steps" right={<Count text={s.next_focus_vi} max={nextMax} min={minimums.next_steps} />} hint={<Wording lang="vi" text={s.next_focus_vi} name={name} />}>
-                    <TextArea {...VI} rows={2} value={s.next_focus_vi || ''} onChange={(v) => onPatch({ next_focus_vi: v })} />
-                  </Field>
-                )}
+                {writing.comment && <ViBox label={nextMax ? 'Comment' : 'Individual comment'} row={s} field="comment" onPatch={onPatch} rows={4} max={commentMax} min={commentMin} name={name} />}
+                {writing.comment && nextMax > 0 && <ViBox label="Next steps" row={s} field="next_focus" onPatch={onPatch} rows={2} max={nextMax} min={minimums.next_steps} name={name} />}
               </ViPanel>
             )}
           </div>

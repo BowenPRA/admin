@@ -352,6 +352,19 @@ const saveStudents = (rows) => writeStudents(rows.map(withStatus), (rs) => A.ups
 // row stays as it is in the database, whatever this browser loaded earlier.
 const patchStudent = (id, fields) => writeStudents(['status' in fields || 'active' in fields ? withStatus(fields) : fields], ([f]) => A.patch(TABLES.students, id, f))
 
+// The English a report's Vietnamese was made from (lib/report/viSource.js) is a column of its own,
+// added by supabase/updates-2026-12-23-report-vi.sql. Until that file has run the
+// text is saved without it: a teacher's Vietnamese never waits for a database file.
+const VI_FROM = /_vi_from$/
+const noViFrom = (e) => /(does not exist|schema cache)/i.test(e?.message || '') && /['"]\w+_vi_from['"]/.test(e.message)
+async function writeReportText(fields, write) {
+  try { return await write(fields) } catch (e) {
+    if (!noViFrom(e) || !Object.keys(fields).some((k) => VI_FROM.test(k))) throw e
+    return write(Object.fromEntries(Object.entries(fields).filter(([k]) => !VI_FROM.test(k))))
+  }
+}
+const reportCrud = (table) => ({ ...crud(table), patch: (id, fields) => writeReportText(fields, (f) => A.patch(table, id, f)) })
+
 // Documents parents attach to the enrollment form (supabase/updates-2026-09-30-enrollments.sql).
 const ENROLLMENT_BUCKET = 'adm-enrollment'
 const enrollmentPrivate = (id) => A.list(TABLES.enrollmentPrivate, { enrollment_id: id }).then((rows) => rows[0] || null)
@@ -368,12 +381,12 @@ export const db = {
     patch: patchStudent,
   },
   teachers: crud(TABLES.teachers),
-  reports: crud(TABLES.reports),
-  sections: crud(TABLES.sections),
+  reports: reportCrud(TABLES.reports),
+  sections: reportCrud(TABLES.sections),
   courseNotes: {
-    ...crud(TABLES.courseNotes),
+    ...reportCrud(TABLES.courseNotes),
     // One note per year group, period and learning area: two editors creating it at once end up sharing it.
-    save: (row) => A.upsertBy(TABLES.courseNotes, [row], ['school_year', 'period_label', 'year_group', 'subject_key']).then((r) => r[0]),
+    save: (row) => writeReportText(row, (r) => A.upsertBy(TABLES.courseNotes, [r], ['school_year', 'period_label', 'year_group', 'subject_key'])).then((r) => r[0]),
   },
   attendance: {
     list: (filter) => A.list(TABLES.attendance, filter),

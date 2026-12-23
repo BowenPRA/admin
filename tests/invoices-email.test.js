@@ -1,6 +1,14 @@
 // The email that goes with an invoice. Families read this text: what is not meant to change is
 // written out in full here. Made-up students only.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+
+const sent = vi.hoisted(() => [])
+vi.mock('../src/lib/invoicePdf.js', () => ({ invoicePdfBlob: async () => 'pdf' }))
+vi.mock('../src/lib/pdf.js', () => ({ blobToBase64: async (b) => b, downloadBlob: () => {} }))
+vi.mock('../src/lib/gmail.js', () => ({ createDraft: async (d) => { sent.push(d); return { id: 'd1' } } }))
+
+import { db } from '../src/lib/db.js'
+import { draftInvoice } from '../src/lib/invoiceDraft.js'
 import { DEFAULT_FEES as FEES } from '../src/lib/fees.js'
 import { fmtDate } from '../src/lib/money.js'
 import { emailTemplate } from '../src/lib/invoiceEmail.js'
@@ -64,5 +72,32 @@ describe('the invoice email, word for word', () => {
   it('the lines stay when the bank details were switched back on, or when only the switch is off', () => {
     expect(text('en', { cashOnly: true, bank: true })).toBe(english(BANK_EN))
     expect(text('vi', { bank: false })).toBe(vietnamese(BANK_VI))
+  })
+})
+
+describe('once money has been received', () => {
+  const after = (lang, paid, o) => emailTemplate({ ...inv(lang, o), paid }, FEES).text
+  const due = (lang) => (lang === 'vi' ? `Hạn thanh toán: ${fmtDate('2026-12-17', 'vi')}` : `Due date: ${fmtDate('2026-12-17', 'en')}`)
+  it('gives the total, what was received and the balance; the rest is word for word the same', () => {
+    expect(after('en', 20_000_000)).toBe(english(BANK_EN).replace('Total payment: 53,200,000 VND', 'Total: 53,200,000 VND\nReceived: 20,000,000 VND\nBalance to pay: 33,200,000 VND'))
+    expect(after('vi', 20_000_000)).toBe(vietnamese(BANK_VI).replace('Tổng thanh toán: 53,200,000 VNĐ', 'Tổng cộng: 53,200,000 VNĐ\nĐã thanh toán: 20,000,000 VNĐ\nCòn lại cần thanh toán: 33,200,000 VNĐ'))
+    expect(after('en', 20_000_000, { cashOnly: true })).not.toContain('Bank transfer details')
+  })
+  it('paid in full, or more: says so, and asks for nothing', () => {
+    expect(after('en', 53_200_000)).toBe(english('').replace('Total payment: 53,200,000 VND', 'Total: 53,200,000 VND\nReceived: 53,200,000 VND').replace(due('en'), 'This has been paid in full. There is nothing more to pay.'))
+    expect(after('vi', 53_200_000)).toBe(vietnamese('').replace('Tổng thanh toán: 53,200,000 VNĐ', 'Tổng cộng: 53,200,000 VNĐ\nĐã thanh toán: 53,200,000 VNĐ').replace(due('vi'), 'Khoản phí này đã được thanh toán đủ, phụ huynh không cần thanh toán thêm.'))
+    expect(after('en', 60_000_000)).not.toMatch(/Balance|: -|Due date|Bank transfer/)
+  })
+  it('nothing received leaves the text as it was', () => {
+    for (const none of [0, null, undefined, '']) expect(after('en', none)).toBe(english(BANK_EN))
+  })
+  it('a draft made from a list read earlier has the payment recorded since', async () => {
+    const saved = await db.invoices.save({ ...inv('en'), number: 'PRA-2627-0001', paid: 0 })
+    await db.invoices.patch(saved.id, { paid: 20_000_000 })
+    await draftInvoice({ inv: saved, fees: FEES, to: 'parent@example.com' })
+    expect(sent.at(-1).text).toContain('Balance to pay: 33,200,000 VND')
+    // Text a person has read and changed in the window goes out as it is.
+    await draftInvoice({ inv: saved, fees: FEES, to: 'parent@example.com', subject: 'S', text: 'Mine' })
+    expect(sent.at(-1)).toMatchObject({ subject: 'S', text: 'Mine' })
   })
 })

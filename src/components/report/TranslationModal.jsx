@@ -78,21 +78,25 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
   }
 
   const plan = upload?.plan
-  const replacing = plan ? plan.changes.filter((c) => c.current.trim()) : []
-  const chosen = plan ? plan.changes.filter((c) => replace || !c.current.trim()) : []
+  // Out-of-date Vietnamese that went out to be done again (c.redo) comes back in without the tick below.
+  const replacing = plan ? plan.changes.filter((c) => c.current.trim() && !c.redo) : []
+  const chosen = plan ? plan.changes.filter((c) => replace || c.redo || !c.current.trim()) : []
+  const written = chosen.filter((c) => !c.fits)
+  const fits = chosen.length - written.length
+  const redone = written.filter((c) => c.redo).length
   const warnings = chosen.flatMap((c) => [
     c.over && `${c.who} · ${c.where}: ${c.vi.length} characters, the box holds ${c.max}`,
     ...c.issues.map((m) => `${c.who} · ${c.where}: ${m}`),
     c.englishChanged && `${c.who} · ${c.where}: the English was changed after the file was downloaded`,
   ].filter(Boolean))
   const publishedCount = chosen.filter((c) => c.published).length
-  const reportCount = new Set(chosen.filter((c) => c.kind !== 'note').map((c) => c.who)).size
+  const reportCount = new Set(written.filter((c) => c.kind !== 'note').map((c) => c.who)).size
 
   const apply = async () => {
     setBusy(true); setError('')
     try {
       const rows = await applyTranslationImport(chosen, db)
-      setDone(`Saved Vietnamese for ${chosen.length} part${chosen.length === 1 ? '' : 's'} (${rows} record${rows === 1 ? '' : 's'}). Open the reports' Tiếng Việt pages to read them through before publishing.`)
+      setDone(`Saved ${chosen.length} part${chosen.length === 1 ? '' : 's'} (${rows} record${rows === 1 ? '' : 's'}). Open the reports' Tiếng Việt pages to read them through before publishing.`)
     } catch (e) { setError(e.message) } finally { setUpload(null); setSaves((n) => n + 1); onDone?.(); setBusy(false) }
   }
 
@@ -104,15 +108,15 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Period"><Select value={period} onChange={(v) => { setPeriod(v); setGroup(''); setData(null) }} options={(settings.periods || []).map((p) => ({ value: p.label, label: p.label }))} /></Field>
             <Field label="Year group"><Select value={yg} onChange={setGroup} options={[{ value: '', label: 'All year groups' }, ...groups.map((g) => ({ value: g, label: g }))]} /></Field>
-            <div className="flex items-end pb-2"><Checkbox checked={onlyMissing} onChange={setOnlyMissing} label="Only parts with no Vietnamese yet" /></div>
+            <div className="flex items-end pb-2"><Checkbox checked={onlyMissing} onChange={setOnlyMissing} label="Only parts with no Vietnamese, or whose English has changed since" /></div>
           </div>
           {!data ? <Spinner /> : (
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button type="button" className="btn-primary" onClick={download} disabled={!file?.total}><Download size={16} /> Download file</button>
               <span className="text-xs text-slate-500">
                 {!biCount ? 'No reports here are set to "English and Vietnamese" (change it in a report\'s Overview).'
-                  : !file.total ? 'Everything already has Vietnamese. Untick the box to download it all again.'
-                    : `${file.total} part${file.total === 1 ? '' : 's'}${file.total === file.count ? ' to translate' : file.count ? ` (${file.count} still without Vietnamese)` : ', all with Vietnamese already'} from ${biCount} report${biCount === 1 ? '' : 's'} set to English and Vietnamese.`}
+                  : !file.total ? 'Everything already has Vietnamese that goes with its English. Untick the box to download it all again.'
+                    : `${file.total} part${file.total === 1 ? '' : 's'}${file.total === file.count ? ' to translate' : file.count ? ` (${file.count} to translate)` : ', all with Vietnamese already'}${file.changed ? `, ${file.changed} of them because the English has changed since,` : ''} from ${biCount} report${biCount === 1 ? '' : 's'} set to English and Vietnamese.`}
               </span>
             </div>
           )}
@@ -145,7 +149,9 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
               {!plan.changes.length ? (
                 <p className="rounded-lg bg-slate-50 p-3">Nothing new to fill in: {plan.unchanged} part{plan.unchanged === 1 ? ' is' : 's are'} already the same{plan.emptyParts ? `, ${plan.emptyParts} came back without Vietnamese` : ''}.</p>
               ) : (<>
-                <p><Languages size={15} className="mr-1 inline text-pra-navy" /><b>{chosen.length} part{chosen.length === 1 ? '' : 's'}</b> will be filled in{reportCount ? ` across ${reportCount} report${reportCount === 1 ? '' : 's'}` : ''}{chosen.some((c) => c.kind === 'note') ? ', including topics covered shared by a whole year group' : ''}.</p>
+                <p><Languages size={15} className="mr-1 inline text-pra-navy" /><b>{written.length} part{written.length === 1 ? '' : 's'}</b> will be filled in{reportCount ? ` across ${reportCount} report${reportCount === 1 ? '' : 's'}` : ''}{written.some((c) => c.kind === 'note') ? ', including topics covered shared by a whole year group' : ''}.</p>
+                {redone > 0 && <p>{redone === written.length ? (redone === 1 ? 'It replaces' : 'They replace') : `${redone} of them ${redone === 1 ? 'replaces' : 'replace'}`} Vietnamese whose English had changed since.</p>}
+                {fits > 0 && <p>{fits} part{fits === 1 ? '' : 's'} came back with the same Vietnamese: it still fits, and the note that the English changed goes.</p>}
                 {replacing.length > 0 && <Checkbox checked={replace} onChange={setReplace} label={`Also replace Vietnamese that is already written (${replacing.length} part${replacing.length === 1 ? '' : 's'})`} />}
                 {(plan.emptyParts > 0 || plan.notFound > 0) && (
                   <p className="text-xs text-slate-500">{[plan.emptyParts && `${plan.emptyParts} part${plan.emptyParts === 1 ? '' : 's'} came back without Vietnamese`, plan.notFound && `${plan.notFound} no longer exist${plan.notFound === 1 ? 's' : ''} (report or area deleted)`].filter(Boolean).join('; ')} and will be skipped.</p>
@@ -160,7 +166,7 @@ export default function TranslationModal({ settings, students, defaultPeriod, de
                     </li>}
                   </ul>
                 </div>
-                <button type="button" className="btn-green" onClick={apply} disabled={busy || !chosen.length}>{busy ? 'Saving…' : `Fill in ${chosen.length} part${chosen.length === 1 ? '' : 's'}`}</button>
+                <button type="button" className="btn-green" onClick={apply} disabled={busy || !chosen.length}>{busy ? 'Saving…' : written.length || !fits ? `Fill in ${written.length} part${written.length === 1 ? '' : 's'}` : 'Save'}</button>
               </>)}
             </div>
           )}

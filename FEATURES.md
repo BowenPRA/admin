@@ -76,7 +76,8 @@ One line per feature of The Current (current.pra.edu.vn), grouped as the sidebar
 | Set status to (bulk) | Tick reports, set Draft, Ready, Published or Sent. | `src/pages/reports/Reports.jsx` | 07 | `supabase/updates-2026-10-26-report-sent.sql` |
 | Send in | Per report: English, Tiếng Việt or Both for the family email. | `src/pages/reports/Reports.jsx` | 07 | adm_report_send, `supabase/updates-2026-10-23-report-send.sql` |
 | Family emails | One Gmail draft per family with each child's report PDF, Seth in copy; stops for a report with a missing level or an empty comment, and names it. | `src/components/report/FamilyEmailsModal.jsx`, `src/lib/report/familyEmails.js` | 07 | Gmail drafts, `supabase/updates-2026-10-23-report-drafts.sql` |
-| Translate | Vietnamese reports from a translation file, with a review step. | `src/components/report/TranslationModal.jsx`, `src/lib/report/translationFile.js` | 07 | adm_report_sections |
+| Translate | Vietnamese reports from a translation file, with a review step; also offers parts whose English has changed since they were translated (23 Dec 2026). | `src/components/report/TranslationModal.jsx`, `src/lib/report/translationFile.js` | 07 | adm_report_sections, `supabase/updates-2026-12-23-report-vi.sql` |
+| English changed since (Vietnamese reports) | Each Vietnamese box keeps the English it was made from; when that changes, the card's Tiếng Việt line says so, shows which words, and has The Vietnamese still fits. Vietnamese with no record is never marked (23 Dec 2026). | `src/lib/report/viSource.js`, `src/pages/reports/ReportEditor.jsx`, `src/lib/db.js` | 07 | `supabase/updates-2026-12-23-report-vi.sql` |
 | Report date | One date on every report of the quarter (Super Admin), under More. | `src/pages/reports/Reports.jsx` | 03, 07 | adm_reports |
 | Class reference (class average) | Live average of the year group's review scores, printed beside each score; no button. | `src/lib/report/utils.js`, `src/pages/reports/ReportEditor.jsx` | 02, 07 | adm_reports |
 | Report editor `/reports/:id` | Write your parts; saves as you type; levels, scores (a decimal comma counts; over 100% shows a warning), comments. | `src/pages/reports/ReportEditor.jsx`, `src/lib/report/autosave.js` (saving, retries, what happens to text not saved yet) | 07 | adm_report_sections, adm_course_notes |
@@ -108,9 +109,10 @@ One line per feature of The Current (current.pra.edu.vn), grouped as the sidebar
 |---|---|---|---|---|
 | Invoices `/invoices` | Invoice list, statuses, Set status…, Gmail drafts, Delete selected. | `src/pages/Invoices.jsx`, `src/lib/invoiceStatus.js` | 04 | adm_invoices, adm_payments |
 | New invoice `/invoices/new` | Builder: fees, sibling discount (never on a free place), admission fee (unticked for the Global Program and on a trial day), no meals on a trial day, proration by First day / Last day. | `src/pages/InvoiceBuilder.jsx`, `src/lib/pricing.js`, `src/lib/fees.js`, `src/lib/invoiceDates.js` | 04 | adm_settings |
+| Duplicate (invoices) | A copy leaves out deductions, notes, the admission fee, trial days, first and last day and typed meal days or months; a box lists them with Put back, names agreed prices kept, and says which period the copy is still for (23 Dec 2026). | `src/lib/invoiceCopy.js`, `src/components/InvoiceCopyNote.jsx`, `src/pages/InvoiceBuilder.jsx` | 04 | adm_invoices |
 | Invoice for someone not in The Current | Invoice with no student record (guest). | `src/pages/InvoiceBuilder.jsx` | 04 | adm_invoices |
 | Invoice page `/invoices/:id` | Edit lines, language, Mark as sent, Record payment, proof of payment. | `src/pages/InvoiceEditor.jsx`, `src/components/ProofPicker.jsx`, `src/lib/proof.js` | 04 | adm_payments, bucket adm-receipts |
-| Gmail draft… (invoice email) | Saves the invoice email with PDF to admin@ Drafts; never sends. No bank details for a cash-only invoice. | `src/components/SendInvoiceModal.jsx`, `src/lib/invoiceEmail.js`, `src/lib/invoiceDraft.js`, `src/lib/gmail.js` | 04 | Google sign-in, VITE_GOOGLE_CLIENT_ID |
+| Gmail draft… (invoice email) | Saves the invoice email with PDF to admin@ Drafts; never sends. No bank details for a cash-only invoice. After a payment it gives the total, what was received and the balance (23 Dec 2026). | `src/components/SendInvoiceModal.jsx`, `src/lib/invoiceEmail.js`, `src/lib/invoiceDraft.js`, `src/lib/gmail.js` | 04 | Google sign-in, VITE_GOOGLE_CLIENT_ID |
 | Invoice PDF `/print/invoice/:id` | Full-screen invoice PDF with bank details, VietQR, force majeure clause. | `src/pages/PrintInvoice.jsx`, `src/lib/invoicePdf.js`, `src/lib/invoicePdfLayout.js`, `src/lib/forceMajeure.js` | 04 | `public/vietqr.png` |
 | Receipt `/print/receipt/:id` | Cash receipt (Phiếu thu), English and Vietnamese. | `src/pages/PrintReceipt.jsx`, `src/components/ReceiptDocument.jsx` | 04 | `supabase/updates-2026-10-01-receipt-numbers.sql` |
 | Export Excel (invoices) | Workbook of invoices and payments. | `src/lib/exportExcel.js` | 04 | none |
@@ -188,6 +190,7 @@ Only this short table is written by hand: features that are in the code but not 
 | In the code, not working on the live site yet (23 Dec 2026) | Waiting for |
 |---|---|
 | Staff photos on the staff log | `supabase/updates-2026-12-23-staff-photo.sql` |
+| English changed since on Vietnamese reports (until then nothing stays marked) | `supabase/updates-2026-12-23-report-vi.sql` |
 | Incidents page and `/print/incident/:id` (deployed, but off the menu) | `supabase/updates-2026-11-03-incidents.sql`, then `who: 'staff'` on its line in `src/components/Layout.jsx` and a deploy |
 | Lessons: the list of books and the page pictures (the request form says there are no books yet) | `supabase/updates-2026-11-10-books.sql`, then loading the books (`books_sync.py` in the triage repository) |
 | The mailer's fix of 3 November (an archive error no longer sends a newsletter again) | `scripts/mailer/the-current-mailer.gs` pasted into Apps Script again |

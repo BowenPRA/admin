@@ -21,6 +21,7 @@ const RULES = {
     { re: word('học bạ|sổ liên lạc'), msg: 'Đây là Báo cáo tiến bộ học tập, không phải "học bạ".', en: 'Says "học bạ" (report card). It is a "Báo cáo tiến bộ học tập".' },
     { re: word('(?:bài\\s+)?kiểm tra|bài thi|thi cử'), msg: 'Dùng "bài đánh giá" thay cho "kiểm tra" / "bài thi".', en: 'Says "kiểm tra" / "bài thi" (test). Use "bài đánh giá" (assessment).' },
     { re: word('học kỳ|học kì'), msg: 'Dùng "quý" thay cho "học kỳ".', en: 'Says "học kỳ" (term). Use "quý" (quarter).' },
+    { re: word('học sinh'), msg: 'Dùng "học viên" thay cho "học sinh". Khi nói về một học viên, viết "bé" hoặc "em".', en: 'Says "học sinh". Students are "học viên"; for one child write "bé" or "em".' },
   ],
 }
 

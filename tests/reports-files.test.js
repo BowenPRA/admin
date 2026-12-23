@@ -116,6 +116,45 @@ describe('the translation file', () => {
     const [c] = planTranslationImport(withVi(data, () => 'Mới.'), await load()).changes
     expect(c).toMatchObject({ englishChanged: true, current: 'Có sẵn.', who: 'Nguyễn Test Mai' })
   })
+  it('offers a part again once its English has changed, with what it was made from', async () => {
+    const a = await make(mai, 1, { homeroom_note: 'About Mai.' }, (s) => (s.subject_key === 'math' ? { comment: 'Good at fractions.' } : {}))
+    await applyTranslationImport(planTranslationImport(withVi((await fileFor()).data, (p) => `VI ${p.english}`), await load()).changes, db)
+    expect(await fileFor()).toMatchObject({ total: 0, count: 0, changed: 0 })
+    await db.reports.patch(a.report.id, { homeroom_note: 'About Mai, corrected.' })
+    const { data, total, count, changed } = await fileFor()
+    expect([total, count, changed]).toEqual([1, 1, 1])
+    expect(data.reports[0].parts[0]).toMatchObject({ english: 'About Mai, corrected.', vietnamese: '', english_before: 'About Mai.', vietnamese_before: 'VI About Mai.' })
+    const plan = planTranslationImport(withVi(data, () => 'VI mới.'), await load())
+    expect(plan.changes).toMatchObject([{ redo: true, fits: false, englishChanged: false }]) // replaced without the tick
+    await applyTranslationImport(plan.changes, db)
+    expect(await db.reports.get(a.report.id)).toMatchObject({ homeroom_note_vi: 'VI mới.', homeroom_note_vi_from: 'About Mai, corrected.' })
+    expect((await fileFor()).total).toBe(0)
+  })
+  it('the same Vietnamese given back for changed English says that it still fits', async () => {
+    const a = await make(mai, 1, { homeroom_note: 'About Mai, corrected.', homeroom_note_vi: 'Về Mai.', homeroom_note_vi_from: 'About Mai.' })
+    const plan = planTranslationImport(withVi((await fileFor()).data, (p) => p.vietnamese_before), await load())
+    expect(plan).toMatchObject({ unchanged: 0, changes: [{ redo: true, fits: true }] })
+    await applyTranslationImport(plan.changes, db)
+    expect(await db.reports.get(a.report.id)).toMatchObject({ homeroom_note_vi: 'Về Mai.', homeroom_note_vi_from: 'About Mai, corrected.' })
+  })
+  it('Vietnamese somebody edited after the file was downloaded is not replaced without asking', async () => {
+    const a = await make(mai, 1, { homeroom_note: 'About Mai, corrected.', homeroom_note_vi: 'Về Mai.', homeroom_note_vi_from: 'About Mai.' })
+    const { data } = await fileFor()
+    await db.reports.patch(a.report.id, { homeroom_note_vi: 'Cô sửa tay.' })
+    expect(planTranslationImport(withVi(data, () => 'VI mới.'), await load()).changes).toMatchObject([{ redo: false, current: 'Cô sửa tay.' }])
+  })
+  it('Vietnamese from before there was a record is not offered, whatever happened to its English', async () => {
+    await make(mai, 1, { homeroom_note: 'Quite another text.', homeroom_note_vi: 'Về Mai.' })
+    expect(await fileFor()).toMatchObject({ total: 0, changed: 0 })
+    expect(await fileFor({ onlyMissing: false })).toMatchObject({ total: 1, count: 0, changed: 0 })
+  })
+  it('English changed again while the file was away: the Vietnamese goes in and is marked at once', async () => {
+    const a = await make(mai, 1, { homeroom_note: 'About Mai.' })
+    const { data } = await fileFor()
+    await db.reports.patch(a.report.id, { homeroom_note: 'About Mai, longer.' })
+    await applyTranslationImport(planTranslationImport(withVi(data, () => 'Về Mai.'), await load()).changes, db)
+    expect((await fileFor())).toMatchObject({ total: 1, changed: 1 })
+  })
   it('measures a Global Program teacher’s comment by that teacher’s limit, as the file does', async () => {
     // Mr. Alex's one comment is on Art & Crafts, but he also teaches Math: 600 characters, not 400.
     const g = { ...tom, program: 'global' }

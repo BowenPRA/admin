@@ -20,11 +20,13 @@ export function invoiceRecipients(inv, families = [], students = []) {
 
 /**
  * Makes the invoice PDF and saves a Gmail draft with it attached.
- * Subject and text default to the invoice's email template.
+ * Subject and text default to the invoice's email template, with what has been paid by now: the list a
+ * draft is made from may have been read before a payment was recorded.
  */
 export async function draftInvoice({ inv, fees, to, cc = '', subject, text }) {
   if (!to) throw new Error(`${inv.number}: no parent email on file. Add one to the family, then try again.`)
-  const tpl = emailTemplate(inv, fees)
+  const now = subject && text ? null : await db.invoices.get(inv.id)
+  const tpl = emailTemplate(now ? { ...inv, paid: now.paid } : inv, fees)
   const blob = await invoicePdfBlob(inv, fees)
   const draft = await createDraft({
     to, cc, subject: subject || tpl.subject, text: text || tpl.text,
