@@ -64,9 +64,12 @@ Text in two languages is always `{ en, vi }`. `vi` may be `''` while the Vietnam
   published_at: '2026-10-09T08:00:00Z' | null,
 }
 
-Photo = { src, small, w, h, alt: { en, vi }, focus: '50% 30%' | null }
+Photo = { src, small, w, h, alt: { en, vi }, focus: '50% 30%' | null, at?: 2, mail?: { src, w, h } }
    // src about 1600 px wide, small about 800 px; alt is also the caption;
    // focus is the point a crop keeps (the cover's is set by clicking it in the editor)
+   // at (a section's photo): the small heading it stands beside, counted from 0 in the English;
+   //   without it the photo stands under the section. Readers: placePhotos() in shape.js
+   // mail (a tall cover): the same photo trimmed round its focus for the email
 
 Part (by type):
   { type: 'story', id, icon, tone, heading, when, body, photos: [Photo] (0–4: four make a 2 × 2 grid),

@@ -22,7 +22,7 @@ const nid = () => Math.random().toString(36).slice(2, 8)
  * families only, move, remove), the English and the Vietnamese side by side, its
  * photos, and under it the wording notes and what changed in the English.
  */
-export default function PartEditor({ part, issue, edit, me, L, office, canEdit, onMove, onRemove, onPatch, first, last, canSeeAlbums, open = true, onToggle, keyInUse }) {
+export default function PartEditor({ part, issue, edit, me, L, office, canEdit, onMove, onRemove, onPatch, first, last, canSeeAlbums, open = true, onToggle, keyInUse, usedPhotos }) {
   const T = PART_TYPES[part.type] || {}
   const d = part.data || {}
   const en = d.en || {}, vi = d.vi || {}
@@ -88,8 +88,8 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
         vi={<>{label(L('Heading', 'Tiêu đề'))}{input('vi', 'heading', '', { lead: true, limit: lim.heading })}{label(L('Date and time line', 'Dòng ngày giờ'))}{input('vi', 'when', '', { limit: lim.when })}
           {label(L('Text', 'Nội dung'))}{rich('vi', 'body', '', { limit: lim.body, minHeight: 120 })}
           {label(L('Button words', 'Chữ trên nút'))}{input('vi', 'button_label', '')}</>} />
-      <div className="border-t border-slate-100 p-4">{label(L('Photos', 'Ảnh'), L(`up to ${T.photos}; one sits beside the text`, `tối đa ${T.photos}; một ảnh sẽ nằm cạnh chữ`))}
-        <div className="mt-2"><PhotoStrip keyInUse={keyInUse} part={part} max={T.photos} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div></div>
+      <div className="border-t border-slate-100 p-4">{label(L('Photos', 'Ảnh'), L(`up to ${T.photos}, in their own shapes; one alone sits beside the text`, `tối đa ${T.photos}, giữ nguyên khung ảnh; nếu chỉ một ảnh thì nằm cạnh chữ`))}
+        <div className="mt-2"><PhotoStrip keyInUse={keyInUse} issueDate={issue.issue_date} used={usedPhotos} part={part} max={T.photos} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div></div>
     </>
   } else if (part.type === 'class') {
     body = d.skip ? <p className="p-4 text-sm text-slate-500">{L('No corner for this class this week. It is left out of the email, the page and the PDF.', 'Tuần này không có góc lớp này. Phần này sẽ không có trong email, trang web và PDF.')}</p> : <>
@@ -102,20 +102,20 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
         <WordList part={part} edit={edit} disabled={disabled} L={L} />
       </div>
       <div className="border-t border-slate-100 p-4">{label(L('Photos', 'Ảnh'), L(`up to ${T.photos}`, `tối đa ${T.photos}`))}
-        <div className="mt-2"><PhotoStrip keyInUse={keyInUse} part={part} max={T.photos} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div></div>
+        <div className="mt-2"><PhotoStrip keyInUse={keyInUse} issueDate={issue.issue_date} used={usedPhotos} part={part} max={T.photos} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div></div>
     </>
   } else if (part.type === 'photos') {
     body = <>
       <TwoCols L={L} en={<>{label(L('Heading', 'Tiêu đề'))}{input('en', 'heading', L('e.g. Water Play', 'VD: Chơi nước'), { lead: true, limit: lim.heading })}</>}
         vi={<>{label(L('Heading', 'Tiêu đề'))}{input('vi', 'heading', '', { lead: true, limit: lim.heading })}</>} />
-      <div className="border-t border-slate-100 p-4"><PhotoStrip keyInUse={keyInUse} part={part} max={T.photos} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div>
+      <div className="border-t border-slate-100 p-4"><PhotoStrip keyInUse={keyInUse} issueDate={issue.issue_date} used={usedPhotos} part={part} max={T.photos} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div>
     </>
   } else if (part.type === 'quote') {
     body = <>
       <TwoCols L={L}
         en={<>{label(L('What they said', 'Câu nói'), L('their own words', 'nguyên văn'))}{input('en', 'text', L('"I learned that…"', '"Con học được rằng…"'), { limit: lim.text })}{label(L('Who', 'Ai'), L('first name and class', 'tên và lớp'))}{input('en', 'who', L('e.g. Amada, Year 7', 'VD: Amada, lớp 7'), { limit: lim.who })}</>}
         vi={<>{label(L('What they said', 'Câu nói'))}{input('vi', 'text', '', { limit: lim.text })}{label(L('Who', 'Ai'))}{input('vi', 'who', '')}</>} />
-      <div className="border-t border-slate-100 p-4"><PhotoStrip keyInUse={keyInUse} part={part} max={1} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div>
+      <div className="border-t border-slate-100 p-4"><PhotoStrip keyInUse={keyInUse} issueDate={issue.issue_date} used={usedPhotos} part={part} max={1} edit={edit} issueId={issue.id} me={me} canClear={office} canSeeAlbums={canSeeAlbums} disabled={disabled} /></div>
     </>
   } else if (part.type === 'press') {
     body = <PressEditor part={part} edit={edit} disabled={disabled} L={L} setText={setText} />

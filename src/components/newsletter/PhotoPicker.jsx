@@ -3,6 +3,7 @@ import { Check, ImagePlus, Lock, ShieldAlert, Upload } from 'lucide-react'
 import { db } from '../../lib/db'
 import { fileKey, fileUrl, prepareFiles } from '../../lib/eventPhotos'
 import { addPhoto, photoLink } from '../../lib/newsletter/photos'
+import { focusOf, fromAlbum } from '../../lib/newsletter/photoIdeas'
 import { Modal, Segmented, Spinner } from '../ui'
 import { useL } from './bits'
 
@@ -11,9 +12,10 @@ import { useL } from './bits'
  * computer, picked from an album in the Photos tab, or (for the cover) one of
  * the issue's own photos. Album photos can only be picked once they are checked
  * against the no-photo list, as for the website and Facebook. Resolves with the
- * stored photos through onAdd([photo]).
+ * stored photos through onAdd([photo]). `issueDate` opens the album of the issue's own
+ * week; `used` holds the album photos the issue shows already, which are marked.
  */
-export default function PhotoPicker({ open, onClose, onAdd, issueId, max = 3, by = '', issuePhotos = null, title, canSeeAlbums = true }) {
+export default function PhotoPicker({ open, onClose, onAdd, issueId, max = 3, by = '', issuePhotos = null, title, canSeeAlbums = true, issueDate = '', used = null }) {
   const { L } = useL()
   const [tab, setTab] = useState(issuePhotos?.length ? 'issue' : 'upload')
   const [busy, setBusy] = useState('')
@@ -49,15 +51,11 @@ export default function PhotoPicker({ open, onClose, onAdd, issueId, max = 3, by
         {busy ? <div className="py-8 text-center text-sm text-slate-500"><Spinner />{busy}</div>
           : tab === 'upload' ? <UploadTab onFiles={upload} L={L} />
             : tab === 'issue' ? <IssueTab photos={issuePhotos} onPick={(p) => { onAdd([p]); onClose() }} L={L} />
-              : <AlbumTab max={max} L={L} onPick={(picked) => done(async () => {
+              : <AlbumTab max={max} L={L} issueDate={issueDate} used={used} onPick={(picked) => done(async () => {
                 const out = []
                 for (const [i, { event, photo }] of picked.entries()) {
                   setBusy(L(`Copying photo ${i + 1} of ${picked.length}…`, `Đang sao chép ảnh ${i + 1}/${picked.length}…`))
-                  const key = fileKey(photo)
-                  if (!/^https?:/.test(key)) await prepareFiles([key])
-                  const src = fileUrl(key)
-                  if (!src) throw new Error(L('That photo could not be loaded from the Photos tab.', 'Không tải được ảnh từ mục Ảnh.'))
-                  out.push(await addPhoto(issueId, src, { by, extra: { source: 'album', album: event.slug, en: photo.caption || '', cleared: true, cleared_by: photo.cleared_by || '', cleared_on: photo.cleared_on || '' } }))
+                  out.push(await fromAlbum(issueId, photo, event, { by }))
                 }
                 return out
               })} />}
@@ -96,7 +94,7 @@ function IssueTab({ photos, onPick, L }) {
   )
 }
 
-function AlbumTab({ onPick, max, L }) {
+function AlbumTab({ onPick, max, L, issueDate, used }) {
   const [events, setEvents] = useState(null)
   const [eventId, setEventId] = useState('')
   const [loaded, setLoaded] = useState({ eventId: '', photos: null })
@@ -107,9 +105,11 @@ function AlbumTab({ onPick, max, L }) {
     db.photoEvents.list().then((evs) => {
       const list = evs.filter((e) => e.status !== 'requested').sort((a, b) => String(b.event_date || '').localeCompare(String(a.event_date || '')))
       setEvents(list)
-      if (list[0]) setEventId(list[0].id)
+      // The album of the issue's own week: the newest one that began by its Friday.
+      const own = list.find((e) => issueDate && e.event_date && e.event_date <= issueDate) || list[0]
+      if (own) setEventId(own.id)
     }).catch(() => setEvents([]))
-  }, [])
+  }, [issueDate])
   useEffect(() => {
     if (!eventId) return
     let on = true
@@ -140,7 +140,8 @@ function AlbumTab({ onPick, max, L }) {
               <button key={p.id} type="button" disabled={!ok} onClick={() => toggle(p)} aria-pressed={on}
                 title={ok ? p.caption || p.title : L('Not checked against the no-photo list yet', 'Chưa đối chiếu danh sách không chụp ảnh')}
                 className={`relative overflow-hidden rounded-xl border-2 text-left ${on ? 'border-pra-blue ring-2 ring-pra-sky/40' : 'border-slate-200'} ${ok ? 'hover:border-pra-blue' : 'cursor-not-allowed opacity-60'}`}>
-                <img src={fileUrl(fileKey(p, p.look, true))} alt="" className="aspect-[4/3] w-full object-cover" />
+                <img src={fileUrl(fileKey(p, p.look, true))} alt="" className="aspect-[4/3] w-full object-cover" style={{ objectPosition: focusOf(p.focus) || undefined }} />
+                {ok && used?.has(p.id) && <span className="chip absolute left-1.5 top-1.5 bg-sky-100 text-sky-800">{L('In this issue', 'Đã có trong số này')}</span>}
                 {!ok && <span className="chip absolute left-1.5 top-1.5 bg-amber-100 text-amber-800"><Lock size={11} className="mr-1" />{L('Not checked', 'Chưa kiểm')}</span>}
                 {on && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-pra-blue text-white"><Check size={14} /></span>}
                 <span className="block truncate px-2 py-1 text-xs text-slate-600">{p.caption || p.title}</span>

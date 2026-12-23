@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, Hourglass, Sparkles, X } from 'lucide-react'
 import { Modal } from '../ui'
 import { claudeOf, claudeStale, SWEEP, openSuggestions, suggestionStale, nowAt, viCorrected, acceptEdits, keepEdits, viUnread, readEdits, formatUnread, formatUndoable, formatUndoEdits, formatReadEdits } from '../../lib/newsletter/claude'
+import { openIdeas } from '../../lib/newsletter/photoIdeas'
 import { cleanHtml, diffWords, plain } from '../../lib/newsletter/text'
 import { fmtWhen } from './ScheduleBits'
 
@@ -15,17 +16,22 @@ const DIFF = '[&_del]:mr-0.5 [&_del]:bg-red-100 [&_del]:text-red-800 [&_ins]:bg-
 /**
  * The window behind "Ask Claude to check". `ey`: an Early Years issue, which can also be
  * drafted from the teachers' answers (`draftDefault`: ticked when the issue is mostly empty).
+ * `photos`: { n } checked photos for this week, { error }, or null while they are counted;
+ * `photosDefault`: ticked when the issue has no photos yet.
  */
-export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDefault = false }) {
+export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDefault = false, photos = null, photosDefault = false }) {
   const [draft, setDraft] = useState(ey && draftDefault)
   const [checkEn, setCheckEn] = useState(true)
   const [format, setFormat] = useState(true)
   const [writeVi, setWriteVi] = useState(needVi > 0 || (ey && draftDefault))
   const [note, setNote] = useState('')
-  const none = !checkEn && !writeVi && !draft && !format
+  const [wantPhotos, setWantPhotos] = useState(null) // null until someone touches it: then the default counts
+  const canPhotos = !!photos?.n
+  const suggest = canPhotos && (wantPhotos ?? photosDefault)
+  const none = !checkEn && !writeVi && !draft && !format && !suggest
   return (
     <Modal open onClose={onClose} title={L('Ask Claude to check', 'Nhờ Claude kiểm tra')}
-      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" disabled={none} onClick={() => onAsk({ check_en: checkEn, write_vi: writeVi, draft: ey && draft, format, note })}><Sparkles size={16} />{L('Ask Claude', 'Nhờ Claude')}</button></>}>
+      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" disabled={none} onClick={() => onAsk({ check_en: checkEn, write_vi: writeVi, draft: ey && draft, format, photos: suggest, note })}><Sparkles size={16} />{L('Ask Claude', 'Nhờ Claude')}</button></>}>
       <div className="space-y-3 text-sm text-slate-700">
         <p>{draft
           ? L('Claude reads the issue and the teachers\' answers for its week. It usually starts within a few minutes and takes about fifteen.', 'Claude đọc số này và câu trả lời của giáo viên trong tuần. Thường bắt đầu sau vài phút và mất khoảng mười lăm phút.')
@@ -34,7 +40,7 @@ export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDef
           <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
             <input type="checkbox" className="mt-1" checked={draft} onChange={(e) => { setDraft(e.target.checked); if (e.target.checked) setWriteVi(true) }} />
             <span><b className="block text-slate-800">{L('Draft from the teachers\' answers', 'Viết nháp từ câu trả lời của giáo viên')}</b>
-              {L('Claude writes the opening, a section for Nursery and one for Kindergarten, Cooking and Family Reminders from this week\'s answers, as in earlier issues. It writes only in empty boxes and new sections: nothing already written is changed. Photos stay with you.', 'Claude viết phần mở đầu, một mục cho Nursery và một mục cho Kindergarten, mục Nấu ăn và Nhắc nhở cho gia đình từ câu trả lời trong tuần, theo cách các số trước. Claude chỉ viết vào ô trống và mục mới: không sửa phần đã có. Ảnh do bạn thêm.')}</span>
+              {L('Claude writes the opening, a section for Nursery and one for Kindergarten, Cooking and Family Reminders from this week\'s answers, as in earlier issues. It writes only in empty boxes and new sections: nothing already written is changed.', 'Claude viết phần mở đầu, một mục cho Nursery và một mục cho Kindergarten, mục Nấu ăn và Nhắc nhở cho gia đình từ câu trả lời trong tuần, theo cách các số trước. Claude chỉ viết vào ô trống và mục mới: không sửa phần đã có.')}</span>
           </label>
         )}
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
@@ -46,6 +52,14 @@ export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDef
           <input type="checkbox" className="mt-1" checked={format} onChange={(e) => setFormat(e.target.checked)} />
           <span><b className="block text-slate-800">{L('Fix the formatting', 'Sửa định dạng')}</b>
             {L('Bullets, bold for what families must do, lists of dates and paragraphs. Claude changes the formatting itself, in the English and the Vietnamese; the words stay exactly as you wrote them. Each part it changes is marked, with Undo.', 'Gạch đầu dòng, in đậm điều gia đình cần làm, danh sách ngày và đoạn văn. Claude tự sửa định dạng ở cả tiếng Anh và tiếng Việt; chữ giữ nguyên như bạn viết. Mỗi phần Claude sửa sẽ được đánh dấu, có nút Hoàn tác.')}</span>
+        </label>
+        <label className={`flex items-start gap-2.5 rounded-lg border border-slate-200 p-3 ${canPhotos ? 'cursor-pointer hover:border-pra-blue' : 'bg-slate-50 text-slate-500'}`}>
+          <input type="checkbox" className="mt-1" checked={suggest} disabled={!canPhotos} onChange={(e) => setWantPhotos(e.target.checked)} />
+          <span><b className={`block ${canPhotos ? 'text-slate-800' : ''}`}>{L('Suggest photos', 'Gợi ý ảnh')}</b>
+            {photos?.error ? photos.error
+              : !photos ? L('Counting this week\'s photos…', 'Đang đếm ảnh trong tuần…')
+                : canPhotos ? L(`Claude looks at the ${photos.n} checked photo${photos.n === 1 ? '' : 's'} of this week in the Photos tab and suggests a cover, photos beside the words they show, and a set for the rest. You use them or keep yours: Claude puts nothing in.`, `Claude xem ${photos.n} ảnh đã kiểm trong tuần ở mục Ảnh, rồi gợi ý ảnh bìa, ảnh đặt cạnh đoạn chữ phù hợp, và một bộ ảnh cho phần còn lại. Bạn chọn dùng hoặc giữ như cũ: Claude không tự thêm ảnh.`)
+                  : L('No checked photos for this week yet. Add them in the Photos tab and check them against the no-photo list first.', 'Tuần này chưa có ảnh nào được kiểm. Hãy thêm ảnh ở mục Ảnh và đối chiếu danh sách không chụp ảnh trước.')}</span>
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">
           <input type="checkbox" className="mt-1" checked={writeVi} onChange={(e) => setWriteVi(e.target.checked)} />
@@ -121,6 +135,7 @@ export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, on
   const sugg = parts.flatMap((p) => openSuggestions(p).map((s) => ({ ...s, part: p.id })))
   const unread = parts.filter(viUnread)
   const reformatted = parts.filter(formatUnread)
+  const ideas = openIdeas(issue).length
   const confirm = Array.isArray(c.to_confirm) ? c.to_confirm : []
   const subject = String(c.subject || '').trim()
   const subjectNew = subject && subject !== String(issue.settings?.subject || '').trim()
@@ -139,6 +154,7 @@ export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, on
         {sugg.length > 0
           ? <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(sugg[0].part)}>{L(`${sugg.length} suggestion${sugg.length > 1 ? 's' : ''} to look at`, `${sugg.length} gợi ý cần xem`)}<ArrowRight size={12} className="ml-1" /></button>
           : <span className="chip bg-white text-slate-600 ring-1 ring-slate-200"><Check size={12} className="mr-1" />{L('No suggestions left', 'Không còn gợi ý')}</span>}
+        {ideas > 0 && <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => document.getElementById('photo-ideas')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{L(`Photos to look at · ${ideas}`, `Ảnh gợi ý cần xem · ${ideas}`)}<ArrowRight size={12} className="ml-1" /></button>}
         {reformatted.length > 0 && <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(reformatted[0].id)}>{L(`Formatting by Claude to look at · ${reformatted.length}`, `Định dạng do Claude sửa cần xem · ${reformatted.length}`)}<ArrowRight size={12} className="ml-1" /></button>}
         {unread.length > 0 && <button type="button" className="chip bg-white text-indigo-800 ring-1 ring-indigo-300 hover:bg-indigo-100" onClick={() => onJump(unread[0].id)}>{L(`Vietnamese by Claude to read · ${unread.length}`, `Tiếng Việt do Claude viết cần đọc · ${unread.length}`)}<ArrowRight size={12} className="ml-1" /></button>}
       </div>
@@ -273,6 +289,7 @@ export function ClaudeChip({ issue, parts, L }) {
   const n = (parts || []).reduce((k, p) => k + openSuggestions(p).length, 0)
   const u = (parts || []).filter(viUnread).length
   const f = (parts || []).filter(formatUnread).length
-  if (!n && !u && !f) return null
-  return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{n ? L(`Claude: ${n} suggestion${n > 1 ? 's' : ''}`, `Claude: ${n} gợi ý`) : u ? L(`Vietnamese by Claude to read · ${u}`, `Tiếng Việt do Claude cần đọc · ${u}`) : L(`Formatting by Claude to look at · ${f}`, `Định dạng do Claude sửa cần xem · ${f}`)}</span>
+  const ph = openIdeas(issue).length
+  if (!n && !u && !f && !ph) return null
+  return <span className="chip bg-indigo-100 text-indigo-800"><Sparkles size={12} className="mr-1" />{n ? L(`Claude: ${n} suggestion${n > 1 ? 's' : ''}`, `Claude: ${n} gợi ý`) : ph ? L(`Claude suggests photos · ${ph}`, `Claude gợi ý ảnh · ${ph}`) : u ? L(`Vietnamese by Claude to read · ${u}`, `Tiếng Việt do Claude cần đọc · ${u}`) : L(`Formatting by Claude to look at · ${f}`, `Định dạng do Claude sửa cần xem · ${f}`)}</span>
 }

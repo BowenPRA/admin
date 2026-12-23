@@ -243,6 +243,13 @@ How it works: the button sends the post to a small program on the database's ser
 
 Tell Claude when a post has gone out and what you changed. Claude records it in the post log, and a week later asks for the reach and reactions. After five or more posts with numbers, it updates the Facebook style guide from what the results show.
 
+## Photos for the newsletter
+
+- **Ask Claude to check** in a newsletter has a tick, **Suggest photos** (since 23 December 2026): Claude chooses from the albums of the two weeks before the issue's Friday, and a person uses the photos or not. How it works for the person writing the issue is in [The Current, tab by tab](#/handbook/the-current).
+- It sees only photos that are **checked** against the no-photo list and still **listed**. So the order each Friday is: the week's photos into the Photos tab, the check, then the newsletter.
+- A title, a caption and a class on each photo help it match photos to stories. Photos brought in with **Add photos** have none; Claude then looks at the picture itself and writes a caption for the website's alt text.
+- A photo used in a newsletter is a copy, kept with the issue. Delisting it in the album later does not take it out of an issue that has it: remove it there too.
+
 ## Photos for the website
 
 1. Event → **Website** view. Under "Choose the photos", press the globe on each photo to use (**Use on the website**), or **Choose all N checked photos**. Only album photos checked against the no-photo list can be chosen.

@@ -73,3 +73,69 @@ export function sectionKind(part, issueDate) {
   if (lists.length === 1 && !subs && items.length <= 8 && words <= 220) return 'checklist'
   return 'story'
 }
+
+// ---------- photos (23 December 2026) ----------
+// Also in the website's lib/nl-page.js: keep the two in step.
+
+/** A photo's width over its height. A photo with no size counts as a landscape. */
+export const photoAr = (p) => (p?.w && p?.h ? p.w / p.h : 4 / 3)
+
+/**
+ * Photos in rows, in their order and in their own shapes: every photo in a row has the same
+ * height, and the row fills `width`. Of all the ways to split them, the one whose rows come
+ * nearest to `target` high. A row that would be taller than `cap` stays at `cap` (and is then
+ * narrower than `width`). Returns [{ photos, height }].
+ */
+export function rowsOf(photos, { width, gap, target, cap = Infinity, most = 4 }) {
+  const list = photos || []
+  const best = [{ cost: 0, rows: [] }]
+  for (let j = 1; j <= list.length; j++) {
+    best[j] = { cost: Infinity, rows: [] }
+    for (let i = Math.max(0, j - most); i < j; i++) {
+      const row = list.slice(i, j)
+      const height = (width - gap * (row.length - 1)) / row.reduce((n, p) => n + photoAr(p), 0)
+      const cost = best[i].cost + ((height - target) / target) ** 2 * row.length + (height > cap ? 0.5 : 0)
+      if (cost < best[j].cost) best[j] = { cost, rows: [...best[i].rows, { photos: row, height: Math.min(cap, height) }] }
+    }
+  }
+  return best[list.length].rows
+}
+
+/** A small heading as it is compared: its words, without the emoji, the marks round it or capitals. */
+export const headKey = (html) => decodeEntities(strip(html)).replace(EMOJI, '').replace(/[:.!\s]+$/, '').trim().toLowerCase()
+
+/** The small headings of a section's text (a paragraph all in bold), as plain words with their emoji. */
+export const smallHeads = (html) => blocks(cleanHtml(html)).filter((b) => b.kind === 'sub').map((b) => decodeEntities(strip(b.html)))
+
+/**
+ * Where a section's photos go: `beside` maps the number of a small heading (0 for the first) to
+ * its photos, `rest` is what stands under the whole section. A photo knows its small heading by
+ * number (payload.js `at`); a section with fewer than two, or a Vietnamese text with another
+ * number of them than the English, keeps all its photos at the end.
+ */
+export function placePhotos(part, lang = 'en') {
+  const photos = part?.photos || []
+  const count = (l) => blocks(cleanHtml(part?.body?.[l])).filter((b) => b.kind === 'sub').length
+  const n = count('en')
+  const shown = lang === 'vi' && strip(cleanHtml(part?.body?.vi)) ? count('vi') : n
+  const beside = new Map(), rest = []
+  for (const p of photos) {
+    if (n >= 2 && shown === n && Number.isInteger(p?.at) && p.at >= 0 && p.at < n) beside.set(p.at, [...(beside.get(p.at) || []), p])
+    else rest.push(p)
+  }
+  return { beside, rest }
+}
+
+/**
+ * The part of a photo a crop keeps: { x, y, w, h } in the photo's own pixels, or null when it is
+ * already no taller than `most` times its width. Round the focus point ("50% 30%") when there is one.
+ */
+export function cropTall(w, h, focus, most) {
+  if (!(w > 0 && h > 0) || h / w <= most + 0.01) return null
+  const m = String(focus || '').match(/^\s*[\d.]+%\s+([\d.]+)%\s*$/)
+  const ch = Math.round(w * most)
+  const y = Math.round(Math.min(h - ch, Math.max(0, ((m ? Number(m[1]) : 45) / 100) * h - ch / 2)))
+  return { x: 0, y, w, h: ch }
+}
+/** In the email a cover is at most this tall for its width, so a phone shows the first words under it. */
+export const MAIL_COVER = 0.8

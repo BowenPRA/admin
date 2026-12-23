@@ -96,6 +96,7 @@ const WHO = {
   head: login('head@pra-test.invalid', 'head'),
   triage: login('triage@pra-test.invalid', 'triage'),
   photos: login('photos@pra-test.invalid', 'photos'),
+  newsletter: login('newsletter@pra-test.invalid', 'newsletter'),
 }
 
 let db
@@ -129,7 +130,7 @@ describe.skipIf(!here)('database rules', () => {
   }, 240000)
 
   it('the newest files run twice', async () => {
-    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql', 'updates-2026-12-23-ey-reminder.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
+    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql', 'updates-2026-12-23-ey-reminder.sql', 'updates-2026-12-03-newsletter-claude.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
     expect((await db.query(`select count(*)::int n from adm_mail_queue where kind = 'notice' or subject ~* 'zz'`)).rows[0].n).toBe(0)
     expect((await db.query(`select count(*)::int n from adm_students where full_name like 'Zz%'`)).rows[0].n).toBe(0)
   }, 60000)
@@ -208,6 +209,27 @@ describe.skipIf(!here)('database rules', () => {
     expect((await as('office', mark(12))).refused).toBeUndefined()
   })
 
+  it('a newsletter takes only album photos that are checked and listed, and Claude sees no others', async () => {
+    const n = async (who) => { const r = await as(who, `select jsonb_array_length(adm_newsletter_photo_pool('${id(8)}')) n`); return r.refused || r.rows[0].n }
+    const put = () => as('office', `update adm_newsletter_parts set data = jsonb_build_object('photos', jsonb_build_array(jsonb_build_object('id', 'a', 'album_photo', '${id(14)}'))) where newsletter_id = '${id(8)}' returning 1`)
+    const cover = () => as('office', `update adm_newsletters set settings = jsonb_build_object('cover', jsonb_build_object('album_photo', '${id(14)}')) where id = '${id(8)}' returning 1`)
+    const state = (cleared, listed) => db.exec(`update adm_photo_events set event_date = '2026-12-14' where id = '${id(13)}'; update adm_event_photos set cleared = ${cleared}, listed = ${listed}, files = '{"B_thumb": "test/p1-B_thumb.jpg", "B": "test/p1-B.jpg"}' where id = '${id(14)}'`)
+    await db.exec(`insert into storage.objects (bucket_id, name) values ('adm-event-photos', 'test/p1-B_thumb.jpg'), ('adm-event-photos', 'test/p1-B.jpg')`)
+    const files = async () => (await as('newsletter', `select name from storage.objects where bucket_id = 'adm-event-photos'`)).rows.map((r) => r.name)
+    for (const [cleared, listed] of [[false, true], [true, false]]) {
+      await state(cleared, listed)
+      expect([await n('newsletter'), await n('office'), await files()]).toEqual([0, 0, []])
+      expect((await put()).refused).toMatch(/no-photo list/)
+      expect((await cover()).refused).toMatch(/no-photo list/)
+    }
+    await state(true, true)
+    expect([await n('newsletter'), await n('office'), await files()]).toEqual([1, 1, ['test/p1-B_thumb.jpg']])
+    expect([(await put()).rows, (await cover()).rows].map((r) => r?.length)).toEqual([1, 1])
+    for (const who of ['teacher', 'stranger', 'nobody']) expect(await n(who)).toMatch(/Only office|permission denied/)
+    for (const who of ['teacher', 'office', 'newsletter']) expect((await as(who, `select * from adm_newsletter_pool('2026-12-18')`)).refused).toMatch(/permission denied/)
+    await state(false, true)
+    await db.exec(`delete from storage.objects where name like 'test/p1-%'`)
+  })
   it('the email about a newsletter Claude has checked is written by the database only', async () => {
     const call = `select adm_newsletter_claude_mail(jsonb_populate_record(null::adm_newsletters, '{"id": "${id(8)}", "edition": "post", "issue_date": "2026-12-18"}'), '{"status": "done", "asked_by": "office@pra.edu.vn"}')`
     for (const who of ['nobody', 'stranger', 'teacher', 'office']) expect((await as(who, call)).refused).toMatch(/permission denied/)

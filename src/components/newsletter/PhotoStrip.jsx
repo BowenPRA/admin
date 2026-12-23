@@ -4,6 +4,7 @@ import { photoLink, dropPhotoFile } from '../../lib/newsletter/photos'
 import { todayHoiAn } from '../../lib/newsletter/dates'
 import { enSnapshot } from '../../lib/newsletter/payload'
 import { SHOW_CAPTIONS } from '../../lib/newsletter/constants'
+import { headKey, smallHeads } from '../../lib/newsletter/shape'
 import { applyEdit } from '../../lib/newsletter/data'
 import { useL } from './bits'
 import PhotoPicker from './PhotoPicker'
@@ -11,12 +12,16 @@ import PhotoPicker from './PhotoPicker'
 /**
  * The photos of one part, with their captions in both languages. Captions are
  * also the photos' alt text on the website. Uploaded photos wait for the office
- * to tick them as checked against the no-photo list.
+ * to tick them as checked against the no-photo list. In a section with small
+ * headings, each photo can stand beside one of them (photo.at).
  */
-export default function PhotoStrip({ part, max, edit, issueId, me, canClear, canSeeAlbums, disabled, keyInUse = () => false }) {
+export default function PhotoStrip({ part, max, edit, issueId, me, canClear, canSeeAlbums, disabled, keyInUse = () => false, issueDate = '', used = null }) {
   const { L } = useL()
   const [picking, setPicking] = useState(false)
   const photos = part.data?.photos || []
+  const heads = part.type === 'story' && photos.length ? smallHeads(part.data?.en?.body) : []
+  // The small heading a photo names, as it is written now ('' when it is gone: the photo then stands under the section).
+  const headOf = (p) => (p.at && heads.find((h) => headKey(h) === headKey(p.at))) || ''
   // Each photo is saved on its own, by its id, so two people working on these photos both keep their change.
   const change = (p, fields) => {
     const edits = Object.entries(fields).map(([f, v]) => [['photos', `@${p.id}`, f], v])
@@ -44,7 +49,7 @@ export default function PhotoStrip({ part, max, edit, issueId, me, canClear, can
           return (
             <div key={p.id || p.key} className="w-full rounded-xl border border-slate-200 bg-white p-2 sm:w-[210px]">
               <div className="relative overflow-hidden rounded-lg bg-slate-100">
-                {photoLink(p) ? <img src={photoLink(p).small} alt="" className="aspect-[4/3] w-full object-cover" /> : <div className="aspect-[4/3] w-full animate-pulse" />}
+                {photoLink(p) ? <img src={photoLink(p).small} alt="" className="aspect-[4/3] w-full object-cover" style={{ objectPosition: p.focus || undefined }} /> : <div className="aspect-[4/3] w-full animate-pulse" />}
                 <span className={`chip absolute bottom-1.5 left-1.5 ${ok ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
                   {ok ? <ShieldCheck size={12} className="mr-1" /> : <ShieldAlert size={12} className="mr-1" />}{ok ? L('Checked', 'Đã kiểm') : L('Not checked', 'Chưa kiểm')}
                 </span>
@@ -63,6 +68,13 @@ export default function PhotoStrip({ part, max, edit, issueId, me, canClear, can
                   {L('Checked against the no-photo list', 'Đã đối chiếu danh sách không chụp ảnh')}
                 </label>
               ) : <p className="mt-1.5 text-xs text-amber-800">{L('The office checks it against the no-photo list.', 'Văn phòng sẽ đối chiếu danh sách không chụp ảnh.')}</p>)}
+              {heads.length >= 2 && (
+                <label className="mt-1.5 block text-[11px] font-semibold text-slate-500">{L('Stands beside', 'Nằm cạnh')}
+                  <select className="input mt-0.5 !py-1 text-xs font-normal" value={headOf(p)} disabled={disabled} onChange={(e) => change(p, { at: e.target.value })}>
+                    <option value="">{L('Under the whole section', 'Dưới cả mục')}</option>
+                    {[...new Set(heads)].map((h) => <option key={h} value={h}>{h}</option>)}
+                  </select></label>
+              )}
               {SHOW_CAPTIONS && <>
               <input className="input mt-1.5 !py-1.5 text-xs" value={p.en || ''} disabled={disabled} placeholder={L('Caption (first names only)', 'Chú thích tiếng Anh')} aria-label={L('Caption in English', 'Chú thích tiếng Anh')}
                 onChange={(e) => change(p, { en: e.target.value })} />
@@ -77,7 +89,7 @@ export default function PhotoStrip({ part, max, edit, issueId, me, canClear, can
           </button>
         )}
       </div>
-      {picking && <PhotoPicker open onClose={() => setPicking(false)} issueId={issueId} max={max - photos.length} by={me?.email || ''} canSeeAlbums={canSeeAlbums}
+      {picking && <PhotoPicker open onClose={() => setPicking(false)} issueId={issueId} max={max - photos.length} by={me?.email || ''} canSeeAlbums={canSeeAlbums} issueDate={issueDate} used={used}
         onAdd={add} />}
     </div>
   )

@@ -19,11 +19,14 @@
 // never a word (the database compares the words). Each part it changed shows "Formatting by
 // Claude" with Undo, which puts back what was there, until someone presses "Looks fine".
 //
+// "Suggest photos" (23 December 2026): Claude looks at that week's checked photos and suggests a
+// cover and photos for the sections; see photoIdeas.js.
+//
 // The state lives in two places:
 //   issue.settings.claude  { status: requested | working | done | failed | cancelled,
-//                            asked_by, asked_on, note, check_en, write_vi, draft, format, via,
+//                            asked_by, asked_on, note, check_en, write_vi, draft, format, photos, via,
 //                            started_on, done_on, summary { en, vi }, to_confirm [{ part, en, vi }],
-//                            subject, counts { vi, suggest, drafted, format }, error }
+//                            subject, counts { vi, suggest, drafted, format, photos }, error }
 //   part.data.claude       { vi: { on, text, items, words, photos, read },
 //                            suggest: { <id>: { path, was, value, vi_path, vi_value,
 //                                               why { en, vi }, outcome } },
@@ -78,7 +81,7 @@ async function offline(issue, action, value) {
   if (action === 'ask') {
     if (issue.status === 'published') throw new Error('This issue is on the website already. Claude checks an issue before it is published.')
     if (c.status === 'working' && !claudeStale(issue)) throw new Error('Claude is checking this issue now. Wait for it to finish.')
-    next = { status: 'requested', asked_by: 'offline', asked_on: nowIso(), note: String(value.note || '').trim().slice(0, 1000), check_en: value.check_en !== false, write_vi: value.write_vi !== false, draft: issue.edition === 'ey' && !!value.draft, format: !!value.format, via: value.via === 'english_done' ? 'english_done' : 'button', runs: c.runs || 0 }
+    next = { status: 'requested', asked_by: 'offline', asked_on: nowIso(), note: String(value.note || '').trim().slice(0, 1000), check_en: value.check_en !== false, write_vi: value.write_vi !== false, draft: issue.edition === 'ey' && !!value.draft, format: !!value.format, photos: !!value.photos, via: value.via === 'english_done' ? 'english_done' : 'button', runs: c.runs || 0 }
   } else {
     if (c.status === 'working') throw new Error('Claude has already started on this issue.')
     if (c.status !== 'requested') throw new Error('This issue is not waiting for Claude.')
@@ -89,17 +92,18 @@ async function offline(issue, action, value) {
 }
 
 /**
- * Asks Claude to check this issue: { check_en, write_vi, draft, format, note, via }. `draft`
+ * Asks Claude to check this issue: { check_en, write_vi, draft, format, photos, note, via }. `draft`
  * (Early Years only) also has Claude write the empty parts of the issue from the
- * teachers' weekly answers; `format` has it fix the formatting of the text boxes itself.
+ * teachers' weekly answers; `format` has it fix the formatting of the text boxes itself;
+ * `photos` has it suggest a cover and photos (photoIdeas.js).
  * Returns the new state. The database refuses it for a published or scheduled issue, or
  * while Claude works.
  */
-export async function askClaude(issue, { check_en = true, write_vi = true, draft = false, format = false, note = '', via = 'button' } = {}) {
+export async function askClaude(issue, { check_en = true, write_vi = true, draft = false, format = false, photos = false, note = '', via = 'button' } = {}) {
   const drafting = issue.edition === 'ey' && !!draft
-  if (!check_en && !write_vi && !drafting && !format) throw new Error('Tick at least one: check the English, fix the formatting, or write the Vietnamese.')
-  if (!hasSupabase) return offline(issue, 'ask', { check_en, write_vi, draft: drafting, format: !!format, note, via })
-  const { data, error } = await supabase.rpc('adm_newsletter_claude', { p_issue: issue.id, p_action: 'ask', p_value: { check_en, write_vi, draft: drafting, format: !!format, note, via } })
+  if (!check_en && !write_vi && !drafting && !format && !photos) throw new Error('Tick at least one: check the English, fix the formatting, suggest photos, or write the Vietnamese.')
+  if (!hasSupabase) return offline(issue, 'ask', { check_en, write_vi, draft: drafting, format: !!format, photos: !!photos, note, via })
+  const { data, error } = await supabase.rpc('adm_newsletter_claude', { p_issue: issue.id, p_action: 'ask', p_value: { check_en, write_vi, draft: drafting, format: !!format, photos: !!photos, note, via } })
   if (error) throw rpcError(error)
   return data
 }

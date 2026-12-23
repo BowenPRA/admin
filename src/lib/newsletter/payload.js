@@ -8,6 +8,7 @@
 import { EDITIONS, PART_TYPES, CLASS_TONES, STORY_TONES, SITE, HIDDEN_PARTS, SHOW_CAPTIONS, portraitUrl } from './constants.js'
 import { cleanHtml, plain, safeUrl, readingMinutes, wordingNotes, firstSentence } from './text.js'
 import { dateRange, timeSpan, longDay, issueLabel, calendarLink } from './dates.js'
+import { headKey, smallHeads } from './shape.js'
 
 export const PAYLOAD_VERSION = 1
 const str = (s) => String(s ?? '').trim()
@@ -197,7 +198,7 @@ export function buildPayload(issue, parts0, { audience = 'public', photo = () =>
   const photoOut = (p) => {
     if (!p) return null
     const u = photo(p) || {}
-    return { src: u.src || '', small: u.small || u.src || '', w: p.w || null, h: p.h || null, alt: bi(p.en, p.vi), focus: p.focus || null }
+    return { src: u.src || '', small: u.small || u.src || '', w: p.w || null, h: p.h || null, alt: bi(p.en, p.vi), focus: p.focus || null, ...(u.mail ? { mail: u.mail } : {}) }
   }
   const opening = ordered.find((p) => p.type === 'opening')
   const dates = ordered.filter((p) => p.type === 'dates').flatMap(itemsOf)
@@ -219,7 +220,9 @@ export function buildPayload(issue, parts0, { audience = 'public', photo = () =>
     if (audience === 'public' && familiesOnly(p)) continue
     const d = p.data || {}, e = d.en || {}, v = d.vi || {}
     const id = anchorId(p.id)
-    const photos = (d.photos || []).map(photoOut)
+    // A section's photo that stands beside one of its small headings: which one, counted from 0.
+    const heads = p.type === 'story' && (d.photos || []).some((x) => x?.at) ? smallHeads(e.body).map(headKey) : []
+    const photos = (d.photos || []).map((x) => { const at = heads.length >= 2 && x?.at ? heads.indexOf(headKey(x.at)) : -1; return at >= 0 ? { ...photoOut(x), at } : photoOut(x) })
     const html = (k) => ({ en: cleanHtml(e[k]), vi: cleanHtml(v[k]) })
     if (p.type === 'story') {
       if (!str(e.heading) && !plain(e.body)) continue

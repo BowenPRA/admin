@@ -11,6 +11,7 @@ import { TONES, INK, INK_SOFT, NAVY, SENDER, EMAIL_STYLE, SHOW_CAPTIONS, word } 
 import { escHtml, plain, plainLines, firstSentence } from './text.js'
 import { pick } from './payload.js'
 import { addDays } from './dates.js'
+import { blocks, placePhotos, cropTall, MAIL_COVER } from './shape.js'
 
 // The reader's own system font first (San Francisco on an iPhone, Roboto on Android, Segoe on
 // Windows), then Arial. All of them have every Vietnamese letter.
@@ -151,6 +152,33 @@ function photoGrid(photos, L) {
   }).join('')
 }
 
+/**
+ * A section's text with its photos. A photo that belongs to a small heading (photo.at) stands on
+ * the right of that heading's words, and under them on a phone; the others follow the whole text.
+ */
+function textAndPhotos(p, L) {
+  const html = t(p.body, L)
+  const { beside, rest } = placePhotos(p, L)
+  if (![...beside.values()].flat().some((x) => publicSrc(x))) return `${bodyHtml(html)}${photoGrid(p.photos, L)}`
+  const parts = [] // the text, split before each small heading
+  for (const b of blocks(html)) {
+    if (b.kind === 'sub' || !parts.length) parts.push({ sub: b.kind === 'sub', html: '' })
+    parts[parts.length - 1].html += b.kind === 'ul' ? `<ul>${b.items.map((x) => `<li>${x}</li>`).join('')}</ul>` : `<p>${b.kind === 'sub' ? `<b>${b.html}</b>` : b.html}</p>`
+  }
+  let k = -1
+  return parts.map((x, i) => {
+    const photos = x.sub ? (beside.get(++k) || []).filter((ph) => publicSrc(ph)) : []
+    // Each piece starts with its heading: this and the last paragraph's own space make the gap above it.
+    const words = bodyHtml(x.html)
+    const top = i ? 8 : 0
+    if (photos.length !== 1) return `<div style="padding-top:${top}px;">${words}${photoGrid(photos, L)}</div>`
+    const ph = photos[0], wide = ratio(ph) <= 1.05, w = wide ? 232 : 184
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:${top}px 0 0;"><tr>`
+      + `<td class="pra-side" valign="middle" style="padding:0 18px 0 0;">${words}</td>`
+      + `<td class="pra-side" width="${w}" valign="middle" style="width:${w}px;padding:0 0 10px;"><img class="pra-pic${wide ? ' pra-picw' : ''}" src="${esc(publicSrc(ph))}" width="${w}" height="${Math.round(w * ratio(ph))}" alt="${esc(t(ph.alt, L))}" style="display:block;width:${w}px;max-width:100%;height:auto;border:0;border-radius:10px;"></td></tr></table>`
+  }).join('') + photoGrid(rest, L)
+}
+
 // An emoji at the start of a heading: one picture, with its skin tone, joiners or flag pair.
 const EMOJI_HEAD = /^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)\s*/u
 /** A section heading; an emoji it starts with sits in a soft square beside it, as on the website. */
@@ -208,7 +236,7 @@ function fullSection(payload, lang, tone) {
     if (p.type === 'story') {
       const when = t(p.when, L)
       const button = p.button ? `<p style="margin:4px 0 0;"><a href="${esc(p.button.url)}" style="display:inline-block;padding:10px 20px;border-radius:999px;background:${tone.button};${font(15, 20, { bold: true, color: '#FFFFFF' })}text-decoration:none;">${esc(t(p.button.label, L))}&nbsp;&rarr;</a></p>` : ''
-      pad(`${h2(t(p.heading, L))}${when ? `<p style="margin:-4px 0 10px;${font(14, 20, { bold: true, color: tone.ink })}">${esc(when)}</p>` : ''}${bodyHtml(t(p.body, L))}${photoGrid(p.photos, L)}${button}`, '22px 24px 2px')
+      pad(`${h2(t(p.heading, L))}${when ? `<p style="margin:-4px 0 10px;${font(14, 20, { bold: true, color: tone.ink })}">${esc(when)}</p>` : ''}${textAndPhotos(p, L)}${button}`, '22px 24px 2px')
     } else if (p.type === 'photos') {
       pad(`${t(p.heading, L) ? h2(t(p.heading, L)) : ''}${photoGrid(p.photos, L)}`, '22px 24px 2px')
     } else if (p.type === 'class') {
@@ -336,7 +364,11 @@ function buildEmail(payload, { logoUrl = 'https://pra.edu.vn/assets/img/logo.png
   const preheader = [...new Set(pre)].join(' · ')
   const viHref = link(payload.url.vi, 'email')
   const enHref = link(payload.url.en, 'email')
-  const cover = publicSrc(payload.cover, true)
+  // A tall cover comes trimmed round its focus (payload cover.mail); the editor's preview trims it here.
+  const mail = payload.cover?.mail
+  const cover = (mail && publicSrc(mail, true)) || publicSrc(payload.cover, true)
+  const trim = previewing && !mail && payload.cover ? cropTall(payload.cover.w, payload.cover.h, payload.cover.focus, MAIL_COVER) : null
+  const coverStyle = trim ? `aspect-ratio:1/${MAIL_COVER};object-fit:cover;object-position:${esc(payload.cover.focus || '50% 45%')};` : ''
   const coverAlt = t(payload.cover?.alt, 'en')
 
   const html = `<!DOCTYPE html>
@@ -359,6 +391,9 @@ function buildEmail(payload, { logoUrl = 'https://pra.edu.vn/assets/img/logo.png
     .pra-h1 { font-size: 24px !important; line-height: 30px !important; }
     .pra-h2 { font-size: 19px !important; line-height: 26px !important; }
     .pra-gap { height: 6px !important; line-height: 6px !important; }
+    .pra-side { display: block !important; width: 100% !important; padding: 0 0 12px !important; box-sizing: border-box; }
+    .pra-pic { width: 230px !important; }
+    .pra-picw { width: 100% !important; }
   }
 </style>
 </head>
@@ -383,7 +418,7 @@ function buildEmail(payload, { logoUrl = 'https://pra.edu.vn/assets/img/logo.png
 </tr></table>
 <p style="margin:8px 0 0;${font(12, 17, { color: '#FFFFFF', extra: 'opacity:.88;' })}">Bigger photos, easy to share with family &middot; Ảnh lớn hơn, dễ chia sẻ với người thân</p>
 </td></tr>
-${cover ? `<tr><td style="padding:0;"><img src="${esc(cover)}" width="600" alt="${esc(coverAlt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
+${cover ? `<tr><td style="padding:0;"><img src="${esc(cover)}" width="600" alt="${esc(coverAlt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;${coverStyle}"></td></tr>
 ${coverAlt && SHOW_CAPTIONS ? `<tr><td class="pra-pad" style="padding:8px 24px 0;${font(12, 17, { color: INK_SOFT })}">${esc(coverAlt)}</td></tr>` : ''}` : ''}
 ${section(payload, 'en', tone)}
 <tr><td class="pra-pad" style="padding:30px 24px 6px;"><a name="tieng-viet" id="tieng-viet"></a>

@@ -6,7 +6,7 @@
 import { EDITIONS, TONES, INK, INK_SOFT, LINE, NAVY, SHOW_CAPTIONS, word } from './constants.js'
 import { cleanHtml, decodeEntities } from './text.js'
 import { pick } from './payload.js'
-import { blocks as docParts, splitHeading, splitItem, readDay, sectionKind } from './shape.js'
+import { blocks as docParts, splitHeading, splitItem, readDay, sectionKind, photoAr, rowsOf, placePhotos } from './shape.js'
 
 /** The Be Vietnam Pro files (public/fonts) the PDF uses. */
 export const FONT_FILES = [
@@ -221,6 +221,23 @@ function dataUrlSize(url) {
   return null
 }
 
+/**
+ * The PDF with its rows of photos as big as they can be without costing a page: `make(photoScale)`
+ * lays it out and says how many pages it has. Smaller photos are used only when they save a page
+ * (the last page otherwise often holds the sign-off alone).
+ */
+export async function fitPhotos(make) {
+  const full = await make(1)
+  if (full.pages < 2) return full
+  const small = await make(0.56)
+  if (small.pages >= full.pages) return full
+  for (const scale of [0.84, 0.7]) {
+    const between = await make(scale)
+    if (between.pages <= small.pages) return between
+  }
+  return small
+}
+
 /** Every photo address a payload holds (cover, parts, quote, teachers), for pdf.js to load. */
 export function payloadPhotoSrcs(payload) {
   const out = new Set()
@@ -257,9 +274,10 @@ export function newsletterPdfName(payload, lang) {
  * @param {Object<string, string|{data:string,w:number,h:number}>} [opts.images]  photo src (and 'logo') -> JPEG/PNG data URL
  * @param {Object<string, string>} [opts.icons]  lucide name -> SVG markup
  * @param {object|null} [opts.fonts]  the font table registered with pdfmake (PDF_FONTS); without it, pdfmake's Roboto
+ * @param {number} [opts.photoScale]  1, or less for lower rows of photos (fitPhotos)
  * @returns {object} a pdfmake document definition
  */
-export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, icons = {}, fonts = null } = {}) {
+export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, icons = {}, fonts = null, photoScale = 1 } = {}) {
   const L = lang === 'vi' ? 'vi' : 'en'
   const w = (key, vars) => (MORE_WORDS[L][key] !== undefined ? MORE_WORDS[L][key] : word(L, key, vars))
   const F = fonts?.BeVietnamPro && fonts?.BeVietnamProStrong
@@ -340,20 +358,19 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
   }
   const figure = (ph, width, height, opts) => ({ stack: [picture(ph, width, height, opts), caption(ph)].filter(Boolean), width, unbreakable: true })
 
-  /** Photos in rows of equal 4:3 frames, each row kept on one page. */
-  const photoRows = (list, { cols, bg, margin = [0, 10, 0, 0], maxH = Infinity } = {}) => {
-    const ps = list.map(photoOf).filter(Boolean)
-    if (!ps.length) return []
-    const n = Math.min(cols || (ps.length <= 3 ? ps.length : ps.length === 4 ? 2 : ps.length <= 6 ? 3 : 4), ps.length)
-    const cw = (W - GAP * (n - 1)) / n
-    const ch = Math.round(Math.min(maxH, cw * (n === 1 ? Math.min(0.62, ps[0].ratio) : 0.75)))
-    const rows = []
-    for (let i = 0; i < ps.length; i += n) {
-      const row = ps.slice(i, i + n).map((ph) => figure(ph, cw, ch, { bg }))
-      while (row.length < n) row.push({ text: '', width: cw })
-      rows.push({ columns: row, columnGap: GAP, margin: i ? [0, 8, 0, 0] : margin, unbreakable: true })
-    }
-    return rows
+  /**
+   * Photos in even rows, each in its own shape (shape.js rowsOf, as on the web page), each row
+   * kept on one page. A row that does not fill the width stands in the middle.
+   */
+  const photoRows = (list, { bg, margin = [0, 10, 0, 0], maxH = 178, width = W } = {}) => {
+    const ps = (list || []).map(photoOf).filter(Boolean).map((ph) => ({ ph, w: 1, h: ph.ratio }))
+    return rowsOf(ps, { width, gap: GAP, target: Math.min(maxH, ps.length > 4 ? 135 : 160) * photoScale, cap: maxH * photoScale, most: photoScale < 1 && ps.length > 4 ? 5 : 4 }).map((row, i) => {
+      const h = Math.floor(row.height * 10) / 10
+      const cells = row.photos.map((p) => figure(p.ph, Math.floor(h * photoAr(p) * 10) / 10, h, { bg }))
+      const side = Math.max(0, (width - cells.reduce((n, c) => n + c.width, 0) - GAP * (cells.length - 1)) / 2)
+      const m = i ? [0, 8, 0, 0] : margin
+      return { columns: cells, columnGap: GAP, margin: [m[0] + (side > 2 ? side : 0), m[1], m[2], m[3]], unbreakable: true }
+    })
   }
 
   /** A lucide icon, recoloured; on a round badge when `bg` is given. */
@@ -402,7 +419,7 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
   })
 
   /** Text with a photo beside it (one photo), or under it (two or more). */
-  const textWithPhotos = (blocks, photos, { bg = '#FFFFFF', photoShare = 0.38, cols } = {}) => {
+  const textWithPhotos = (blocks, photos, { bg = '#FFFFFF', photoShare = 0.38 } = {}) => {
     const ps = (photos || []).map(photoOf).filter(Boolean)
     if (ps.length === 1) {
       const pw = Math.round(W * photoShare)
@@ -415,7 +432,7 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
       while (k < blocks.length - 1 && heightOf(blocks.slice(0, k), W - pw - 18) < ph * 1.3) k++
       return [beside(blocks.slice(0, k), figure(ps[0], pw, ph, { bg })), beside(blocks.slice(k), { width: pw, text: '' })]
     }
-    return [...blocks, ...photoRows(photos, { bg, cols, maxH: 200 })]
+    return [...blocks, ...photoRows(photos, { bg })]
   }
 
   /** An arrow (Be Vietnam Pro has no "→"), drawn from the lucide icon. */
@@ -499,7 +516,17 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
   }
   const partsOf = (p) => docParts(cleanHtml(tx(p.body).text))
 
-  /** A class: its band (title and theme), its small headings as cards, two side by side, then its photos. */
+  /** Words with the photo that shows them on their right (one photo), or under them (more), in `width`. */
+  const besideWords = (words, photos, { width, bg }) => {
+    const ps = (photos || []).map(photoOf).filter(Boolean)
+    if (!ps.length) return words
+    if (ps.length > 1) return [...words, ...photoRows(photos, { width, bg, maxH: 150, margin: [0, 8, 0, 0] })]
+    const tall = ps[0].ratio > 1.05
+    const pw = Math.round(tall ? 96 : 138)
+    return [{ columns: [{ width: '*', stack: words }, figure(ps[0], pw, Math.round(pw * ps[0].ratio), { bg })], columnGap: 14 }]
+  }
+
+  /** A class: its band (title and theme), its small headings as cards, two side by side, each photo beside the words it shows, then the other photos. */
   const classSection = (p, t) => {
     const hx = tx(p.heading), b = tx(p.body)
     const h = splitHeading(hx.text)
@@ -509,6 +536,9 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
       else if (cards.length) cards[cards.length - 1].bs.push(x)
       else intro.push(x)
     }
+    const place = placePhotos(p, L)
+    const rest = cards.length >= 2 ? place.rest : p.photos || []
+    if (cards.length >= 2) cards.forEach((c, i) => { c.photos = (place.beside.get(i) || []).filter(photoOf) })
     const band = box([{
       columns: [
         { ...(badge(p.icon && p.icon !== 'book-open' ? p.icon : 'users', t, 30, '#FFFFFF') || { text: '' }), width: 30 },
@@ -525,13 +555,14 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
     }], { fill: t.pale, padX: 12, padY: 10, r: 9, margin: [0, 0, 0, 2] })
     const soft = mix(t.pale, '#FFFFFF', 0.45)
     const cw = (W - GAP) / 2
-    const long = (c) => c.bs.some((x) => x.kind === 'ul') || c.bs.reduce((n, x) => n + tags(x.html || (x.items || []).join(' ')).length, 0) > 430
+    const long = (c) => !!c.photos?.length || c.bs.some((x) => x.kind === 'ul') || c.bs.reduce((n, x) => n + tags(x.html || (x.items || []).join(' ')).length, 0) > 430
     const card = (c, width) => {
       const list = c.bs.some((x) => x.kind === 'ul')
-      return box([
+      const fill = list ? t.pale : soft
+      return box(besideWords([
         { text: tags(c.head), font: F.strong, bold: true, fontSize: 10.6, color: NAVY, margin: [0, 0, 0, 4] },
         ...docBlocks(c.bs, t, { size: 9.5, chipBg: '#FFFFFF' }),
-      ], { fill: list ? t.pale : soft, width, padX: 11, padY: 9, r: 7 })
+      ], c.photos, { width: width - 22, bg: fill }), { fill, width, padX: 11, padY: 9, r: 7 })
     }
     const rows = []
     for (let i = 0; i < cards.length; i++) {
@@ -543,7 +574,7 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
     const introBlocks = intro.length ? [{ stack: docBlocks(intro, t, { size: 9.8 }), margin: [0, 8, 0, 0] }] : []
     // The photos as a strip under the cards, not a full-height row: the cards are the reading.
     const top = [band, ...whenLine(p, [0, 8, 0, 0]), ...introBlocks, ...rows.slice(0, 1)]
-    return [{ stack: top, ...whole(top) }, ...rows.slice(1), ...photoRows(p.photos || [], { maxH: 190, margin: [0, 8, 0, 0] }), ...buttonOf(p, t)]
+    return [{ stack: top, ...whole(top) }, ...rows.slice(1), ...photoRows(rest, { maxH: 165, margin: [0, 8, 0, 0] }), ...buttonOf(p, t)]
   }
 
   /** The heading of a boxed section: its icon on a white badge, its title. */
@@ -812,9 +843,14 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
       if (when) head.push({ text: when, font: F.strong, bold: true, fontSize: 9.4, color: green.ink, margin: [31, -1, 0, 6] })
       else head[head.length - 1] = { ...head[head.length - 1], margin: [...(head[head.length - 1].margin || [0, 0, 0, 0]).slice(0, 3), 7] }
       const nPhotos = (p.photos || []).filter((x) => photoOf(x)).length
-      // Two to three photos make one row; four make two (photoRows).
-      const est = 40 + estimateText(lengthOf(b.text), nPhotos === 1 ? W * 0.6 : W) + (nPhotos > 1 ? (nPhotos === 4 ? 300 : 150) : 0)
-      const body = textWithPhotos([...blocks, ...(btn ? [btn] : [])], p.photos)
+      const est = 40 + estimateText(lengthOf(b.text), nPhotos === 1 ? W * 0.6 : W) + (nPhotos > 1 ? heightOf(photoRows(p.photos), W) : 0)
+      // Small headings with a photo beside them: each heading with its words and its photo, in order.
+      const place = placePhotos(p, L)
+      let at = -1
+      const segments = place.beside.size ? partsOf(p).reduce((list, x) => { if (x.kind === 'sub') { at++; list.push({ at, bs: [x] }) } else if (list.length) list[list.length - 1].bs.push(x); else list.push({ at: -1, bs: [x] }); return list }, []) : null
+      const body = segments
+        ? [...segments.flatMap((s, i) => { const nodes = besideWords(docBlocks(s.bs, t), place.beside.get(s.at), { width: W, bg: '#FFFFFF' }); return [{ stack: nodes, margin: [0, i ? 8 : 0, 0, 0], ...whole(nodes) }] }), ...(btn ? [btn] : []), ...photoRows(place.rest)]
+        : textWithPhotos([...blocks, ...(btn ? [btn] : [])], p.photos)
       block.push(...keepTogether(head, body, nPhotos === 1 ? Math.max(est, 260) : est))
     } else if (p.type === 'class') {
       const b = tx(p.body)
@@ -845,7 +881,7 @@ export function newsletterPdfDefinition(payload, lang = 'en', { images = {}, ico
         columnGap: 10,
       }], { fill: t.pale, padX: 10, padY: 8, r: 9, margin: [0, 0, 0, 10] })
       const blocks = htmlBlocks(b.text, { link: t.ink, marker: t.main })
-      const body = textWithPhotos(blocks, p.photos, { cols: 4 })
+      const body = textWithPhotos(blocks, p.photos)
 
       // Words of the week (chips) and "Ask your child", side by side when both are there.
       const words = (p.words || []).filter((x) => clean(x.en))

@@ -16,6 +16,16 @@
 -- 'format' was ticked and its words stay exactly the same. Run the file again for that.
 -- Run again by Bowen on 11 December 2026 ("Success. No rows returned"); adm_newsletter_words
 -- was checked afterwards with the newsletter login.
+-- 23 December 2026 (Bowen: "yes, build it"): "Suggest photos", a tick in the same window:
+-- 'photos' on ask and done, section 7 (which photos may be suggested, their small copies for the
+-- newsletter login, the check on every photo Claude suggests, and the guard that refuses an album
+-- photo that is not checked or was delisted, whoever adds it). Needs
+-- updates-2026-09-28-event-photos.sql. Run the file again for that. NOT RUN YET.
+--
+-- Suggest photos: Claude looks at the small copies of the photos in that week's albums that are
+-- checked against the no-photo list and listed, and suggests a cover, photos for the sections and
+-- sets of photos. They wait in settings.photo_ideas with "Use these" and "Keep mine": Claude never
+-- puts a photo in the issue, and the database refuses any other photo.
 --
 -- Fix the formatting: Claude changes the formatting of the English text boxes itself
 -- (bullets for a typed list, the deadline in bold, a list of dates written the same way,
@@ -48,15 +58,20 @@
 --                                           of an English text (en.body), never its words
 --   adm_newsletter_claude_add()             in a draft: add a section (no photos)
 --   adm_ey_answers                          read (the teachers' weekly answers)
+--   adm_newsletter_photo_pool()             the photos it may suggest for an issue; and, in the
+--                                           private photo bucket, read their small copies only
 -- It cannot change the words of English someone wrote, the photos, the order or the subject,
 -- publish, schedule or delete anything, and it cannot touch an issue that is published or
 -- scheduled.
 --
 -- Where the state lives:
 --   adm_newsletters.settings.claude  { status: requested | working | done | failed | cancelled,
---     asked_by, asked_on, note, check_en, write_vi, draft, format, via, runs, started_on,
+--     asked_by, asked_on, note, check_en, write_vi, draft, format, photos, via, runs, started_on,
 --     done_on, summary { en, vi }, to_confirm [{ part, en, vi }], subject,
---     counts { vi, suggest, drafted, format }, error, cancelled_by, cancelled_on, learned_on }
+--     counts { vi, suggest, drafted, format, photos }, error, cancelled_by, cancelled_on, learned_on }
+--   adm_newsletters.settings.photo_ideas  { on, ideas: [{ id, kind: cover | section | set, part,
+--     after, icon, heading { en, vi }, photos: [{ photo, at, focus, alt { en, vi } }], why { en, vi },
+--     outcome }] } (photo = adm_event_photos.id; outcome is written by staff's click)
 --   adm_newsletter_parts.data.claude { vi: { on, text, items, words, photos, read },
 --     suggest: { <id>: { path, was, value, vi_path, vi_value, why { en, vi }, outcome } },
 --     format: { on, fields: [{ path, was, now }], read, undone } }
@@ -127,6 +142,7 @@ declare
   n_sug int := coalesce((c -> 'counts' ->> 'suggest')::int, 0);
   n_draft int := coalesce((c -> 'counts' ->> 'drafted')::int, 0);
   n_fmt int := coalesce((c -> 'counts' ->> 'format')::int, 0);
+  n_pho int := coalesce((c -> 'counts' ->> 'photos')::int, 0);
   n_conf int := case when jsonb_typeof(c -> 'to_confirm') = 'array' then jsonb_array_length(c -> 'to_confirm') else 0 end;
   sum_en text := btrim(coalesce(c -> 'summary' ->> 'en', ''));
   sum_vi text := btrim(coalesce(c -> 'summary' ->> 'vi', ''));
@@ -146,6 +162,7 @@ begin
         case when n_fmt > 0 then 'Formatting fixed in ' || n_fmt || ' part' || case when n_fmt > 1 then 's' else '' end || ', the words unchanged. Each is marked "Formatting by Claude", with Undo.' end,
         case when n_vi > 0 then 'Vietnamese written for ' || n_vi || ' part' || case when n_vi > 1 then 's' else '' end || '. Each is marked "Vietnamese by Claude" until someone has read it.' end,
         case when n_sug > 0 then n_sug || ' suggestion' || case when n_sug > 1 then 's' else '' end || ' for the English, beside the parts: use each one or keep yours.' end,
+        case when n_pho > 0 then n_pho || ' photo' || case when n_pho > 1 then 's' else '' end || ' suggested, with where each one goes. Nothing is in the issue until someone presses "Use these".' end,
         case when n_conf > 0 then n_conf || ' thing' || case when n_conf > 1 then 's' else '' end || ' to confirm, at the top of the issue.' end),
       E'Open it in The Current:\n' || link,
       'The Current');
@@ -158,6 +175,7 @@ begin
         case when n_fmt > 0 then 'Đã sửa định dạng ở ' || n_fmt || ' phần, giữ nguyên chữ. Mỗi phần có nhãn "Định dạng do Claude sửa", có nút Hoàn tác.' end,
         case when n_vi > 0 then 'Đã viết tiếng Việt cho ' || n_vi || ' phần. Mỗi phần có nhãn "Tiếng Việt do Claude viết" cho đến khi có người đọc lại.' end,
         case when n_sug > 0 then n_sug || ' gợi ý sửa tiếng Anh, nằm cạnh từng phần: dùng gợi ý hoặc giữ bản của mình.' end,
+        case when n_pho > 0 then 'Gợi ý ' || n_pho || ' ảnh và chỗ đặt từng ảnh. Ảnh chỉ vào bản tin khi có người bấm "Dùng các ảnh này".' end,
         case when n_conf > 0 then n_conf || ' điều cần xác nhận, ở đầu số này.' end),
       E'Mở trên The Current:\n' || link,
       'The Current');
@@ -187,7 +205,7 @@ end $$;
 -- 4. Asking, cancelling, taking, finishing
 -- ================================================================
 -- p_action:
---   ask      office: { check_en, write_vi, draft, format, note, via }. Not when published or scheduled,
+--   ask      office: { check_en, write_vi, draft, format, photos, note, via }. Not when published or scheduled,
 --            and not again within 15 minutes of an ask Claude has not started on.
 --   ring     office (the newsletter-claude Edge Function, as the person who asked):
 --            allowed once per ask, so one press starts at most one run.
@@ -195,7 +213,7 @@ end $$;
 --   claim    the newsletter login: 'requested' -> 'working' (or a 'working' left by a
 --            run that died 90 minutes ago). An issue published or scheduled meanwhile
 --            becomes 'failed' and is left alone.
---   done     the newsletter login: { summary { en, vi }, to_confirm, subject, counts }.
+--   done     the newsletter login: { summary { en, vi }, to_confirm, subject, counts, photos }.
 --   fail     the newsletter login: { error }.
 --   learned  the newsletter login: notes that it has read what staff changed afterwards.
 -- Returns the issue's Claude state as saved.
@@ -211,6 +229,7 @@ declare
   office boolean := adm_newsletter_office();
   stamp text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
   stale boolean;
+  ideas jsonb;
 begin
   select * into r from adm_newsletters where id = p_issue for update;
   if r.id is null then raise exception 'This issue no longer exists.'; end if;
@@ -228,8 +247,12 @@ begin
     end if;
     if not coalesce((v ->> 'check_en')::boolean, true) and not coalesce((v ->> 'write_vi')::boolean, true)
        and not coalesce((v ->> 'format')::boolean, false)
+       and not coalesce((v ->> 'photos')::boolean, false)
        and not (r.edition = 'ey' and coalesce((v ->> 'draft')::boolean, false)) then
-      raise exception 'Tick at least one: check the English, fix the formatting, or write the Vietnamese.';
+      raise exception 'Tick at least one: check the English, fix the formatting, suggest photos, or write the Vietnamese.';
+    end if;
+    if coalesce((v ->> 'photos')::boolean, false) and not exists (select 1 from adm_newsletter_pool(r.issue_date)) then
+      raise exception 'There are no checked photos for this week yet. Add them in the Photos tab and check them against the no-photo list, then ask Claude.';
     end if;
     c := jsonb_build_object(
       'status', 'requested',
@@ -242,6 +265,8 @@ begin
       'draft', r.edition = 'ey' and coalesce((v ->> 'draft')::boolean, false),
       -- Fix the formatting (11 Dec 2026): off unless ticked, so an older screen never asks for it.
       'format', coalesce((v ->> 'format')::boolean, false),
+      -- Suggest photos (23 Dec 2026): the same.
+      'photos', coalesce((v ->> 'photos')::boolean, false),
       'via', case when v ->> 'via' = 'english_done' then 'english_done' else 'button' end,
       'runs', coalesce((c ->> 'runs')::int, 0));
 
@@ -272,6 +297,10 @@ begin
   elsif p_action = 'done' then
     if not is_claude then raise exception 'Only the newsletter login can do this.'; end if;
     if st <> 'working' then raise exception 'Claude has not taken this issue (%).', coalesce(nullif(st, ''), 'never asked'); end if;
+    if coalesce((c ->> 'photos')::boolean, false) and jsonb_typeof(v -> 'photos') = 'array' and jsonb_array_length(v -> 'photos') > 0 then
+      perform adm_newsletter_check_ideas(p_issue, r.issue_date, v -> 'photos');
+      ideas := jsonb_build_object('on', stamp, 'ideas', v -> 'photos');
+    end if;
     c := (c - 'error') || jsonb_build_object(
       'status', 'done',
       'done_on', stamp,
@@ -294,7 +323,9 @@ begin
     raise exception 'Unknown action: %', p_action;
   end if;
 
-  update adm_newsletters set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{claude}', c, true) where id = p_issue;
+  update adm_newsletters set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{claude}', c, true)
+      || case when ideas is null then '{}'::jsonb else jsonb_build_object('photo_ideas', ideas) end
+   where id = p_issue;
 
   if p_action in ('done', 'fail') or (p_action = 'claim' and c ->> 'status' = 'failed') then
     begin
@@ -422,5 +453,120 @@ begin
   return pid;
 end $$;
 grant execute on function adm_newsletter_claude_add(uuid, double precision, jsonb) to authenticated;
+
+-- ================================================================
+-- 7. Suggest photos (23 December 2026)
+-- ================================================================
+-- The photos an issue may use: checked against the no-photo list, still listed, in an album of the
+-- two weeks before its Friday. Only for the functions below: nobody may call it directly.
+create or replace function adm_newsletter_pool(d date) returns setof adm_event_photos
+language sql stable security definer set search_path = public as $$
+  select p.* from adm_event_photos p join adm_photo_events e on e.id = p.event_id
+   where coalesce(p.cleared, false) and coalesce(p.listed, true)
+     and e.event_date between d - 13 and d
+$$;
+revoke all on function adm_newsletter_pool(date) from public, anon, authenticated;
+
+-- The same photos as the newsletter login and the office see them: what each shows, its shape, its
+-- small copy, and the issue it has already been in (other than this one).
+create or replace function adm_newsletter_photo_pool(p_issue uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  d date;
+begin
+  if adm_role() <> 'newsletter' and not adm_newsletter_office() then
+    raise exception 'Only office accounts can see the photos for a newsletter.';
+  end if;
+  select issue_date into d from adm_newsletters where id = p_issue;
+  if not found then raise exception 'This issue no longer exists.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'album', e.name, 'date', e.event_date, 'code', p.code, 'title', p.title, 'caption', p.caption,
+        'score', p.score, 'hero', coalesce(p.hero, false), 'class', p.tags -> 'class', 'flags', p.privacy_flags,
+        'w', p.width, 'h', p.height, 'focus', p.focus, 'taken', p.taken_at,
+        'thumb', coalesce(p.files ->> (p.look || '_thumb'), p.files ->> 'original_thumb'), 'web', p.files ->> 'web', 'sizes', p.files -> 'sizes',
+        'used', u.used) order by e.event_date desc, p.score desc nulls last, p.seq)
+      from adm_newsletter_pool(d) p
+      join adm_photo_events e on e.id = p.event_id
+      left join lateral (
+        select string_agg(distinct n.edition || ' ' || n.issue_date, ', ') as used from adm_newsletters n
+         where n.id <> p_issue and (n.settings -> 'cover' ->> 'album_photo' = p.id::text
+           or exists (select 1 from adm_newsletter_parts q, jsonb_array_elements(case when jsonb_typeof(q.data -> 'photos') = 'array' then q.data -> 'photos' else '[]'::jsonb end) x
+                       where q.newsletter_id = n.id and x ->> 'album_photo' = p.id::text))
+      ) u on true), '[]'::jsonb);
+end $$;
+revoke all on function adm_newsletter_photo_pool(uuid) from public, anon;
+grant execute on function adm_newsletter_photo_pool(uuid) to authenticated;
+
+-- The newsletter login may open the small copies of checked, listed photos, and no other file.
+create or replace function adm_newsletter_thumb_ok(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select adm_role() = 'newsletter' and exists (
+    select 1 from adm_event_photos p
+     where coalesce(p.cleared, false) and coalesce(p.listed, true)
+       and p_name = coalesce(p.files ->> (p.look || '_thumb'), p.files ->> 'original_thumb'))
+$$;
+revoke all on function adm_newsletter_thumb_ok(text) from public, anon;
+grant execute on function adm_newsletter_thumb_ok(text) to authenticated;
+drop policy if exists adm_event_photos_newsletter_read on storage.objects;
+create policy adm_event_photos_newsletter_read on storage.objects for select to authenticated
+  using (bucket_id = 'adm-event-photos' and adm_newsletter_thumb_ok(name));
+
+-- Every photo Claude suggests is one of those, and is suggested once; every section it names is in
+-- the issue. Anything else is refused, and nothing of the run is marked as finished.
+create or replace function adm_newsletter_check_ideas(p_issue uuid, d date, ideas jsonb) returns void
+language plpgsql stable security definer set search_path = public as $$
+declare
+  x jsonb;
+  ids text[];
+  bad text;
+begin
+  if octet_length(ideas::text) > 60000 then raise exception 'Too many photo suggestions.'; end if;
+  for x in select v from jsonb_array_elements(ideas) v loop
+    if coalesce(x ->> 'kind', '') not in ('cover', 'section', 'set') or jsonb_typeof(x -> 'photos') is distinct from 'array'
+       or jsonb_array_length(x -> 'photos') not between 1 and 8 then
+      raise exception 'A photo suggestion is for the cover, a section or a set, with 1 to 8 photos.';
+    end if;
+    if x ->> 'kind' = 'section' and not exists (select 1 from adm_newsletter_parts q where q.newsletter_id = p_issue and q.id::text = x ->> 'part' and q.type = 'story') then
+      raise exception 'A photo suggestion is for a section that is not in this issue.';
+    end if;
+  end loop;
+  select array_agg(ph ->> 'photo') into ids from jsonb_array_elements(ideas) i, jsonb_array_elements(i -> 'photos') ph;
+  if (select count(distinct i) from unnest(ids) i) <> cardinality(ids) then raise exception 'A photo is suggested twice.'; end if;
+  select i into bad from unnest(ids) i where not exists (select 1 from adm_newsletter_pool(d) p where p.id::text = i) limit 1;
+  if found then raise exception 'Claude may suggest only photos of this week that are checked against the no-photo list and listed in the Photos tab.'; end if;
+end $$;
+revoke all on function adm_newsletter_check_ideas(uuid, date, jsonb) from public, anon, authenticated;
+
+-- An album photo goes into an issue only while it is checked and listed, whoever adds it (by hand or
+-- from a suggestion). Photos already in the part are left alone, so nothing there stops saving.
+create or replace function adm_newsletter_album_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  now_ids text[];
+  old_ids text[] := '{}';
+begin
+  if tg_table_name = 'adm_newsletters' then
+    now_ids := array[new.settings -> 'cover' ->> 'album_photo'];
+    if tg_op = 'UPDATE' then old_ids := array[old.settings -> 'cover' ->> 'album_photo']; end if;
+  else
+    now_ids := array(select x ->> 'album_photo' from jsonb_array_elements(case when jsonb_typeof(new.data -> 'photos') = 'array' then new.data -> 'photos' else '[]'::jsonb end) x);
+    if tg_op = 'UPDATE' then
+      old_ids := array(select x ->> 'album_photo' from jsonb_array_elements(case when jsonb_typeof(old.data -> 'photos') = 'array' then old.data -> 'photos' else '[]'::jsonb end) x);
+    end if;
+  end if;
+  if exists (select 1 from unnest(now_ids) i
+              where i is not null and not (i = any (array_remove(old_ids, null)))
+                and not exists (select 1 from adm_event_photos p where p.id::text = i and coalesce(p.cleared, false) and coalesce(p.listed, true))) then
+    raise exception 'That photo is not checked against the no-photo list, or was taken out of its album. Look at it in the Photos tab first.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists adm_newsletter_album_guard on adm_newsletter_parts;
+create trigger adm_newsletter_album_guard before insert or update of data on adm_newsletter_parts
+  for each row execute function adm_newsletter_album_guard();
+drop trigger if exists adm_newsletter_cover_guard on adm_newsletters;
+create trigger adm_newsletter_cover_guard before insert or update of settings on adm_newsletters
+  for each row execute function adm_newsletter_album_guard();
 
 notify pgrst, 'reload schema';

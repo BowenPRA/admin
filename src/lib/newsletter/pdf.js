@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { loadPdfMake, publicDataUrl } from '../pdfmake.js'
 import {
-  newsletterPdfDefinition, newsletterPdfName, payloadPhotoSrcs, payloadIconNames,
+  newsletterPdfDefinition, newsletterPdfName, payloadPhotoSrcs, payloadIconNames, fitPhotos,
   FONT_FILES, PDF_FONTS, COVER_FRAME,
 } from './pdfLayout.js'
 
@@ -197,14 +197,19 @@ export async function newsletterPdf(payload, lang = 'en', { onStep } = {}) {
   if (cover) images.cover = cover
 
   step('layout')
-  const definition = newsletterPdfDefinition(payload, lang, { images, icons: iconSvgs(payloadIconNames(payload)), fonts })
-  let pages = 0
-  const footer = definition.footer
-  definition.footer = (n, total, size) => {
-    pages = Math.max(pages, total)
-    return footer(n, total, size)
+  const icons = iconSvgs(payloadIconNames(payload))
+  const make = async (photoScale) => {
+    const definition = newsletterPdfDefinition(payload, lang, { images, icons, fonts, photoScale })
+    let pages = 0
+    const footer = definition.footer
+    definition.footer = (n, total, size) => {
+      pages = Math.max(pages, total)
+      return footer(n, total, size)
+    }
+    return { blob: await pdfMake.createPdf(definition).getBlob(), pages }
   }
-  const blob = await pdfMake.createPdf(definition).getBlob()
+  const rows = (payload?.parts || []).some((p) => (p.photos || []).length > 1)
+  const { blob, pages } = rows ? await fitPhotos(make) : await make(1)
   step('done', { pages })
   return { blob, pages }
 }

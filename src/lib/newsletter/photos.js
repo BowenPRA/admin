@@ -13,6 +13,7 @@
 import { supabase, hasSupabase } from '../supabaseClient.js'
 import { genId } from '../db.js'
 import { BUCKET, PUBLIC_BUCKET } from './constants.js'
+import { cropTall, MAIL_COVER } from './shape.js'
 import { newsletterError } from './data.js'
 import { todayHoiAn } from './dates.js'
 
@@ -54,6 +55,23 @@ export async function redraw(src, max = 2000, quality = 0.85) {
   return { blob, w, h }
 }
 
+/**
+ * A tall cover trimmed for the email, round its focus point: { blob, w, h } 1200 px wide, or null
+ * when it is not too tall. On a phone a whole portrait would fill the screen before the first word.
+ */
+export async function mailCover(src, focus) {
+  const img = await loadImage(src)
+  const cut = cropTall(img.naturalWidth, img.naturalHeight, focus, MAIL_COVER)
+  if (!cut) return null
+  const w = Math.min(1200, cut.w), h = Math.round((w * cut.h) / cut.w)
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  c.getContext('2d').drawImage(img, cut.x, cut.y, cut.w, cut.h, 0, 0, w, h)
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.82))
+  if (!blob) throw new Error('The cover could not be trimmed for the email.')
+  return { blob, w, h }
+}
+
 const blobToDataUrl = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob) })
 
 async function store(key, blob) {
@@ -86,6 +104,19 @@ export async function addPhoto(issueId, source, { by = '', extra = {} } = {}) {
   }
   return { id, key, w, h, en: '', vi: '', cleared: false, source: 'upload', added_by: by, added_on: todayHoiAn(), ...extra }
 }
+
+/** The trimmed cover of a test email, with a link that lasts a week. One file an issue, written over by the next test. */
+export async function testMailCover(issueId, cover, src, seconds = 7 * 24 * 60 * 60) {
+  const cut = cover && src ? await mailCover(src, cover.focus) : null
+  if (!cut) return null
+  if (!hasSupabase) return { src: await blobToDataUrl(cut.blob), w: cut.w, h: cut.h }
+  const key = mailCoverKey(issueId)
+  await store(key, cut.blob)
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(key, seconds)
+  if (error) throw newsletterError(error)
+  return { src: data.signedUrl, w: cut.w, h: cut.h }
+}
+export const mailCoverKey = (issueId) => `${issueId}/email-cover.jpg`
 
 /** Removes a photo's file. A file that will not go is only logged: the part no longer shows it. */
 export async function dropPhotoFile(photo) {
@@ -151,9 +182,10 @@ export async function putPublic(path, blob, contentType) {
  * Copies photos to the issue's public folder, 1600 px and 800 px wide.
  * The file names carry a count of how often the issue has been published, so a
  * photo changed and published again is never shown from an old cached copy.
- * Returns a Map photo.key -> { src, small }.
+ * The cover (`cover`), when it is tall, also as a trimmed copy for the email.
+ * Returns a Map photo.key -> { src, small, mail? }.
  */
-export async function publishPhotos(slug, photos, round, onEach = () => {}) {
+export async function publishPhotos(slug, photos, round, onEach = () => {}, cover = null) {
   const out = new Map()
   const todo = [...new Map((photos || []).filter((p) => p?.key).map((p) => [p.key, p])).values()]
   await preparePhotoLinks(todo).catch(() => {})
@@ -165,7 +197,9 @@ export async function publishPhotos(slug, photos, round, onEach = () => {}) {
     const small = await redraw(big.blob, 800, 0.8)
     const base = `${slug}/r${round}-${p.id || p.key.split('/').pop().replace(/\.jpg$/, '')}`
     const [src, sm] = await Promise.all([putPublic(`${base}-1600.jpg`, big.blob, 'image/jpeg'), putPublic(`${base}-800.jpg`, small.blob, 'image/jpeg')])
-    out.set(p.key, { src, small: sm })
+    const cut = cover?.key === p.key ? await mailCover(big.blob, cover.focus) : null
+    const mail = cut ? { src: await putPublic(`${base}-email.jpg`, cut.blob, 'image/jpeg'), w: cut.w, h: cut.h } : null
+    out.set(p.key, { src, small: sm, ...(mail ? { mail } : {}) })
     onEach(++done, todo.length)
   }
   return out

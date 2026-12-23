@@ -9,7 +9,7 @@ import { EDITIONS, SITE } from './constants.js'
 import { buildPayload, fingerprint, issueChecks, shownParts, sortParts, statusOf } from './payload.js'
 import { scheduleNewsletter, sendNewsletterTest } from '../mail.js'
 import { getIssue, listParts, patchIssue, setIssueSetting, newsletterError } from './data.js'
-import { photoLink, preparePhotoLinks, publishPhotos, publishedPhotoLink, putPublic, removePublicFolder, lastingPhotoLinks } from './photos.js'
+import { photoLink, preparePhotoLinks, publishPhotos, publishedPhotoLink, putPublic, removePublicFolder, lastingPhotoLinks, testMailCover } from './photos.js'
 
 // The public bucket takes files up to 15 MB; a PDF that size would also make the email too big for Gmail.
 const PDF_MAX = 14 * 1024 * 1024
@@ -21,7 +21,9 @@ export const allPhotos = (issue, parts) => [issue.settings?.cover, ...(parts || 
 
 /** The families payload of a published issue, with the photos' public addresses (for the email). */
 export function publishedFamilies(issue, parts) {
-  const photo = (p) => publishedPhotoLink(issue.slug, issue.publish_count || 1, p)
+  // The trimmed cover for the email, when this round of publishing made one.
+  const mail = issue.published?.cover?.mail
+  const photo = (p) => ({ ...publishedPhotoLink(issue.slug, issue.publish_count || 1, p), ...(mail && p.key === issue.settings?.cover?.key ? { mail } : {}) })
   return { ...buildPayload(issue, parts, { audience: 'families', photo, pdf: issue.published?.pdf || {}, publishedAt: issue.published_at }) }
 }
 
@@ -99,7 +101,7 @@ async function prepareIssue(issue, parts, { onStep = () => {}, publishedAt = nul
 
   onStep('photos', { done: 0, total: photos.length })
   await preparePhotoLinks(photos)
-  const map = await publishPhotos(issue.slug, photos, round, (done, total) => onStep('photos', { done, total }))
+  const map = await publishPhotos(issue.slug, photos, round, (done, total) => onStep('photos', { done, total }), issue.settings?.cover)
   const photo = (p) => map.get(p.key) || photoLink(p)
 
   onStep('pdf')
@@ -194,6 +196,9 @@ export async function sendTest(issue0, { jobId = null, to = '', note = '', me } 
   if (!issue) throw new Error('This issue no longer exists.')
   const links = await lastingPhotoLinks(issuePhotos(issue, parts))
   const fam = buildPayload(issue, parts, { audience: 'families', photo: (p) => links.get(p.key) || photoLink(p) })
+  // A trimmed cover that cannot be made never stops a test: the whole photo goes instead.
+  const mail = await testMailCover(issue.id, issue.settings?.cover, fam.cover?.src).catch(() => null)
+  if (mail) fam.cover.mail = mail
   const { newsletterEmail } = await import('./email.js')
   const { subject, html, text } = newsletterEmail(fam, { preview: true, draft: true })
   return sendNewsletterTest({ issueId: issue.id, mail: { subject, html, text }, to, note, me })

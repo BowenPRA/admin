@@ -9,7 +9,7 @@ import { OFFICE_ACCOUNTS } from '../../data/staff'
 import { EDITIONS, PART_TYPES, PART_LABELS_VI as VI_LABELS, PART_HELP_VI, ADDABLE, HIDDEN_PARTS, TONES } from '../../lib/newsletter/constants'
 import { issueChecks, statusOf, suggestSubject, viState, sortParts } from '../../lib/newsletter/payload'
 import { longDay, issueLabel } from '../../lib/newsletter/dates'
-import { photoLink, dropPhotoFile } from '../../lib/newsletter/photos'
+import { photoLink, dropPhotoFile, mailCoverKey } from '../../lib/newsletter/photos'
 import { previewPayloads, allPhotos } from '../../lib/newsletter/publish'
 import { removeIssue } from '../../lib/newsletter/data'
 import { blankPart, classCorner, positionBetween } from '../../lib/newsletter/newIssue'
@@ -31,6 +31,8 @@ import { listNewsletterJobs } from '../../lib/mail'
 import { NlIcon } from '../../components/newsletter/icons'
 import { Outline, SaveLine, NextStep, cornerCount } from '../../components/newsletter/EditorBits'
 import { AskClaudeModal, ClaudePanel } from '../../components/newsletter/ClaudeBits'
+import PhotoIdeas from '../../components/newsletter/PhotoIdeas'
+import { albumPhotosIn, weekPhotos } from '../../lib/newsletter/photoIdeas'
 import { askClaude, cancelClaude, startClaude, claudeBusy, draftLikely, SWEEP } from '../../lib/newsletter/claude'
 
 const FIXED = ['dates', 'reminders', 'opening', 'closing']
@@ -81,6 +83,13 @@ function IssueEditor({ id }) {
   // "Ask Claude to check": the window, and whether the routine could be started at once.
   const [askOpen, setAskOpen] = useState(false)
   const [started, setStarted] = useState(null)
+  // How many checked photos this week has, for "Suggest photos": counted each time the window opens.
+  const [pool, setPool] = useState(null)
+  const openAsk = () => {
+    setPool(null)
+    setAskOpen(true)
+    weekPhotos(issue).then((list) => setPool({ n: list.length })).catch((e) => setPool({ n: 0, error: e.message || String(e) }))
+  }
   // The issue's schedule in the outbox (supabase/updates-2026-10-22-mail.sql), if any.
   const [job, setJob] = useState(null)
   const loadJob = () => { if (isOffice) listNewsletterJobs([id]).then((m) => setJob(m[id] || null)).catch(() => setJob(null)) }
@@ -234,7 +243,7 @@ function IssueEditor({ id }) {
     if (!confirm(L('Delete this issue and everything in it? This cannot be undone.', 'Xoá số này và toàn bộ nội dung? Không thể hoàn tác.'))) return
     // The photos go only once the issue has: a refused delete leaves them in place.
     const photos = allPhotos(issue, parts)
-    try { await removeIssue(issue.id); photos.forEach(dropPhotoFile); navigate('/newsletter') } catch (e) { toast.error(e.message) }
+    try { await removeIssue(issue.id); [...photos, { key: mailCoverKey(issue.id) }].forEach(dropPhotoFile); navigate('/newsletter') } catch (e) { toast.error(e.message) }
   }
   const hideTips = () => { setTips(false); try { localStorage.setItem('pra-newsletter-tips', 'off') } catch { /* ignore */ } }
 
@@ -267,10 +276,11 @@ function IssueEditor({ id }) {
     </div>
   ))
 
+  const usedPhotos = albumPhotosIn(issue, parts)
   const partProps = (p, i = 0, n = 1) => ({
     part: p, issue, edit: iss.edit, me, L, office, canEdit: canEdit(p), canSeeAlbums: office,
     onMove: (d) => iss.movePart(p.id, d), onRemove: () => remove(p), onPatch: (f) => iss.patchPart(p.id, f), first: i === 0, last: i === n - 1,
-    open: !folded.has(p.id), onToggle: office ? () => toggle(p.id) : undefined, keyInUse,
+    open: !folded.has(p.id), onToggle: office ? () => toggle(p.id) : undefined, keyInUse, usedPhotos,
   })
   const cover = issue.settings?.cover
   const inbox = payloads?.fam?.preheader?.en || ''
@@ -295,7 +305,7 @@ function IssueEditor({ id }) {
               {office && (
                 <div className="flex flex-wrap items-center gap-2">
                   {issue.edition === 'ey' && <button className="btn-secondary" onClick={() => setAnswersOpen(true)}><MessageSquareText size={16} />{L("Teachers' answers", 'Câu trả lời của giáo viên')}</button>}
-                  {issue.status !== 'published' && !isLiveJob(job) && !claudeBusy(issue) && <button className="btn-secondary" onClick={() => setAskOpen(true)}><Sparkles size={16} />{L('Ask Claude to check', 'Nhờ Claude kiểm tra')}</button>}
+                  {issue.status !== 'published' && !isLiveJob(job) && !claudeBusy(issue) && <button className="btn-secondary" onClick={openAsk}><Sparkles size={16} />{L('Ask Claude to check', 'Nhờ Claude kiểm tra')}</button>}
                   {status === 'draft' && <button className="btn-secondary" onClick={() => setDoneOpen(true)}><CheckCheck size={16} />{L('English is done', 'Đã xong tiếng Anh')}</button>}
                   <button className="btn-secondary" onClick={() => { loadJob(); flushThen(() => setTesting(true)) }}><MailCheck size={16} />{L('Send a test…', 'Gửi thử…')}</button>
                   <button className="btn-primary" onClick={openPublish}><Send size={16} />{publishLabel}</button>
@@ -367,7 +377,8 @@ function IssueEditor({ id }) {
             {office && <NextStep issue={issue} parts={parts} corners={corners} L={L} onEnglishDone={() => setDoneOpen(true)} onPublish={openPublish} job={job} onlyVi={onlyVi} onOnlyVi={() => setOnlyVi(true)} />}
           </section>
 
-          {office && <ClaudePanel issue={issue} parts={parts} L={L} started={started} onAskAgain={() => setAskOpen(true)} onCancel={cancelAsk} onJump={jump} onUseSubject={(s) => iss.setSetting('subject', s)} />}
+          {office && <ClaudePanel issue={issue} parts={parts} L={L} started={started} onAskAgain={openAsk} onCancel={cancelAsk} onJump={jump} onUseSubject={(s) => iss.setSetting('subject', s)} />}
+          {office && !isLiveJob(job) && <PhotoIdeas issue={issue} parts={parts} edit={iss.edit} setSetting={iss.setSetting} addPart={iss.addPart} onJump={jump} me={me} L={L} toast={toast} />}
           {!office && <TeacherHelp L={L} />}
           {office && tips && <ReadTips L={L} onHide={hideTips} />}
           {office && c.unchecked.length > 0 && <NoPhotoList />}
@@ -405,9 +416,9 @@ function IssueEditor({ id }) {
       {answersOpen && <EyAnswersPanel issue={issue} toast={toast} L={L} lang={lang} onClose={() => setAnswersOpen(false)} />}
       {publishing && <PublishPanel open onClose={() => { setPublishing(false); loadJob() }} issue={issue} parts={parts} onIssue={iss.replaceIssue} flush={iss.flush} refresh={iss.refresh} L={L} toast={toast} job={job} onJob={setJob} />}
       {doneOpen && <EnglishDoneModal onClose={() => setDoneOpen(false)} onDone={englishDone} needVi={c.needVi.length} L={L} />}
-      {askOpen && <AskClaudeModal onClose={() => setAskOpen(false)} onAsk={(o) => askNow(o)} needVi={c.needVi.length} L={L} ey={issue.edition === 'ey'} draftDefault={draftLikely(issue, parts)} />}
+      {askOpen && <AskClaudeModal onClose={() => setAskOpen(false)} onAsk={(o) => askNow(o)} needVi={c.needVi.length} L={L} ey={issue.edition === 'ey'} draftDefault={draftLikely(issue, parts)} photos={pool} photosDefault={!issue.settings?.cover && !parts.some((p) => (p.data?.photos || []).length)} />}
       {coverPick && <PhotoPicker open onClose={() => setCoverPick(false)} issueId={issue.id} max={1} by={me?.email || ''} title={L('Cover photo', 'Ảnh bìa')}
-        issuePhotos={parts.flatMap((p) => p.data?.photos || [])} canSeeAlbums={office} onAdd={([p]) => iss.setSetting('cover', p)} />}
+        issuePhotos={parts.flatMap((p) => p.data?.photos || [])} canSeeAlbums={office} issueDate={issue.issue_date} used={usedPhotos} onAdd={([p]) => iss.setSetting('cover', p)} />}
     </div>
   )
 }
