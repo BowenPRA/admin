@@ -74,6 +74,7 @@ Five steps: the student; parents and emergency contacts; education and health; p
 - **Add pending student** attaches the form to a student already on the list only when it is clearly that child: every word of the record's name is on the form, every word of the form's first name is in the record, and exactly one record fits (by birthday, or through the lead). Otherwise it makes a new Pending student: in the lead's family when that is clear, else in the family with the same parent email, else in a new family. It leaves the family's stage on Leads as it was (24 November 2026: a form is not an enrollment; families send it before their trial days). Booking trial days moves the lead to **Trial**, and setting the student to **Enrolled** moves it to **Enrolled** (see [Trial students](#/handbook/students?s=trial-students)).
 - The row then shows **Pending student added**, **Already a student** or **No student yet**. **To check** stays until someone presses **Mark checked**; **To check only** shows those forms.
 - The student's new-student checklist is shown inside the form window too.
+- **The child's photo:** a student with no photo gets the photo sent with the form by itself, a few seconds after an office account next opens The Current (or presses **Add pending student**). The office then checks the face is in the middle (see [Photo](#/handbook/students?s=photo)).
 - The family gets a thank-you email and the office an alert, both within about five minutes (next section).
 
 > **Careful:** there is no button to merge two records. If a form made a second record for a child who already had one, copy any missing details into the right record and delete the extra one (it has no attendance yet). Do not then press **Add pending student** on the form, or the duplicate comes back. Ask Claude if the form needs linking to the right child.
@@ -202,7 +203,7 @@ Built on 18 November 2026 for Yvonne. Each family with a trial booked gets one e
 - **The timetable** (1 December 2026, Bowen: the email gives the child's own schedule). It comes from the [Schedule](#/schedule) page, the class the child's year group follows, so a change there shows in the next email written. Each block starts with the child's name, the trial days and the homeroom teacher, then one line per period: "8:45–9:35 English". A period that differs from day to day names the days: "12:25–13:15 Wed and Fri: Boredom; Thu: Movement & Exercise". Periods that run on (Learning time, then Learning time) are one line, closed days are left out, and the teachers' own time after pick-up is not listed. When the time or note gives hours ("8:30 to 9:00"), only those hours are shown. Brothers and sisters in the same class on the same days share one block. The **Timetable** tick box in the window takes it out or puts it back; once the timetable or the trial lines above it have been changed by hand, the box says to edit the text instead.
 - **The dates changed after it went?** The chip says "dates moved: email again" and the checklist line asks to send it again. The email window says when the first one went.
 - **The wording for every family** is under **Office** → [Emails](#/emails) → **Trial day**: the subject, the text, the Family Guidebook (on or off, its address on pra.edu.vn, and the file name the family sees) and how many days before the trial the flag turns amber. Words in braces are filled in for each family: `{parent}` (the first named contact on the family, or "parents"), `{children}`, `{first_day}`, `{schedule}` (a line for each child, then the timetable) and `{form}` (asks for the enrollment form, with the link, for the children whose form has not come in; nothing when every form is in).
-- The first wording was written from Yvonne's own emails to trial families and the website's family guidebook page. It had a gap for lunch, because whether lunch is included on a trial day was not known. Since 1 December 2026 the built-in wording says "Lunch and two snacks are included on the trial day" (the website's Global Program page says trial days are "meals included") and gives the guidebook page on the website (pra.edu.vn/families/handbook/) as well as attaching the PDF. A wording already saved under **Office** → **Emails** keeps its own text until someone changes it there. It is in English only; a Vietnamese version can be added once Vietnamese staff have read it.
+- The first wording was written from Yvonne's own emails to trial families and the website's family guidebook page. It had a gap for lunch, because whether lunch is included on a trial day was not known. Since 1 December 2026 the built-in wording says "Lunch and two snacks are included on the trial day" (the website's Global Program page says trial days are "meals included") and gives the guidebook page on the website (pra.edu.vn/families/handbook/) as well as attaching the PDF. The saved wording under **Office** → **Emails** was given the same two lines on 1 December 2026. It is in English only; a Vietnamese version can be added once Vietnamese staff have read it.
 - Only office accounts can send it. Attachments can only be files on pra.edu.vn. The Outbox lists each one as "Trial day email to the family" (or "Trial day email test"), with **Open** going to the child.
 
 ## Student IDs
@@ -214,6 +215,18 @@ Built on 18 November 2026 for Yvonne. Each family with a trial booked gets one e
 ## The student window
 
 Click a student's row on **Students**. The window has these sections: the top part (photo, names, ID, status), **Enrollment**, **Travel**, **Documents** (see [Documents on Drive](#/handbook/students?s=documents-on-drive)), **Personal**, **Family & contact**, **Billing**, and the **New-student checklist**. **Delete** is at the bottom left. The fields below are the ones that change what the app does.
+
+### Photo
+
+The photo at the top of the window is the one the registers, the student list, ECAs, Home, class lists, progress reports and the Excel export show. Since 25 November 2026 it is framed on the face when it is put in, so a full-length or wide picture still shows the child's face in every circle.
+
+- Click the circle to choose a picture from the computer (iPhone HEIC pictures work too). **Frame the photo** opens with the whole picture: click the face to put it in the middle of the circle, move **Size** until the circle fits around the head, and press **Use this photo**. Then press **Save** in the student window.
+- **Frame** under the photo opens the same window again. A photo that came from the website form starts again from the whole form picture; any other photo starts from the photo kept.
+- What is kept is the square inside the circle (360 pixels), cut from the full-size picture. The rest of the picture is not kept; a form's own picture stays in **Documents**.
+- **From the website form:** a student with no photo gets the photo sent with their website form by itself, cut a little above the middle of the picture, where faces usually are. It happens in an office account's browser a few seconds after The Current opens or the student list is read again (for example after **Add pending student**), because only office accounts can open the form's files. Until then the register shows the child's initials. Under such a photo an amber line says **From the website form. Click Frame if the face is not in the middle.** Framing it, or choosing another picture, takes the line away.
+- A photo already there is never replaced, and after **Remove photo** the form's photo is not put back.
+- In **Documents**, a picture sent with the website form has **Use as student photo** in the viewer: it opens **Frame the photo** with that picture.
+- Behind it: the photo is saved on the student's row, and where it came from in `photo_from` (`supabase/updates-2026-11-25-photo-from.sql`; until that file has run, the fill from the form waits and everything else works). The code is in `src/lib/studentPhoto.js` and `src/components/students/PhotoFramer.jsx`. HEIC pictures are read by a library that is fetched only when one is met.
 
 ### Names
 
@@ -257,6 +270,7 @@ Each student's enrollment form, ID papers and photo stay where the office files 
 - The **Documents** section is for office accounts only; teachers do not see it. Files are grouped as **Enrollment form**, **Not sorted yet**, **Student's ID papers**, **Parents' ID papers**, **Photo** and **Other files**. A form sent from the website, and the files uploaded with it, show in the same list.
 - **Not sorted yet** (in an amber box) holds the student's files whose names do not say what they are, such as a phone picture named IMG_1234.jpg. They do not count as ID papers or a photo until someone says what they are: click **Sort them** (see below).
 - Click a file name to see it inside The Current, with **Previous** and **Next** for the student's other files. The arrow on the right of a row opens the file in Drive in a new tab. **Open their folder in Drive** opens the folder that holds most of their files.
+- A picture sent with the website form has **Use as student photo** at the bottom of the viewer (see [Photo](#/handbook/students?s=photo)). iPhone HEIC pictures from the form show like any other picture.
 - Google decides who sees a file: only accounts that can open the Palm River Administration Drive (admin@ and the office staff who are members of it). If the viewer stays blank or shows a Google page, open the file in Drive and sign in with such an account.
 - For an Enrolled or Pending student, an amber line names what was not found: enrollment form, ID papers or photo. The photo on the student's record in The Current counts as a photo.
 - A file filed twice shows once, with "filed 2 times"; the newest year's copy is the one that opens.
@@ -380,6 +394,46 @@ The student list was first filled in September 2026 from the office's student wo
 4. Their parents come off the Google Groups at the next sync, unless a sibling stays. Their Google account is handled in [Google Workspace and domains](#/handbook/google).
 
 > **Rule:** never delete a student who has attended. Deleting deletes every attendance mark and trip they ever had, and their progress reports and enrollment form lose the link to them. Delete only a record made by mistake.
+
+## Incident reports
+
+The **Incidents** page (in the menu, above To-Do) holds injury and incident reports. It takes over from the Word reports in the shared drive (Palm River Administration Drive → HEALTH & SAFETY → NURSE'S ROOM → INJURY REPORT, one folder per year), written from the template in HEALTH PROCEDURES → Injury Report Procedures. Those folders stay as the record of the years before. Added 3 November 2026, the day after Hien emailed the office an injury report.
+
+### Two kinds
+
+- **Student incidents.** Anyone on staff can write one: the teacher on duty, the first aid officer or the office. Office accounts and head teachers see them all. A teacher sees the ones they wrote and the ones about students in the classes whose attendance they take, and can add to those.
+- **Staff incidents.** About a member of staff: hurt at work, a conduct problem, a complaint. Only office accounts can write them, and only office accounts see them. They sit on the **Staff** tab, which nobody else has.
+- Only office accounts can delete an incident.
+
+### Writing one
+
+Press **New student incident** (or **New staff incident**). The parts are the old form's:
+
+| Part | What goes in it |
+|---|---|
+| Date, Time | The time can stay empty when nobody knows it |
+| Type | Injury, Behaviour (Conduct on a staff incident), Illness, Other |
+| Severity | Minor, Moderate or Serious, from the Student Injury Assessment and Response Policy (April 2026, in HEALTH PROCEDURES). Picking one shows what the policy says to do |
+| Students, Class | Type part of a name, with or without accents, or a year group, and click. Several students can be on one report. The class fills itself in from the students; it can be changed |
+| Where | Places used before are offered as you type |
+| What happened | How it happened, step by step, and what played a part (equipment, shoes, the weather) |
+| First aid and action taken | Who gave first aid, what they did, and what happened next |
+| Witnesses, Teacher on duty, Main teacher | Names of staff are offered as you type |
+| Parent contact | Who told the parents, when and how, and what they were told. Until it is filled in, the list says "Parents not told yet" |
+| Pictures | Photos of the injury or the place, a still from the camera, a doctor's note: up to 10 files of 10 MB. Camera clips stay on the shared drive |
+| Follow-up | Later checks, a doctor's visit, what was agreed, anything changed so it does not happen again |
+
+Each incident gets a number (#12). It starts as **Follow-up**; set it to **Closed** when nothing more needs doing. A link such as https://current.pra.edu.vn/#/incidents?n=12 opens incident 12.
+
+### Printing
+
+**Print** in the incident's window opens it on an A4 page laid out like the old Word form: "Injury report" for an injury, "Incident report" for anything else, in English or Tiếng Việt. Empty parts still print, blank, to fill in by hand. Choose "Save as PDF" in the print dialog for a copy to send to the family or to the insurer. What staff typed prints as typed: only the labels change language.
+
+### Behind it
+
+The incidents are in the `adm_incidents` table and their pictures in the private `adm-incidents` storage folder, set up by `supabase/updates-2026-11-03-incidents.sql`. Until that file has run, the page shows a red message naming it.
+
+> **Ask Claude:** "List this quarter's student incidents that are still on Follow-up or have no parent contact, with the student, the date and what is missing."
 
 ## Google accounts and parent groups
 

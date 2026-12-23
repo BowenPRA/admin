@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, File, FileQuestion, FileText, FolderOpen, Globe, IdCard, Image as ImageIcon, Pencil, Plus, Printer, RefreshCw, Users, X } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, File, FileQuestion, FileText, FolderOpen, Globe, IdCard, Image as ImageIcon, Pencil, Plus, Printer, RefreshCw, UserRound, Users, X } from 'lucide-react'
 import { db } from '../../lib/db'
+import { viewableUrl } from '../../lib/studentPhoto'
 import { useT } from '../../lib/i18n'
 import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
@@ -19,7 +20,7 @@ import { Modal } from '../ui'
 const ICON = { form: FileText, unsorted: FileQuestion, student_id: IdCard, parent_id: Users, photo: ImageIcon, other: File }
 // The buttons under a Drive file in the viewer, in the order the office most often needs them.
 const SORT_KINDS = ['student_id', 'parent_id', 'photo', 'form', 'other']
-const isImageName = (n) => /\.(jpe?g|png|gif|webp|heic)$/i.test(n || '')
+const isImageName = (n) => /\.(jpe?g|png|gif|webp|hei[cf])$/i.test(n || '')
 // "2026-2027" -> "2026-27"
 const shortYear = (y) => (/^\d{4}-\d{4}$/.test(y || '') ? `${y.slice(0, 5)}${y.slice(7)}` : '')
 
@@ -46,8 +47,10 @@ export function CheckDriveButton({ check, checking, small = false }) {
  * itself for website uploads. With `onSort(doc, kind)` (kind 'hidden' for "Not this student's",
  * resolving true once saved), buttons under a Drive file say what it is; after one is clicked the
  * viewer moves on to the next file not sorted yet, or closes when `closeWhenDone` and none is left.
+ * With `onUsePhoto({ url, path, name })`, a picture sent with the website form has a "Use as
+ * student photo" button (the student window frames it). HEIC pictures are shown as JPEG.
  */
-export function DocViewer({ docs, startId, onClose, onSort, closeWhenDone = false }) {
+export function DocViewer({ docs, startId, onClose, onSort, onUsePhoto, closeWhenDone = false }) {
   const { t } = useT()
   // The file shown, and where it was in the list: sorting can take it out of `docs` (the summary
   // lists only files not sorted yet), and then the one that took its place is shown.
@@ -62,7 +65,8 @@ export function DocViewer({ docs, startId, onClose, onSort, closeWhenDone = fals
   const web = d?.source === 'web'
   useEffect(() => {
     if (!web || url[d.path] !== undefined) return
-    db.enrollments.fileUrls([d.path]).then((u) => setUrl((m) => ({ ...m, [d.path]: u[d.path] || '' }))).catch(() => setUrl((m) => ({ ...m, [d.path]: '' })))
+    db.enrollments.fileUrls([d.path]).then((u) => (u[d.path] ? viewableUrl(u[d.path], d.name) : ''))
+      .then((link) => setUrl((m) => ({ ...m, [d.path]: link }))).catch(() => setUrl((m) => ({ ...m, [d.path]: '' })))
   }, [web, d, url])
   useEffect(() => {
     const onKey = (e) => {
@@ -95,6 +99,9 @@ export function DocViewer({ docs, startId, onClose, onSort, closeWhenDone = fals
         <span className="text-xs text-slate-500">{t('docsOfN', { i: index + 1, n: docs.length })}</span>
         <button type="button" className="btn-secondary" disabled={index === docs.length - 1} onClick={() => onIndex(index + 1)} aria-label={t('docsNext')}><span className="hidden sm:inline">{t('docsNext')}</span> <ChevronRight size={16} /></button>
         {href && <a className="btn-secondary" href={href} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> {web ? t('docsOpenFile') : t('docsOpenInDrive')}</a>}
+        {onUsePhoto && web && href && isImageName(d.name) && (
+          <button type="button" className="btn-primary" onClick={() => onUsePhoto({ url: href, path: d.path, name: d.name })}><UserRound size={16} /> {t('docsUseAsPhoto')}</button>
+        )}
       </>)}>
       {web ? (
         url[d.path] === undefined ? <div className="h-[65vh] animate-pulse rounded-lg bg-slate-100" />
@@ -121,8 +128,8 @@ export function DocViewer({ docs, startId, onClose, onSort, closeWhenDone = fals
   )
 }
 
-/** The Documents part of the student window. */
-export default function StudentDocuments({ student }) {
+/** The Documents part of the student window. `onUsePhoto(doc)`: a website form picture becomes the student's photo (StudentModal frames it). */
+export default function StudentDocuments({ student, onUsePhoto }) {
   const { t, lang } = useT()
   const { me } = useAuth()
   const toast = useToast()
@@ -252,7 +259,8 @@ export default function StudentDocuments({ student }) {
         {files.length > 0 && <button type="button" className="btn-ghost ml-auto !py-1.5 text-xs" onClick={() => setEditing((v) => !v)}>{editing ? t('docsEditDone') : <><Pencil size={14} /> {t('docsEdit')}</>}</button>}
       </div>
       <p className="text-xs text-slate-500">{t('docsOfficeOnly')}</p>
-      {viewing != null && <DocViewer docs={viewable} startId={viewing} onSort={sortAs} onClose={closeViewer} />}
+      {viewing != null && <DocViewer docs={viewable} startId={viewing} onSort={sortAs} onClose={closeViewer}
+        onUsePhoto={onUsePhoto ? (doc) => { setViewing(null); onUsePhoto(doc) } : undefined} />}
     </div>
   )
 }

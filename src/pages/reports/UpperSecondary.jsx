@@ -59,13 +59,24 @@ function UpperSecondaryList({ settings }) {
     return () => { alive = false }
   }, [year]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Unsaved comments: ask before the tab is closed.
+  // Unsaved comments: ask before the tab is closed, and before a link inside The Current is
+  // followed (the sidebar, the Reports tabs). The app's router cannot hold a page change, so the
+  // click is caught on its way down, before the link itself sees it.
   const dirty = Object.values(edits).some((e) => Object.keys(e).length)
   useEffect(() => {
     if (!dirty) return
     const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    const leaving = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = e.target.closest?.('a[href]')
+      if (!a || a.target === '_blank' || !a.getAttribute('href').startsWith('#/') || a.getAttribute('href') === window.location.hash) return
+      if (confirm('Some comments are not saved. Leave this page and lose them?')) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
     window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
+    document.addEventListener('click', leaving, true)
+    return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', leaving, true) }
   }, [dirty])
 
   const rowOf = useMemo(() => new Map((rows || []).filter((r) => r.period_label === period).map((r) => [r.student_id, r])), [rows, period])

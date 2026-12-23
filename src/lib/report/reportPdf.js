@@ -61,10 +61,19 @@ function roundPhoto(src) {
 // (since 23 October 2026). Office accounts and head teachers can read everyone's; a
 // teacher only their own, so a teacher's preview shows only theirs. Read again after a
 // few minutes, so a new signature soon reaches the PDFs.
+// A failed read is never kept as "no signatures", or every PDF for the next few minutes (the
+// family drafts among them) would print blank signature lines without a word. It is tried
+// once more; then the copy read before is used, and with none the PDF stops with a message.
 let signatures = null
 async function loadSignatures() {
   if (!signatures || Date.now() - signatures.at > 5 * 60 * 1000) {
-    const rows = await db.signatures.list().catch(() => [])
+    let rows
+    try {
+      rows = await db.signatures.list().catch(() => db.signatures.list())
+    } catch (e) {
+      if (signatures) return signatures.rows
+      throw new Error(`The staff signatures could not be read, so the PDF was not made. Try again. (${e.message || e})`, { cause: e })
+    }
     signatures = { at: Date.now(), rows: (rows || []).filter((r) => String(r.image || '').startsWith('data:image/png')) }
   }
   return signatures.rows

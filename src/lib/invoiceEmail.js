@@ -1,5 +1,6 @@
 import { fmt, fmtDate } from './money'
 import { docTotals } from './pricing'
+import { REFUND_NOTE } from './invoicePdfLayout'
 
 export function invoiceFilename(inv) {
   const who = String(inv.student_names || '').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, '-')
@@ -12,7 +13,8 @@ export function invoiceFilename(inv) {
  * no "Palm River Academy –" at the start of the subject, the names after a
  * dash, no invoice number line (it is on the PDF and in the file name) and
  * no "any questions" line. Signed Palm River Academy English Center, like
- * every email from admin@ (the PDF header keeps the name in the settings).
+ * every email from admin@ (the PDF header has the company's name instead,
+ * from the settings; the emails did not change with it on 11 November 2026).
  */
 export function emailTemplate(inv, fees) {
   const vi = inv.lang === 'vi'
@@ -38,6 +40,8 @@ Thông tin chuyển khoản:
 
 Phụ huynh chuyển tiền xong vui lòng chụp ảnh màn hình giao dịch thành công gửi lại cho trung tâm để đối chiếu.
 
+${REFUND_NOTE.vi}
+
 Trân trọng,
 Trung tâm Anh ngữ Palm River Academy`
     : `Dear Parents,
@@ -53,6 +57,8 @@ Bank transfer details:
   Bank: ${b.branch} (SWIFT: ${b.swift})
 
 After transferring, please send us a screenshot of the successful payment so we can verify it.
+
+${REFUND_NOTE.en}
 
 Kind regards,
 Palm River Academy English Center`

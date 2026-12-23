@@ -108,7 +108,7 @@ export default function RequestView({ value: x, me, manager, teachers, sources, 
               {x.status === 'draft' && <button type="button" className="btn-primary" disabled={saving || !sendable} onClick={() => onStatus('sent')}><Send size={15} /> {L('Send', 'Gửi')}</button>}
               {x.status === 'cancelled' && <button type="button" className="btn-primary" disabled={saving || !sendable} onClick={() => onStatus('sent')}><Send size={15} /> {L('Send again', 'Gửi lại')}</button>}
               {['draft', 'cancelled'].includes(x.status) && !sendable && (
-                <p className="basis-full text-sm font-semibold text-amber-700">{L('Before sending, press Edit and add a book, a file, a link or a topic, and tick what to make.', 'Trước khi gửi, thầy cô bấm Sửa để thêm sách, tệp, đường dẫn hoặc chủ đề, và chọn mục cần soạn.')}</p>
+                <p className="basis-full text-sm font-semibold text-amber-700">{L('Before sending, press Edit and pick the book pages, or add a file, a link or the topic.', 'Trước khi gửi, thầy cô bấm Sửa để chọn trang sách, hoặc thêm tệp, đường dẫn hay chủ đề.')}</p>
               )}
               {x.status === 'sent' && <button type="button" className="btn-secondary" disabled={saving} onClick={() => onStatus('cancelled')}><XCircle size={15} /> {L('Cancel request', 'Hủy yêu cầu')}</button>}
               {['ready', 'changes'].includes(x.status) && (
@@ -178,11 +178,14 @@ export default function RequestView({ value: x, me, manager, teachers, sources, 
             <div>
               <Heading>{L('What was asked for', 'Nội dung yêu cầu')}</Heading>
               <WantChips wants={x.wants} />
+              {x.details?.instructions && (
+                <p className="mt-2.5 whitespace-pre-wrap rounded-xl bg-sky-50/70 px-3.5 py-3 text-[15px] leading-relaxed text-slate-900 ring-1 ring-sky-100">{x.details.instructions}</p>
+              )}
             </div>
             <div>
               <Heading>{L('Based on', 'Dựa trên')}</Heading>
               <SourceSummary source={x.source} sources={sources} />
-              {!x.source?.book_id && !x.source?.topic && !(x.source?.links || []).length && !files.length && <p className="text-sm text-slate-400">{L('Nothing yet.', 'Chưa có.')}</p>}
+              {!x.source?.book_id && !(x.source?.book_pages || []).length && !x.source?.topic && !(x.source?.links || []).length && !files.length && <p className="text-sm text-slate-400">{L('Nothing yet.', 'Chưa có.')}</p>}
             </div>
             {files.length > 0 && (
               <div>

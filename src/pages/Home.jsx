@@ -28,6 +28,7 @@ import { Card, StatusChip, Empty, Spinner, Avatar } from '../components/ui'
 import { WritingTags, WRITING_PARTS } from '../components/report/WritingTags'
 import CornerReminder from '../components/newsletter/CornerReminder'
 import HomeLessonsCard from '../components/lessons/HomeLessonsCard'
+import HomeCoverCard from '../components/cover/HomeCoverCard'
 
 // The home page. A teacher sees, in this order: today's lessons, then
 // attendance and report writing side by side (each its own card, nothing
@@ -586,6 +587,8 @@ function OfficeHome() {
 
       <TodayCard items={lessons.items} onSchedule={lessons.onSchedule} />
 
+      <HomeCoverCard />
+
       <TrialCard trials={trials} office onOutcome={setTrialOutcome} mail={{ tpl: trialTpl, students: data.students, families: data.families, enrollments: forms, teachers: data.teachers, me, onSent: () => data.refresh(true) }} />
 
       <div className={`grid gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
@@ -664,6 +667,8 @@ function TeacherHome() {
       <HomeLessonsCard queue={isHead} />
 
       <TodayCard items={lessons.items} onSchedule={lessons.onSchedule} />
+
+      <HomeCoverCard />
 
       <TrialCard trials={trials} />
 

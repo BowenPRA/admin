@@ -24,6 +24,12 @@ export const centerName = (school, vi) => {
   return saved && !OLD_NAMES.includes(saved) ? saved : (vi ? 'Chi nhánh Công ty TNHH Palm River tại Hội An' : 'Palm River Company Limited – Hoi An Branch')
 }
 
+// Refund terms (Seth, 30 October 2026), on every invoice and in the default email.
+export const REFUND_NOTE = {
+  en: 'Refunds: Any applicable refund can only be made by bank transfer. We cannot refund money paid through Wise.',
+  vi: 'Lưu ý về hoàn tiền: Việc hoàn tiền (nếu có) chỉ được thực hiện qua chuyển khoản ngân hàng. Trung tâm không thể hoàn lại các khoản thanh toán qua Wise.',
+}
+
 const PAGE_W = 595.28
 const MARGIN_X = 34
 const MARGIN_TOP = 26
@@ -285,6 +291,10 @@ export function invoicePdfDefinition({ doc, fees, number, issueDate, dueDate, st
     sumKinds.push('due')
   }
 
+  const showBank = !!doc.flags?.bank
+  const showQr = !!doc.flags?.qr
+  const refundNote = { text: REFUND_NOTE[vi ? 'vi' : 'en'], fontSize: 7.2 * k, bold: true, color: C.red, margin: [0, 4 * k, 0, 0] }
+
   const summary = {
     stack: [
       { text: doc.summaryHeading, bold: true, color: C.blue, fontSize: 9 * Math.min(k, 1), characterSpacing: 0.2 * k, margin: [0, 0, 0, 3.5 * k] },
@@ -301,12 +311,12 @@ export function invoicePdfDefinition({ doc, fees, number, issueDate, dueDate, st
       },
       { text: vi ? 'Tất cả các khoản phí tính bằng VNĐ.' : 'All fees are in VND.', fontSize: 6.8 * k, color: C.muted, margin: [0, 3 * k, 0, 0] },
       ...(doc.notes || []).filter(Boolean).map((n) => ({ text: n, fontSize: 8 * k, bold: true, color: C.ink, margin: [0, 4 * k, 0, 0] })),
+      // A cash-only invoice has no bank block, so the refund note goes here.
+      ...(showBank || showQr ? [] : [refundNote]),
     ],
   }
 
   // ---------- Bank transfer ----------
-  const showBank = !!doc.flags?.bank
-  const showQr = !!doc.flags?.qr
   let payment = null
   if (showBank || showQr) {
     const field = (label, value, opts = {}) => ({
@@ -355,6 +365,7 @@ export function invoicePdfDefinition({ doc, fees, number, issueDate, dueDate, st
             : 'Note: Please send us the photo of the successful payment receipt for verification.',
           fontSize: 7.2 * k, bold: true, color: C.red, margin: [0, 4 * k, 0, 0],
         },
+        refundNote,
       ],
     }
   }

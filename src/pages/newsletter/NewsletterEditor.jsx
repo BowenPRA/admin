@@ -221,8 +221,18 @@ function IssueEditor({ id }) {
     } catch (e) { toast.error(L(`English done, but the To-Do could not be made: ${e.message}`, `Đã xong tiếng Anh nhưng không tạo được việc: ${e.message}`)) }
   }
   const delIssue = async () => {
+    // A scheduled email would still go to the families, linking to a page that is gone: the
+    // schedule is cancelled first. Read again here, as it may have been made on another computer.
+    const live = isOffice ? await listNewsletterJobs([issue.id]).then((m) => m[issue.id] || null).catch(() => job) : job
+    if (isLiveJob(live)) {
+      setJob(live)
+      toast.error(L('This issue is scheduled to be emailed. Press "Cancel the schedule" first (under the Goes… button), then delete it.', 'Số này đang được hẹn giờ gửi email. Hãy bấm "Hủy lịch gửi" trước (trong nút Gửi…), rồi mới xoá.'))
+      return
+    }
     if (!confirm(L('Delete this issue and everything in it? This cannot be undone.', 'Xoá số này và toàn bộ nội dung? Không thể hoàn tác.'))) return
-    try { issuePhotos(issue, parts).forEach(dropPhotoFile); await removeIssue(issue.id); navigate('/newsletter') } catch (e) { toast.error(e.message) }
+    // The photos go only once the issue has: a refused delete leaves them in place.
+    const photos = issuePhotos(issue, parts)
+    try { await removeIssue(issue.id); photos.forEach(dropPhotoFile); navigate('/newsletter') } catch (e) { toast.error(e.message) }
   }
   const hideTips = () => { setTips(false); try { localStorage.setItem('pra-newsletter-tips', 'off') } catch { /* ignore */ } }
 

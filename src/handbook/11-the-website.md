@@ -57,7 +57,7 @@ All paths are under `C:/Users/sbowe/pra-website/src/`. A `.njk` file is a page: 
 | Photo captions | `_data/photos.json` (built by a script; do not edit by hand) and `_data/altVi.json` (Vietnamese, by photo slug) | JSON |
 | Photo album (an internal index of every photo, not in any menu) | `album.njk` | page; anyone with the link can open it |
 
-Shared pieces (header, footer, hero, reviews, calendar grid, collage, the reel) are in `_includes/partials/`. The styling is `assets/css/main.css`. Those rarely need touching.
+Shared pieces (header, footer, hero, reviews, calendar grid, collage, the reel) are in `_includes/partials/`. The styling is `assets/css/main.css`. Those rarely need touching. The two fonts, Poppins and Be Vietnam Pro, are files on the site in `assets/fonts/` (since 24 October 2026; before that each page fetched them from Google, which slowed phones down). `node scripts/fonts.mjs` fetches them again if the weights ever change.
 
 ## Common jobs
 

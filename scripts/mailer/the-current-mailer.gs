@@ -181,7 +181,15 @@ function send_(cfg, job) {
     id = GmailApp.createDraft(to, noEmoji_(job.subject), noEmoji_(job.text || ''), opts).send().getId();
   }
   // ...and kept out of admin@'s inbox: it is in Sent. Replies still arrive in the inbox.
-  if (!job.to) GmailApp.getMessageById(id).getThread().moveToArchive();
+  // The email has gone by now: a problem archiving it must never count as a failed send,
+  // or it would be sent again.
+  if (!job.to) {
+    try {
+      GmailApp.getMessageById(id).getThread().moveToArchive();
+    } catch (e) {
+      console.error('Email ' + job.id + ' sent, but not archived: ' + ((e && e.message) || e));
+    }
+  }
   return id;
 }
 

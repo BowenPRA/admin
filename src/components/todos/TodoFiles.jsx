@@ -4,14 +4,14 @@ import { MAX_TODO_FILES, isImageFile, todoFileUrl } from '../../lib/todoFiles'
 
 // One file on a task: a saved entry ({ path | data, … }) or one still waiting to
 // be uploaded ({ blob, … }). Opens in a new tab.
-function FileTile({ item, onRemove, disabled, t }) {
+function FileTile({ item, onRemove, disabled, urlOf, t }) {
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let alive = true
-    todoFileUrl(item).then((u) => alive && setUrl(u)).catch(() => alive && setFailed(true))
+    urlOf(item).then((u) => alive && setUrl(u)).catch(() => alive && setFailed(true))
     return () => { alive = false }
-  }, [item])
+  }, [item, urlOf])
   // Browsers refuse to open a data: link in a new tab, so those are handed over as a blob: link.
   const open = async (e) => {
     if (!url.startsWith('data:')) return
@@ -39,12 +39,13 @@ function FileTile({ item, onRemove, disabled, t }) {
 /**
  * Tiles plus an "add" tile. Files can be picked, dropped on it, or pasted
  * (Ctrl+V straight after taking a screenshot) while it is on screen.
- * `readOnly` shows the tiles alone, to open.
+ * `readOnly` shows the tiles alone, to open. The Incidents page uses the same tiles with
+ * its own bucket (`urlOf`) and its own line about who can see the files (`hint`).
  * @param {Array} items            saved entries and / or prepared files
  * @param {(files: File[]) => void} onAdd
  * @param {(index: number) => void} onRemove
  */
-export default function TodoFiles({ items, onAdd, onRemove, busy = false, readOnly = false, t }) {
+export default function TodoFiles({ items, onAdd, onRemove, busy = false, readOnly = false, urlOf = todoFileUrl, hint, t }) {
   const input = useRef(null)
   const [over, setOver] = useState(false)
   const full = items.length >= MAX_TODO_FILES
@@ -68,7 +69,7 @@ export default function TodoFiles({ items, onAdd, onRemove, busy = false, readOn
   }, [readOnly])
 
   if (readOnly) {
-    return <div className="flex flex-wrap gap-2.5">{items.map((it, i) => <FileTile key={it.path || `${it.added_at}-${i}`} item={it} t={t} />)}</div>
+    return <div className="flex flex-wrap gap-2.5">{items.map((it, i) => <FileTile key={it.path || `${it.added_at}-${i}`} item={it} urlOf={urlOf} t={t} />)}</div>
   }
   return (
     <div
@@ -76,7 +77,7 @@ export default function TodoFiles({ items, onAdd, onRemove, busy = false, readOn
       onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files) }}
       className={`rounded-xl border border-dashed p-2.5 transition-colors ${over ? 'border-pra-blue bg-sky-50' : 'border-slate-300'}`}>
       <div className="flex flex-wrap items-center gap-2.5">
-        {items.map((it, i) => <FileTile key={it.path || `${it.added_at}-${i}`} item={it} disabled={busy} onRemove={onRemove ? () => onRemove(i) : null} t={t} />)}
+        {items.map((it, i) => <FileTile key={it.path || `${it.added_at}-${i}`} item={it} disabled={busy} urlOf={urlOf} onRemove={onRemove ? () => onRemove(i) : null} t={t} />)}
         {!full && (
           <button type="button" disabled={busy} onClick={() => input.current?.click()}
             className="flex h-24 w-24 flex-none flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-pra-blue hover:bg-sky-50 disabled:opacity-50">
@@ -84,7 +85,7 @@ export default function TodoFiles({ items, onAdd, onRemove, busy = false, readOn
             {busy ? t('saving') : t('proofAdd')}
           </button>
         )}
-        <p className="min-w-[180px] flex-1 text-xs text-slate-500">{t('tdFilesHint', { n: MAX_TODO_FILES })}</p>
+        <p className="min-w-[180px] flex-1 text-xs text-slate-500">{hint || t('tdFilesHint', { n: MAX_TODO_FILES })}</p>
       </div>
       <input ref={input} type="file" multiple className="hidden" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
     </div>

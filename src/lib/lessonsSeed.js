@@ -2,12 +2,35 @@
 // class profiles, and part of the real book catalogue (lessonsSeedSources.js, from
 // pra-triage/lessons/sources.json), so the Lessons page can be tried without the database.
 // The page imports this file only in offline mode. No student names. Runs once per browser; delete
-// localStorage 'pra-admin-lessons-seeded' to seed again.
+// localStorage 'pra-admin-lessons-seeded' to seed again. The books and the requests from the
+// one-screen form (10 November 2026) have their own key, so a browser seeded before gets them too.
+// Page pictures offline: lib/lessonBooks.js draws them for the two Year 7 Science books; the
+// other books show numbered tiles, as a book with no scan does live.
 
 import { db, dbMode } from './db'
+import { bookPagesSource, pageRange } from './lessons'
 import { SEED_SOURCES } from './lessonsSeedSources'
 
 const SEEDED_KEY = 'pra-admin-lessons-seeded'
+const BOOKS_KEY = 'pra-admin-lessons-books-2026-11-10'
+
+// Made up for offline testing only: a Year 7 Science Learner's Book with the same units and
+// section ids as the Workbook and page numbers of its own. The real one comes from the scans.
+function madeUpLearnersBook() {
+  const wb = SEED_SOURCES.find((b) => b.id === 'wb-y7-science')
+  const at = (n) => Math.round(n * 1.6) + 8
+  const span = (p) => (Array.isArray(p) && p[0] ? [at(p[0]), at(p[1]) + 1] : null)
+  return {
+    id: 'lb-y7-science', title: 'Year 7 Science Learner\'s Book', subject: 'science', year_group: 'Year 7', kind: 'learners_book',
+    series: wb.series, pages: 330, page_offset: 2,
+    units: wb.units.map((u) => ({ ...u, pages: span(u.pages), sections: (u.sections || []).map((q) => ({ ...q, pages: span(q.pages) })) })),
+  }
+}
+const pagesIn = (id, section) => {
+  const book = id === 'lb-y7-science' ? madeUpLearnersBook() : SEED_SOURCES.find((b) => b.id === id)
+  for (const u of book.units) for (const q of u.sections || []) if (q.id === section) return { book_id: id, unit: String(u.n), section, pages: pageRange(q.pages[0], q.pages[1]) }
+  return null
+}
 
 const PROFILES = [
   { class_key: 'math:Year 5', profile: { english_level: 'Most around A2; two newer students need key words in Vietnamese', vietnamese_support: true, devices_at_home: 'most', example_name: 'Mr. David', book_ids: ['wb-y5-math', 'lb-y5-math', 'tf-david-y5-math'], notes: 'Likes a short game at the end. Number lines on the board work well.' } },
@@ -19,6 +42,21 @@ const at = (n, h = 9) => { const d = new Date(); d.setDate(d.getDate() + n); d.s
 const DAVID = 'david@pra.edu.vn'
 const KIU = 'kiu@pra.edu.vn'
 const status = (text, n, by = 'triage@pra.edu.vn', name = 'Lesson builder') => ({ at: at(n, 10), by, name, kind: 'status', text })
+
+// Requests made with the one-screen form: book pages, the teacher's own words, a game.
+function formRequests() {
+  const BOWEN = 'bowen@pra.edu.vn'
+  return [
+    { id: '5e550000-0000-4000-8000-000000000008', class_key: 'science:Year 7', teacher_email: BOWEN, created_by: BOWEN, created_at: at(-6), status: 'done', wants: ['slides'],
+      source: bookPagesSource([pagesIn('wb-y7-science', '3.4'), pagesIn('lb-y7-science', '3.4')]),
+      details: { instructions: 'Start from the tide photos of the Thu Bồn river mouth. Keep the reading short and add Vietnamese for the new words.', teach_on: day(-3), length_min: 45 },
+      outputs: { slides: 'https://classroom.pra.edu.vn/y7-science/3.4/', plan: 'https://classroom.pra.edu.vn/y7-science/3.4/plan.pdf' },
+      updates: [status('building', -5), status('ready', -4), status('done', -3, BOWEN, 'Mr. Bowen')], done_at: at(-3) },
+    { id: '5e550000-0000-4000-8000-000000000009', class_key: 'english:Year 5', teacher_email: KIU, created_by: KIU, created_at: at(0, 9), status: 'sent', wants: ['game'],
+      source: bookPagesSource([pagesIn('wb-y5-english', '2.2'), pagesIn('wb-y5-english', '2.3')]),
+      details: { game_type: 'jeopardy', instructions: 'Ôn quantifiers và modal verbs trước bài kiểm tra. Chia 4 đội.', teach_on: day(5), length_min: 20 }, updates: [] },
+  ]
+}
 
 function requests() {
   const first = '5e550000-0000-4000-8000-000000000001'
@@ -52,11 +90,14 @@ function requests() {
 /** Seeds the offline database once. Resolves true when it added anything. */
 export async function seedLessonsOffline() {
   if (dbMode !== 'local') return false
-  try { if (localStorage.getItem(SEEDED_KEY)) return false } catch { return false }
-  const [rows, books, profiles] = await Promise.all([db.lessons.list(), db.lessons.sources.list(), db.lessons.profiles.list()])
-  if (!books.length) await db.lessons.sources.saveMany(SEED_SOURCES)
-  if (!profiles.length) for (const p of PROFILES) await db.lessons.profiles.save({ ...p, updated_by: 'david@pra.edu.vn' })
-  if (!rows.length) for (const r of requests()) await db.lessons.save(r)
-  try { localStorage.setItem(SEEDED_KEY, new Date().toISOString()) } catch { /* ignore */ }
+  let first, books
+  try { first = !localStorage.getItem(SEEDED_KEY); books = !localStorage.getItem(BOOKS_KEY) } catch { return false }
+  if (!first && !books) return false
+  const [rows, profiles] = await Promise.all([db.lessons.list(), db.lessons.profiles.list()])
+  if (books) await db.lessons.sources.saveMany([...SEED_SOURCES, madeUpLearnersBook()])
+  if (first && !profiles.length) for (const p of PROFILES) await db.lessons.profiles.save({ ...p, updated_by: 'david@pra.edu.vn' })
+  if (first && !rows.length) for (const r of requests()) await db.lessons.save(r)
+  if (books) for (const r of formRequests()) if (!rows.some((x) => x.id === r.id)) await db.lessons.save(r)
+  try { localStorage.setItem(SEEDED_KEY, new Date().toISOString()); localStorage.setItem(BOOKS_KEY, new Date().toISOString()) } catch { /* ignore */ }
   return true
 }

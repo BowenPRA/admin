@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { auth } from '../lib/db'
+import { useAuth } from '../lib/AuthContext'
 import { useT } from '../lib/i18n'
-import { Field, TextInput } from '../components/ui'
+import { Field, Spinner, TextInput } from '../components/ui'
 
 export default function Login() {
   const { t } = useT()
+  const { loading, session } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [id, setId] = useState('')
@@ -24,6 +26,10 @@ export default function Login() {
       setErr(ex.message || 'Login failed')
     } finally { setBusy(false) }
   }
+
+  // A saved link ending in #/login reaches this page while the person is already signed in.
+  if (loading) return <Spinner />
+  if (session) return <Navigate to={location.state?.from || '/'} replace />
 
   return (
     <div className="flex min-h-screen items-center justify-center p-6">

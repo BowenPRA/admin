@@ -113,8 +113,8 @@ function GroupHeading({ status, n, office }) {
   )
 }
 
-// Lessons: teachers ask for a lesson for one of their classes and get back slides, a
-// guided review, online practice and printed sheets. Teachers see their classes and
+// Lessons: teachers ask for a lesson (slides for class) or a game for one of their classes,
+// from the book pages and their own words. Teachers see their classes and
 // their own requests; office accounts and head teachers also see the queue.
 export default function Lessons() {
   const { L, lang } = useL()
@@ -128,6 +128,7 @@ export default function Lessons() {
   const [q, setQ] = useState('')
   const [openId, setOpenId] = useState(null)
   const [form, setForm] = useState(null)
+  const [formLocked, setFormLocked] = useState(false) // the class is already chosen (a class card, Next lesson, Edit)
   const [profileFor, setProfileFor] = useState(null)
   const [saving, setSaving] = useState('')
   const [showDone, setShowDone] = useState(false)
@@ -209,13 +210,15 @@ export default function Lessons() {
   }
 
   // For yourself when it is your class (or you are a teacher); else for the class's first teacher.
-  const newFor = (k) => {
+  const newFor = (k, fromCard = false) => {
     const cls = k || classes[0] || ''
+    setFormLocked(fromCard && !!cls)
     const teacher = classes.includes(cls) || !manager ? myEmail : (teachersOf(cls, teachers)[0]?.email || '').toLowerCase()
     setForm(blankRequest(cls, teacher))
   }
   const nextFor = (k) => {
     const last = mine.filter((x) => x.class_key === k && x.status !== 'cancelled').sort(byNewest)[0]
+    setFormLocked(true)
     setForm(last ? nextRequest(last, sources) : blankRequest(k, myEmail))
   }
 
@@ -258,7 +261,7 @@ export default function Lessons() {
   return (
     <div className="space-y-5">
       <PageHeader title={L('Lessons', 'Bài giảng')}
-        subtitle={L('Ask for a lesson for your class. It comes back as slides, a guided review, online practice and printed sheets.', 'Gửi yêu cầu soạn bài cho lớp của thầy cô. Bài soạn gồm slide, phần ôn tập có hướng dẫn, luyện tập trực tuyến và phiếu bài tập in.')}>
+        subtitle={L('Ask for a lesson or a game for your class, from the book pages and a few words of your own.', 'Gửi yêu cầu soạn bài giảng hoặc trò chơi cho lớp của thầy cô, dựa trên trang sách và vài dòng hướng dẫn của thầy cô.')}>
         {loginClasses.length > 0 && <button type="button" className="btn-secondary" onClick={() => setLoginsFor({ classKey: '' })}><KeyRound size={16} /> {L('Student logins', 'Tài khoản học viên')}</button>}
         <button type="button" className="btn-primary" disabled={!!state.error} onClick={() => newFor(view === 'classes' ? ([...mine].sort(byNewest)[0]?.class_key || cardClasses[0] || classes[0]) : '')}><Plus size={16} /> {L('New request', 'Yêu cầu mới')}</button>
       </PageHeader>
@@ -276,7 +279,7 @@ export default function Lessons() {
         <>
           {!state.error && mine.length === 0 && (
             <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[15px] text-sky-900">
-              <p>{L('Pick a class and press New request. Say what the lesson is about: a book and its pages, your own files, or a topic.', 'Chọn lớp rồi bấm Yêu cầu mới. Ghi bài học về nội dung gì: sách và số trang, tệp của thầy cô, hoặc một chủ đề.')}</p>
+              <p>{L('Press New request on a class. Pick the book pages the lesson is from and say in a few words what you want.', 'Bấm Yêu cầu mới ở một lớp. Chọn các trang sách của bài học và ghi vài dòng về điều thầy cô muốn.')}</p>
               <p className="mt-1">{L('When the lesson is built it comes back here and by email. Look it over, then approve it or ask for changes.', 'Khi bài soạn xong, thầy cô sẽ thấy ở trang này và nhận email. Thầy cô xem lại, rồi duyệt hoặc yêu cầu sửa.')}</p>
             </div>
           )}
@@ -288,7 +291,7 @@ export default function Lessons() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {cardClasses.map((k) => (
               <ClassCard key={k} classKey={k} rows={mine.filter((x) => x.class_key === k)} profile={profileOf(k)} sources={sources}
-                onNew={() => newFor(k)} onNext={() => nextFor(k)} onProfile={() => setProfileFor(k)} onOpen={(x) => setOpenId(x.id)} onLogins={() => setLoginsFor({ classKey: k })} />
+                onNew={() => newFor(k, true)} onNext={() => nextFor(k)} onProfile={() => setProfileFor(k)} onOpen={(x) => setOpenId(x.id)} onLogins={() => setLoginsFor({ classKey: k })} />
             ))}
           </div>
           {quietClasses.length > 0 && (
@@ -302,7 +305,7 @@ export default function Lessons() {
                       <span className={`flex h-8 w-8 flex-none items-center justify-center rounded-lg ${lookOf(k).tone}`}><Icon size={16} /></span>
                       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-slate-800">{className(k, lang)}</span>
                       <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setProfileFor(k)} title={L('About this class', 'Về lớp này')}><Users size={14} /></button>
-                      <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={() => newFor(k)}><Plus size={13} /> {L('New request', 'Yêu cầu mới')}</button>
+                      <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={() => newFor(k, true)}><Plus size={13} /> {L('New request', 'Yêu cầu mới')}</button>
                     </li>
                   )
                 })}
@@ -364,13 +367,13 @@ export default function Lessons() {
       {shown && !form && (
         <RequestView key={shown.id} value={shown} me={me} manager={manager} teachers={teachers} sources={sources} profile={profileOf(shown.class_key)}
           canDelete={canDeleteRequest(shown, me)} saving={saving === shown.id}
-          onClose={closeView} onEdit={() => setForm(shown)}
+          onClose={closeView} onEdit={() => { setFormLocked(true); setForm(shown) }}
           onStatus={(s) => changeStatus(shown, s)} onNote={(text, kind) => addNote(shown, text, kind)}
           onOutputs={(o) => saveOutputs(shown, o)} onDelete={remove}
           onProfile={() => setProfileFor(shown.class_key)} />
       )}
       {form && (
-        <RequestForm key={form.id || 'new'} value={form} classes={formClasses} teachers={teachers} sources={sources} profiles={profiles} me={me} manager={manager}
+        <RequestForm key={form.id || 'new'} value={form} classes={formClasses} teachers={teachers} sources={sources} profiles={profiles} me={me} manager={manager} classLocked={formLocked}
           onClose={() => setForm(null)} onSave={saveRequest} />
       )}
       {profileFor && (

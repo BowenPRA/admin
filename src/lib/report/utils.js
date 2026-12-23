@@ -1,5 +1,5 @@
 import { genId } from '../db'
-import { TEXT_LIMITS, TEXT_MINIMUMS, NAME_LEADS } from './defaults'
+import { TEXT_LIMITS, TEXT_MINIMUMS, NAME_LEADS, PERIODS } from './defaults'
 import { legalFirstName } from '../names'
 import { classForYearGroup } from '../schedule'
 import { partialFrom } from '../studentRecords'
@@ -598,8 +598,12 @@ export function currentPeriod(settings) {
   const d = new Date()
   const t = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const ps = settings?.periods || []
+  // A period that has ended stays current until its reports go out (on that day too), even
+  // once the next period has started. Settings saved before `reports` existed take the default.
+  const reportsDay = (p) => p.reports || PERIODS.find((x) => Number(x.index) === Number(p.index))?.reports || ''
+  const finishing = [...ps].reverse().find((p) => p.end && p.end < t && t <= reportsDay(p))
   // Between two periods it is still the one that just ended (its reports are
   // being finished), not the next one. Before the year starts, the first.
   const ended = [...ps].reverse().find((p) => p.end && p.end < t)
-  return ps.find((p) => p.start <= t && t <= p.end) || ended || ps.find((p) => t < p.start) || ps[ps.length - 1] || null
+  return finishing || ps.find((p) => p.start <= t && t <= p.end) || ended || ps.find((p) => t < p.start) || ps[ps.length - 1] || null
 }

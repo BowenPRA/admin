@@ -144,7 +144,9 @@ export function Modal({ open, onClose, title, subtitle, children, wide = false, 
             <h3 className="text-lg font-bold leading-tight text-slate-800">{title}</h3>
             {subtitle && <div className="mt-0.5 text-xs text-slate-500">{subtitle}</div>}
           </div>
-          <button className="btn-ghost -mr-2 px-2" onClick={onClose} aria-label="Close"><X size={18} /></button>
+          {/* type="button": a window opened inside a form (the document viewer in the student window)
+              would otherwise submit that form when closed: the student was saved and their window shut. */}
+          <button type="button" className="btn-ghost -mr-2 px-2" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">{children}</div>
         {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">{footer}</div>}

@@ -137,16 +137,17 @@ Files are kept in "buckets". The app opens a private file through a link that la
 - **The mailer in admin@** has no account. With its key it may ask what is due and say how sending went, and nothing else. Nobody writes to the outbox directly: the forms add to it by themselves, and scheduling, approving and cancelling go through their own functions. Only Head and Super Admin accounts (Seth and Bowen) may approve a newsletter.
 - A delete the database refuses is reported by the app, never silently ignored.
 
-### The two keys
+### The keys
 
 | Key | What it can do | Where it is |
 |---|---|---|
 | The **publishable** key | Lets the app talk to the database at all. Everything it can reach is limited by the rules above. | In the `.env` file and built into the public site. This is by design. |
 | The **secret** key | Bypasses every rule. Used by the scripts that make staff logins, upload photos and renew the triage account. | Supabase → **Project Settings** → **API Keys**. Never saved on the laptop, never in the code. |
+| The **backup** key | A second secret key, named `laptop_backup`, with the same power. Only the file copy uses it (see [Backups](#/handbook/behind?s=backups)). | Saved encrypted on the laptop, readable only by Bowen's Windows user, since 27 October 2026. Deleting it in Supabase stops the file copy and nothing else. |
 
-> **Rule:** the secret key is typed only by the admin, into the script that asks for it. Claude never types it, never sees it, and never asks for it in a chat. If a script needs it, Claude gives you the command and you run it.
+> **Rule:** the secret key and the backup key are typed only by the admin, into the script that asks for them. Claude never types them, never sees them, and never asks for them in a chat. If a script needs one, Claude gives you the command and you run it.
 
-The **database password** is a third secret, with the same power as the secret key. Only the database copy uses it (see [Backups](#/handbook/behind?s=backups)), and the same rule applies.
+The **database password** is another secret with the same power. The database copy uses it, and the file copy uses it to read the list of files (see [Backups](#/handbook/behind?s=backups)). The same rule applies.
 
 ## Changing the database
 
@@ -233,7 +234,7 @@ The accounts behind the triage are listed in [The inbox and the triage](#/handbo
 
 ### The database copy
 
-Since 27 October 2026 a script on the laptop makes a full copy of the database: every table, every login and the database's own rules. It does not copy the files in the storage buckets (photos, proof of payment, documents). The folder export below has some of those.
+Since 27 October 2026 a script on the laptop makes a full copy of the database: every table, every login and the database's own rules. It does not copy the files in the storage buckets (photos, proof of payment, documents); [the file copy](#/handbook/behind?s=the-file-copy) below does.
 
 To make an extra copy by hand, for example before a big change, run this in PowerShell:
 
@@ -242,7 +243,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\sbowe\admin\script
 ```
 
 - Each copy is one file, `the-current-<date>-<time>.dump`, in `C:\Users\sbowe\PRA Backups\Database`. The first, on 27 October 2026, was 2.2 MB and took under a minute. The script checks that the file can be read back and writes one line per run in `backup-log.txt` in the same folder.
-- **It runs by itself every day at 12:00** (Task Scheduler → **PRA** → **The Current database backup**, since 27 October 2026). If the laptop was off or asleep at noon, it runs as soon as it is back on. It needs you signed in to Windows. A day with no line in the log, or a line starting FAILED, means it did not make a copy.
+- **It runs by itself every day at 12:00** (Task Scheduler → **PRA** → **The Current database backup**, since 27 October 2026). If the laptop was off or asleep at noon, it runs as soon as it is back on. If the network is not up yet ("could not translate host name"), it tries again every minute for five minutes (since 12 November 2026). It needs you signed in to Windows. A day with no line in the log, or a line starting FAILED, means it did not make a copy.
 - Every copy is kept (Bowen, 27 October 2026), about 800 MB a year at today's size. To keep only the newest ones, add ` -Keep 30` to the task's arguments; deleting old copies is a decision to make later.
 - The folder is on the laptop only and is not synced (Bowen's choice, 27 October 2026). Copy the newest file to an external disk now and then, or the copies are lost along with the laptop.
 - A copy holds every child's details, the parents' contacts, every invoice and the staff logins (with passwords scrambled). Treat it like the roster: never email it, never put it in a shared folder or a repository.
@@ -259,6 +260,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\sbowe\admin\script
 
 Supabase never shows the database password; it can only be reset, on the database settings page (`https://supabase.com/dashboard/project/gpfycuxltrjeeyxnnktu/database/settings`) → **Reset database password**. Nothing else uses it, so a reset breaks nothing. Keep the new one with the other PRA logins. After several wrong passwords Supabase blocks the computer for a while; **Network Bans** on the same page lifts it. The script saves the password encrypted, readable only by that Windows user, in `%APPDATA%\PRA\the-current-database.json`.
 
+### The file copy
+
+Since 27 October 2026 a second script copies every file in [the storage buckets](#/handbook/behind?s=the-storage-buckets) to the laptop: event photos, newsletter photos and PDFs, student portraits, proof of payment, enrollment documents and files attached to tasks. To run it by hand:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\sbowe\admin\scripts\backup-files.ps1"
+```
+
+- The files go to `C:\Users\sbowe\PRA Backups\Files`, one folder per bucket, under the names they have in Supabase. The first run, on 27 October 2026, copied 855 files (254 MB, three quarters of it event photos) in 27 minutes. A run with nothing new takes a few seconds.
+- Later runs fetch only what is new or changed. Nothing on the laptop is ever deleted: a file deleted in The Current stays in the copy, and when a file is replaced (a new student portrait, for example), the older one stays beside it as `<name>.before-<date>.<ext>`. The folder only grows.
+- The script takes its list of files from the database, through the database copy's saved connection, and checks every file on the list against the folder. It writes one line per bucket in `backup-log.txt` in the same folder, for example `OK      adm-receipts      16 of 16 files`. A line starting FAILED means files are missing; the lines after it name them.
+- **It runs by itself every Monday at 12:10** (Task Scheduler → **PRA** → **The Current file backup**, weekly by Bowen's choice, 27 October 2026). Like the database copy, it runs as soon as the laptop is back on if it missed the time, and needs you signed in to Windows. To copy a big photo event before Monday, run it by hand.
+- The folder is on the laptop only (Bowen's choice, 27 October 2026). It holds children's portraits, the passports and ID cards sent with enrollment forms, and parents' bank transfers. Treat it like the database copy: never email it, never put it in a shared folder or a repository, and copy it to an external disk now and then.
+- A file is never copied straight back into Supabase. To put one back, upload it again where it belongs in The Current, or ask Claude.
+
+> **Ask Claude:** "Read the file copy's backup-log.txt and tell me whether the last run copied every bucket."
+
+**Setting it up on a laptop** (once, after the database copy is set up):
+
+1. In Supabase open the project, then **Project Settings** → **API Keys**. Under **Secret keys** click **New secret key**, name it `laptop_backup` (letters and underscores only, no hyphens), create it and copy it.
+2. Run the command above with ` -SetUp` added at the end and paste the key when asked. Nothing shows as you type. The script tries the key against Supabase and says "Key accepted" or "That key was not accepted", with three tries, then saves it encrypted, readable only by that Windows user, in `%APPDATA%\PRA\the-current-files.json`.
+3. Run the command without ` -SetUp` and check that it ends with "Done".
+
+If the log says "Supabase refused the saved key", the `laptop_backup` key was deleted: make a new one and run step 2 again. If the laptop is lost, delete that key in Supabase; nothing else uses it.
+
 ### The copies you make in The Current
 
 | What | How | What it covers |
@@ -270,7 +296,7 @@ Supabase never shows the database password; it can only be reset, on the databas
 
 - Bowen's export folder was `C:\Users\bowen\Desktop\PRA Admin` (2 October 2026), synced by Google Drive for desktop.
 - None of these copies the registers, the tasks, the report settings, the photo tab or the newsletter. The database copy above has all of those, but no files.
-- No copy, the database copy included, has the files in adm-event-photos, adm-newsletter, newsletter or adm-todo.
+- Only the file copy above has the files in adm-event-photos, adm-newsletter, newsletter and adm-todo.
 - Run the folder export at least at the end of every quarter, after reports are published and invoices sent. The database copy runs by itself.
 - The code is backed up on GitHub only once it is pushed. Uncommitted work exists only on the laptop.
 - The `private` folder, the `.env` file, the photo library and Claude's memory notes exist only on the laptop. Copy them to the shared drive or an external disk regularly.
@@ -311,7 +337,7 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
   - It cannot sign a photo off, choose one for the website, change a posted post or delete anything. The database enforces this through `supabase/updates-2026-12-01-photos-routine.sql`. <!-- allow -->
 - **In the cloud:** the login is four variables of the "PRA photos" environment (PRA_CURRENT_URL, PRA_CURRENT_KEY, PRA_PHOTOS_EMAIL, PRA_PHOTOS_PASSWORD). A new password from the script must be pasted there too.
 - **On the laptop:** the login is `.the-current-photos.json` in the repository folder; git ignores it.
-- **Status:** built and tested against a copy of the database on 1 December 2026. On 2 December 2026 the SQL was run, the login made and the "PRA photos" environment set up (on the same Claude account as the triage); the routine does not exist yet.
+- **Status:** built and tested against a copy of the database on 1 December 2026. On 2 December 2026 the SQL was run, the login made, the "PRA photos" environment set up on admin@palmriveracademy.edu.vn's Claude account, and The Current's side deployed. The scheduled task "PRA photo routine" was made the same day on that account (claude.ai/code/routines, weekdays 10:00 and 15:00, no connectors); the Claude GitHub app on BowenPRA was given access to BowenPRA/photos for it. A new repository always needs adding there (github.com/settings/installations → Claude → Configure).
 
 ### The newsletter routine
 
@@ -343,6 +369,7 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
 
 - A Google Apps Script named **The Current mailer**, in the admin@palmriveracademy.edu.vn account at https://script.google.com. Every five minutes it asks the database what is due, sends it with Gmail from admin@, and reports back. It uses no Claude, no laptop and no GitHub. Built on 22 October 2026; the database file is `supabase/updates-2026-10-22-mail.sql`.
 - The code is `scripts/mailer/the-current-mailer.gs`; the copy that runs is the one pasted into Apps Script. Installing, pausing (`PAUSED`), sending as admin@pra.edu.vn (`FROM`) and making a new key are in `scripts/mailer/README.md`.
+- Changed on 3 November 2026: archiving a sent newsletter in admin@ is now in its own step, so an error there can no longer mark a sent email as failed and send it again. The new copy needs pasting into Apps Script (open the project, select everything in `Code.gs`, paste the whole file, Ctrl+S); until then the old copy runs.
 - Its three settings are **Script Properties** in the project: the database address, the public key, and the mailer's own key (`MAILER_KEY`, printed by the SQL file). The mailer's key is private.
 - **Is it running?** **Office** → **Emails** → **Outbox** says when it last checked in. Office accounts also see a line on Home when emails are waiting and it has not checked in for 20 minutes.
 - Nothing is ever sent twice by itself. If a run took an email and never reported, the email shows "Sending did not finish": look in admin@'s Sent before **Send again**.

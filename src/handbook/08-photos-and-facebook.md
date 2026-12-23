@@ -264,7 +264,7 @@ The staff cards on the website's About page are made by a script in the website 
 - **The Current's private storage** (the bucket adm-event-photos) holds only photos still under review. An event of 20 photos with four looks takes about 48 MB; the Mid-Autumn package was 111 MB. The database plan's storage is small (see [Behind the scenes](#/handbook/behind)), so:
   - **Finish event** on the Website view's storage card keeps the chosen look of each photo and deletes the other looks. Uploading the event again brings them back.
   - **Free the storage** after the website is live deletes the private copies of the photos that moved.
-  - **Remove event** deletes the event, its photos and its posts from The Current. It refuses while any photo is on the website.
+  - **Remove event** deletes the event, its photos and its posts from The Current. It refuses while any photo is on the website. A post still scheduled on Facebook is taken off Facebook first (the confirm box says how many); if Facebook refuses, nothing is removed (since 3 November 2026).
 - **The database** holds the events, photos and posts tables: scores, tags, captions, sign-offs, website state, Facebook results.
 - **The shared drive** keeps every original.
 

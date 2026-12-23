@@ -27,12 +27,14 @@ This chapter lists what is fragile, what is unfinished and what is waiting for a
 
 ### The database has no backups
 
-- **Found:** 29 September 2026. **Status on 27 October 2026:** partly closed. The laptop now makes a full copy of the database every day; Supabase itself still keeps none.
+- **Found:** 29 September 2026. **Status on 27 October 2026:** partly closed. The laptop now copies the database every day and every stored file; Supabase itself still keeps nothing.
 - The Current's database is Supabase on the free plan: no backups, 1 GB for files (about twenty photo events), 500 MB for data, and the project pauses after a week with no use.
-- The database copy (since 27 October 2026, see [Backups](#/handbook/behind?s=backups)) has every table and login but no files. It runs every day at 12:00 while someone is signed in to the laptop, and the copies stay on the laptop.
-- The folder export, which only the super admin can run, holds invoices, proof of payment, progress reports, enrollment documents (since 5 October 2026) and two spreadsheets. Nothing copies event photos, newsletter photos or files attached to tasks.
+- The database copy (since 27 October 2026, see [Backups](#/handbook/behind?s=backups)) has every table and login but no files. It runs every day at 12:00 while someone is signed in to the laptop.
+- The file copy (since 27 October 2026, same section) has every file in the storage buckets: photos, proof of payment, enrollment documents, files attached to tasks. It runs every Monday at 12:10, so a file added since the last Monday has no copy yet.
+- Both copies are on the laptop only. A lost or broken laptop loses them, unless they have been copied to an external disk.
+- The folder export, which only the super admin can run, holds invoices, proof of payment, progress reports, enrollment documents (since 5 October 2026) and two spreadsheets.
 - **Plan:** Supabase Pro at USD 25 a month (daily backups kept for 7 days, never pauses). An email to Seth and Hien proposing it was drafted on 2 October 2026 (To-Do #40), with a storage figure still to fill in. It had not been sent (not checked since 15 October 2026).
-- **Until then:** run the folder export after every invoice batch and every report period, and look at the database copy's `backup-log.txt` now and then. See [Behind the scenes](#/handbook/behind?s=backups).
+- **Until then:** run the folder export after every invoice batch and every report period, and look at the two `backup-log.txt` files (database and files) now and then. See [Behind the scenes](#/handbook/behind?s=backups).
 
 ### Anyone can create a login
 
@@ -116,7 +118,7 @@ A database change is an SQL file that a person runs in Supabase (**SQL Editor** 
 | 29 September 2026 | A Facebook column on posts | Not run on 29 September; the Facebook function was redeployed on 1 October, so it may have run since |
 | 1 October 2026 | Receipt numbers made unique | Unconfirmed |
 | 1 October 2026 | Who may delete a To-Do task | Unknown on 5 October |
-| 2 October 2026 | Master Minds on Year 1 and Mr. Chiến for Movement (or three clicks on the live site instead) | Unconfirmed |
+| 2 October 2026 | Master Minds on Year 1 and Mr. Chiến for Movement (or three clicks on the live site instead) | Done: Mr. Chiến's row was in; Mr. Seth's Master Minds link was missing (Global reports printed Master Minds as its own row) and was added on 19 November 2026 |
 | 8 October 2026 | Bowen's Year 7 Quarter 1 Science and Maths comments, two files | Unconfirmed; five students' comments and one Maths score still to write |
 | 16 October 2026 | The first Quarter 2 newsletters, English and Vietnamese, two files | Handed over on 16 October |
 | 22 October 2026 | Emails after website forms and scheduled newsletters (the outbox) | Handed over on 22 October, with the mailer to install in admin@ (`scripts/mailer/README.md`) |
@@ -272,7 +274,7 @@ Do not "fix" these.
 - **The handbook is in English only.** The page title and buttons follow the EN/VI switch; the chapters do not.
 - **A(T) counts as an absence.** A traveling student is still absent for attendance (Bowen, 1 October 2026).
 - **Late counts as attended.**
-- **The current report period stays on the quarter that ended** during the break between quarters, so reports can still be finished.
+- **The current report period stays on the quarter that ended** until its reports go out (the date in Report settings), even once the next quarter has started, so reports can still be finished.
 - **Only students on the 2026-2027 enrolled roster get the reduced Quarter 4.** New and returning students pay a full Quarter 4.
 - **Students are listed priciest first on an invoice**, so the sibling discount lands on the cheapest child.
 

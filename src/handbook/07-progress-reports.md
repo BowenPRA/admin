@@ -180,14 +180,15 @@ Quarter 1, 2026-2027: Mr. David's comments came by email to admin@ on 23 October
 
 ## Quarters and the report period
 
-| Quarter | From | To |
-|---|---|---|
-| Quarter 1 | 4 August 2026 | 8 October 2026 |
-| Quarter 2 | 15 October 2026 | 17 December 2026 |
-| Quarter 3 | 5 January 2027 | 24 March 2027 |
-| Quarter 4 | 29 March 2027 | 4 June 2027 |
+| Quarter | From | To | Reports go out |
+|---|---|---|---|
+| Quarter 1 | 4 August 2026 | 8 October 2026 | 23 October 2026 |
+| Quarter 2 | 15 October 2026 | 17 December 2026 | 15 January 2027 |
+| Quarter 3 | 5 January 2027 | 24 March 2027 | 9 April 2027 |
+| Quarter 4 | 29 March 2027 | 4 June 2027 | 3 June 2027 |
 
 - These are the 2026-2027 report periods, kept in Report settings. The app picks the current period from today's date.
+- A quarter that has ended stays the current period until its reports go out, that day included, even once the next quarter has started: Quarter 2 stays current until 15 January 2027, ten days into Quarter 3, so teachers still see the Quarter 2 work they have left (since 3 November 2026; before then the app moved on when the next quarter started). The date is **Reports go out** beside each period in Report settings.
 - The Home page counts "report parts left this quarter" and lists **Your reports** for that period. The Reports page opens on it, shows its dates on the right, and the buttons **Quarter 1** to **Quarter 4** switch between periods.
 - A new academic year needs new periods; [The year at PRA](#/handbook/the-year) has the order of work.
 
@@ -379,7 +380,7 @@ Claude can shape a comment from notes. Claude cannot sign in to The Current, so 
 
 - The file name holds the student's name, the quarter, the academic year and the language.
 - The photo is the student record's "Photo for progress reports", cropped to a circle.
-- The signatures are the ones saved under **Setup** → **Signatures**: the homeroom teacher's (from the Schedule) and the Head of Academy's, each matched by title and name ("Mr. Caleb", "Ms. Thắm N"). They print above the signature line, with the typed name and role below it, redrawn a little bolder in dark ink so they read as pen on paper. Someone without a saved signature gets the typed name only. Office accounts and head teachers can read every signature, so their PDFs show both; a teacher can read only their own, so a teacher's preview shows only theirs. A new signature reaches the PDFs within about five minutes.
+- The signatures are the ones saved under **Setup** → **Signatures**: the homeroom teacher's (from the Schedule) and the Head of Academy's, each matched by title and name ("Mr. Caleb", "Ms. Thắm N"). They print above the signature line, with the typed name and role below it, redrawn a little bolder in dark ink so they read as pen on paper. Someone without a saved signature gets the typed name only. Office accounts and head teachers can read every signature, so their PDFs show both; a teacher can read only their own, so a teacher's preview shows only theirs. A new signature reaches the PDFs within about five minutes. If the signatures cannot be read (a dropped connection), the app tries again; failing that, it uses the copy it read a few minutes before, and with none the PDF is not made and a message says to try again (since 3 November 2026; before then such PDFs printed blank signature lines without a word).
 
 > **Rule:** a report never spills onto a second page. If one ever does, it is a fault in the layout. Ask Claude to fix it, and to test every template with every box at its limit in both languages before deploying.
 
@@ -461,4 +462,4 @@ Bowen asked on 23 October 2026, the day the English reports went out, for every 
 | "Permission denied" or reports will not save at all | A database file has not been run, or a rule is missing | See [Behind the scenes](#/handbook/behind) |
 | A report was deleted | Deleting a report deletes all its parts. There is no undo. | Create that student's report again and rewrite it |
 
-> **Careful:** two database files for reports are not confirmed as run on the live database: the Early Years teacher links of 21 September 2026 and Master Minds with Mr. Chiến's Movement of 2 October 2026. Each has a click-through alternative on the Teachers and Reports pages. [Known problems and open items](#/handbook/open) keeps the list.
+> **Careful:** one database file for reports is not confirmed as run on the live database: the Early Years teacher links of 21 September 2026. It has a click-through alternative on the Teachers page. (Master Minds with Mr. Chiến's Movement of 2 October 2026 is done: Mr. Seth's Master Minds link was added on 19 November 2026.) [Known problems and open items](#/handbook/open) keeps the list.

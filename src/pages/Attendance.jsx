@@ -79,7 +79,7 @@ function TakeAttendance({ students: register, groups }) {
   const toast = useToast()
   const { displayName } = useAuth()
   const { travel: trips } = useData()
-  const [date, setDate] = useState(() => { const d = todayIso(); return isWeekend(d) ? shiftSchoolDay(d, -1) : d })
+  const [date, setDateState] = useState(() => { const d = todayIso(); return isWeekend(d) ? shiftSchoolDay(d, -1) : d })
   // Remember the last year group on this device, so a teacher reopening the app lands on their class.
   const [group, setGroupState] = useState(() => { try { return localStorage.getItem(GROUP_KEY) || groups[0] } catch { return groups[0] } })
   const setGroup = (g) => { setGroupState(g); try { localStorage.setItem(GROUP_KEY, g) } catch { /* ignore */ } }
@@ -92,6 +92,13 @@ function TakeAttendance({ students: register, groups }) {
   const [noteOpen, setNoteOpen] = useState({})
   const [noteDraft, setNoteDraft] = useState({})
   const [tripOpen, setTripOpen] = useState({}) // student_id -> the trip boxes are showing
+  // Notes and trip boxes belong to one day: a note typed on Monday must not show, or be saved, on Tuesday.
+  // (A note being typed is saved on its way out: the box loses focus before the day changes.)
+  const setDate = (d) => {
+    if (d === date) return
+    setDateState(d)
+    setNoteOpen({}); setNoteDraft({}); setTripOpen({})
+  }
   const activeGroup = groups.includes(group) ? group : groups[0]
   // After a student's expected end date they are not expected: listed last, not counted
   // as unmarked, not marked by "Mark everyone else present". They can still be marked.

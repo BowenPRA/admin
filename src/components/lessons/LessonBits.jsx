@@ -1,9 +1,10 @@
-import { BookOpen, CalendarDays, ExternalLink, Gamepad2, Link2, ListChecks, MonitorPlay, PencilRuler, Presentation, Printer } from 'lucide-react'
+import { CalendarDays, ExternalLink, Gamepad2, Link2, ListChecks, MonitorPlay, PencilRuler, Presentation, Printer } from 'lucide-react'
 import { fmtDay } from '../../lib/leads'
 import {
-  DEVICES, KINDS, OUTPUTS, WANT_ICON, dayText, homeworkText, dayTone, statusLabel, statusOf, useL, wantOf,
+  DEVICES, OUTPUTS, WANT_ICON, bookPagesOf, dayText, gameTypeText, homeworkText, dayTone, statusLabel, statusOf, useL, wantOf,
 } from '../../lib/lessons'
 import { Avatar } from '../ui'
+import { PageStrip } from './BookPicker'
 
 const OUTPUT_ICON = { slides: Presentation, plan: Printer, review: ListChecks, practice: MonitorPlay, worksheet: PencilRuler, game: Gamepad2 }
 
@@ -70,32 +71,18 @@ export function OutputButtons({ outputs }) {
 
 // How the class is getting on with the online parts (PRA Learn) is components/learn/LearnResults.jsx.
 
-/** The book, pages, topic and links the request is based on. */
+/**
+ * The book pages, topic and links the request is based on. Book pages show as small pictures
+ * (PageStrip), from source.book_pages or an older request's single book_id / unit / pages.
+ */
 export function SourceSummary({ source, sources }) {
-  const { L, lang } = useL()
   const s = source || {}
-  const book = sources.find((b) => b.id === s.book_id)
-  const unit = book?.units?.find((u) => String(u.n) === String(s.unit))
-  const sec = unit?.sections?.find((q) => String(q.id) === String(s.section))
+  const picks = bookPagesOf(s)
   const links = (s.links || []).filter(Boolean)
-  if (!s.book_id && !s.topic && !links.length) return null
+  if (!picks.length && !s.topic && !links.length) return null
   return (
     <div className="space-y-2.5">
-      {s.book_id && (
-        <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-sky-100 text-sky-700"><BookOpen size={16} /></span>
-          <div className="min-w-0 text-[15px] text-slate-900">
-            <div className="font-semibold">{book?.title || s.book_id}{book?.kind && <span className="ml-1.5 text-xs font-normal text-slate-500">{(KINDS[book.kind] || KINDS.other)[lang === 'vi' ? 1 : 0]}</span>}</div>
-            {(s.unit || s.section) && (
-              <div className="text-sm text-slate-700">
-                {s.unit && <span>{L('Unit', 'Chương')} {s.unit}{unit?.title ? `: ${unit.title}` : ''}</span>}
-                {s.section && <span>{s.unit ? ' · ' : ''}{s.section}{sec?.title ? ` ${sec.title}` : ''}</span>}
-              </div>
-            )}
-            {s.pages && <div className="text-sm text-slate-600">{L('Pages', 'Trang')} {s.pages}</div>}
-          </div>
-        </div>
-      )}
+      {picks.length > 0 && <PageStrip picks={picks} sources={sources} />}
       {s.topic && (
         <div className="flex items-start gap-2.5">
           <span className="mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-amber-100 text-amber-700"><PencilRuler size={16} /></span>
@@ -119,8 +106,9 @@ export function DetailsList({ details }) {
   const { L, lang } = useL()
   const d = details || {}
   const rows = [
+    d.game_type && [L('Game', 'Trò chơi'), gameTypeText(d.game_type, lang)],
     d.teach_on && [L('Teaching date', 'Ngày dạy'), fmtDay(d.teach_on, lang)],
-    d.length_min && [L('Lesson length', 'Thời lượng'), L(`${d.length_min} minutes`, `${d.length_min} phút`)],
+    d.length_min && [L('Length', 'Thời lượng'), L(`${d.length_min} minutes`, `${d.length_min} phút`)],
     d.key_words && [L('Key words', 'Từ khóa'), d.key_words],
     d.hard && [L('What the class finds hard', 'Phần lớp thấy khó'), d.hard],
     d.ideas && [L('Ideas to include', 'Ý tưởng muốn có'), d.ideas],

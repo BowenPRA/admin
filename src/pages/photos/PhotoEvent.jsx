@@ -191,7 +191,15 @@ export default function PhotoEvent() {
   const removeAll = async () => {
     const live = await stillPublic(photos)
     if (live.length) { toast.error(t('phRemoveEventOnWebsite', { n: live.length })); return }
-    if (!window.confirm(t('phRemoveEventConfirm', { name: event.name, n: photos.length }))) return
+    // Posts still waiting on Facebook are taken off there first, as for one post: their records go
+    // with the event, and Facebook would publish them anyway. Read again, as another computer may
+    // have scheduled one since this page opened.
+    const waiting = (await db.eventPosts.list(event.id).catch(() => posts)).filter(isScheduled)
+    const ask = t('phRemoveEventConfirm', { name: event.name, n: photos.length }) + (waiting.length ? `\n\n${t('fbEventScheduled', { n: waiting.length })}` : '')
+    if (!window.confirm(ask)) return
+    for (const post of waiting) {
+      try { await cancelScheduled(post) } catch (e) { toast.error(t('fbEventStopped', { error: e.message })); return }
+    }
     try { await removeEvent(event, photos); navigate('/photos') } catch (e) { toast.error(photoError(e).message) }
   }
 

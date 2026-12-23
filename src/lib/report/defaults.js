@@ -359,11 +359,14 @@ export const TEMPLATES = {
   },
 }
 
+// `reports`: the day the period's reports go out to families (Seth's events plan). Until then the
+// period stays the current one, even after the next has started (Quarter 2 reports go out on
+// 15 January, ten days into Quarter 3).
 export const PERIODS = [
-  { index: 1, label: 'Quarter 1', start: '2026-08-04', end: '2026-10-08' },
-  { index: 2, label: 'Quarter 2', start: '2026-10-15', end: '2026-12-17' },
-  { index: 3, label: 'Quarter 3', start: '2027-01-05', end: '2027-03-24' },
-  { index: 4, label: 'Quarter 4', start: '2027-03-29', end: '2027-06-04' },
+  { index: 1, label: 'Quarter 1', start: '2026-08-04', end: '2026-10-08', reports: '2026-10-23' },
+  { index: 2, label: 'Quarter 2', start: '2026-10-15', end: '2026-12-17', reports: '2027-01-15' },
+  { index: 3, label: 'Quarter 3', start: '2027-01-05', end: '2027-03-24', reports: '2027-04-09' },
+  { index: 4, label: 'Quarter 4', start: '2027-03-29', end: '2027-06-04', reports: '2027-06-03' },
 ]
 
 const SETTINGS_VERSION = 21

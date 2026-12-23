@@ -60,13 +60,17 @@ export const statusLabel = (id, lang, office = false) => {
 }
 export const statusHint = (id, lang, office = false) => statusOf(id)[office ? 'office' : 'teacher'][lang === 'vi' ? 1 : 0]
 
-/** What a teacher can ask for. The first three are ticked on a new request. */
+/**
+ * Everything a request can hold in `wants`. The form (10 November 2026) offers only a lesson
+ * (`slides`) or a game (`game`); review, practice and worksheet stay so that older requests
+ * that asked for them still show what they asked for.
+ */
 export const WANTS = [
   { id: 'slides', en: 'Slides for class', vi: 'Slide trình chiếu trên lớp', hint: ['Slides to teach from, with a one-page plan.', 'Slide để dạy trên lớp, kèm giáo án một trang.'] },
   { id: 'review', en: 'Guided review', vi: 'Ôn tập có hướng dẫn', hint: ['Students go back through the slides and answer questions.', 'Học viên xem lại slide và trả lời câu hỏi.'] },
   { id: 'practice', en: 'Online practice / homework', vi: 'Luyện tập trực tuyến / bài tập về nhà', hint: ['Problems like the Workbook\'s, one step at a time, on learn.pra.edu.vn.', 'Bài tập giống Workbook, làm từng bước, trên learn.pra.edu.vn.'] },
   { id: 'worksheet', en: 'Printed worksheet', vi: 'Phiếu bài tập in', hint: ['An A4 sheet to print, with answers for you.', 'Phiếu A4 để in, kèm đáp án cho giáo viên.'] },
-  { id: 'game', en: 'Review game', vi: 'Trò chơi ôn tập', hint: ['A quick game for the whole class.', 'Trò chơi ngắn cho cả lớp.'] },
+  { id: 'game', en: 'Game', vi: 'Trò chơi', hint: ['A game for the whole class.', 'Trò chơi cho cả lớp.'] },
 ]
 /** How much homework, as the form offers it. */
 export const HOMEWORK = [
@@ -80,8 +84,26 @@ export const homeworkText = (id, lang) => { const h = HOMEWORK.find((x) => x.id 
 /** The icon for each of WANTS. */
 export const WANT_ICON = { slides: Presentation, review: ListChecks, practice: MonitorPlay, worksheet: Printer, game: Gamepad2 }
 
-export const DEFAULT_WANTS = ['slides', 'review', 'practice']
+export const DEFAULT_WANTS = ['slides']
 export const wantOf = (id) => WANTS.find((w) => w.id === id)
+
+/** The two things the form offers: a lesson (slides for class) or a game. */
+export const REQUEST_KINDS = [
+  { id: 'lesson', want: 'slides', en: 'Lesson', vi: 'Bài giảng', hint: ['Slides to teach from, with a one-page plan.', 'Slide để dạy trên lớp, kèm giáo án một trang.'] },
+  { id: 'game', want: 'game', en: 'Game', vi: 'Trò chơi', hint: ['A game for the whole class.', 'Trò chơi cho cả lớp.'] },
+]
+/** 'game' when the request asks for a game and not for slides; else 'lesson'. */
+export const kindOf = (wants) => ((wants || []).includes('game') && !(wants || []).includes('slides') ? 'game' : 'lesson')
+
+/** The games a teacher can name. 'any' (the builder picks) is the default. Kept in details.game_type. */
+export const GAME_TYPES = [
+  { id: 'any', en: 'You choose', vi: 'Để người soạn chọn' },
+  { id: 'jeopardy', en: 'Jeopardy', vi: 'Jeopardy' },
+  { id: 'word_wall', en: 'Word Wall', vi: 'Word Wall' },
+  { id: 'which_is', en: 'Which Is…?', vi: 'Which Is…?' },
+  { id: 'around_the_world', en: 'Around the World', vi: 'Around the World' },
+]
+export const gameTypeText = (id, lang) => { const g = GAME_TYPES.find((x) => x.id === id); return g ? (lang === 'vi' ? g.vi : g.en) : id }
 
 /** The links that come back, in the order they are shown, with the button wording. */
 export const OUTPUTS = [
@@ -175,6 +197,111 @@ export function booksFor(classKey, sources = []) {
     .sort((a, b) => Number(a.near) - Number(b.near) || PICKABLE_KINDS.indexOf(a.kind) - PICKABLE_KINDS.indexOf(b.kind) || groupRank(groupsOf(a.year_group)[0]) - groupRank(groupsOf(b.year_group)[0]) || String(a.title).localeCompare(String(b.title)))
 }
 
+/** The books the request form's picker offers: Workbooks and Learner's Books only. */
+export const PICKER_KINDS = ['workbook', 'learners_book']
+
+/**
+ * Books for the request form's picker, each with `tier`: 0 the class's own year and subject,
+ * 1 the same year's other books, 2 the same subject in nearby years (up to two years either
+ * side, nearest first). Only Workbooks and Learner's Books (PICKER_KINDS).
+ */
+export function pickerBooks(classKey, sources = []) {
+  const [subject, group] = splitSubjectKey(classKey)
+  const at = groupRank(group)
+  const away = (s) => {
+    const gs = groupsOf(s.year_group)
+    if (!gs.length) return 99
+    if (gs.includes(group)) return 0
+    return Math.min(...gs.map((g) => Math.abs(groupRank(g) - at)))
+  }
+  return sources
+    .filter((s) => PICKER_KINDS.includes(s.kind) && (s.units || []).length)
+    .map((s) => {
+      const d = away(s)
+      const tier = d === 0 && s.subject === subject ? 0 : d === 0 ? 1 : s.subject === subject && d <= 2 ? 2 : -1
+      return { ...s, tier, away: d }
+    })
+    .filter((s) => s.tier >= 0)
+    .sort((a, b) => a.tier - b.tier || a.away - b.away || subjectName(a.subject).localeCompare(subjectName(b.subject))
+      || groupRank(groupsOf(a.year_group)[0]) - groupRank(groupsOf(b.year_group)[0]) || PICKER_KINDS.indexOf(a.kind) - PICKER_KINDS.indexOf(b.kind) || String(a.title).localeCompare(String(b.title)))
+}
+
+/** Every page from a to b: range(55, 58) -> [55, 56, 57, 58]. At most 80 pages. */
+export const pageRange = (a, b) => {
+  const lo = Math.max(1, Number(a) || 0)
+  const hi = Math.max(lo, Number(b) || lo)
+  return Array.from({ length: Math.min(hi - lo + 1, 80) }, (_, i) => lo + i)
+}
+/** [55, 56, 57, 59] -> '55-57, 59'. */
+export function compactPages(list) {
+  const p = [...new Set((list || []).map(Number).filter((n) => n > 0))].sort((a, b) => a - b)
+  const out = []
+  for (let i = 0; i < p.length; i++) {
+    let j = i
+    while (j + 1 < p.length && p[j + 1] === p[j] + 1) j++
+    out.push(j > i ? `${p[i]}-${p[j]}` : `${p[i]}`)
+    i = j
+  }
+  return out.join(', ')
+}
+/** '44-47, 50' -> [44, 45, 46, 47, 50]. */
+export function parsePages(text) {
+  const out = []
+  for (const part of String(text || '').split(/[,;]/)) {
+    const m = part.match(/(\d+)\s*(?:-|–|—|to)\s*(\d+)/)
+    if (m) out.push(...pageRange(Math.min(m[1], m[2]), Math.max(m[1], m[2])))
+    else { const n = part.match(/\d+/); if (n) out.push(Number(n[0])) }
+  }
+  return [...new Set(out)].sort((a, b) => a - b)
+}
+
+/** The unit and the section of a book, by number and id. */
+export function unitOf(book, unit) { return (book?.units || []).find((u) => String(u.n) === String(unit)) || null }
+export function sectionOf(book, unit, section) { return unitOf(book, unit)?.sections?.find((q) => String(q.id) === String(section)) || null }
+/** The printed pages of a section, or of the whole unit when no section: [first, last], or null. */
+export function pagesOf(book, unit, section) {
+  const p = section ? sectionOf(book, unit, section)?.pages : unitOf(book, unit)?.pages
+  return Array.isArray(p) && p.length && p[0] ? [Number(p[0]), Number(p[1] ?? p[0])] : null
+}
+
+/**
+ * The same year and subject's other book (a Learner's Book for a Workbook, and the other way
+ * round) when it has a section with the same id, or the same unit when no section is given.
+ */
+export function partnerBook(book, unit, section, sources = []) {
+  if (!book || !PICKER_KINDS.includes(book.kind)) return null
+  return sources.find((s) => s.id !== book.id && PICKER_KINDS.includes(s.kind) && s.kind !== book.kind
+    && s.subject === book.subject && String(s.year_group || '') === String(book.year_group || '')
+    && (section ? (s.units || []).some((u) => (u.sections || []).some((q) => String(q.id) === String(section))) : unitOf(s, unit))) || null
+}
+/** The unit of a book that holds this section id. */
+export const unitOfSection = (book, section) => String((book?.units || []).find((u) => (u.sections || []).some((q) => String(q.id) === String(section)))?.n ?? '')
+
+/**
+ * The book pages a request is based on, as a list: [{ book_id, unit, section, pages: [55, 56] }].
+ * Read from source.book_pages (the form since 10 November 2026), or from the older single
+ * book_id / unit / section / pages fields.
+ */
+export function bookPagesOf(source) {
+  const s = source || {}
+  if (Array.isArray(s.book_pages) && s.book_pages.length) {
+    return s.book_pages.filter((p) => p?.book_id).map((p) => ({ book_id: p.book_id, unit: String(p.unit ?? ''), section: String(p.section ?? ''), pages: (p.pages || []).map(Number).filter((n) => n > 0) }))
+  }
+  if (!s.book_id) return []
+  return [{ book_id: s.book_id, unit: String(s.unit ?? ''), section: String(s.section ?? ''), pages: parsePages(s.pages) }]
+}
+
+/**
+ * The source fields for a list of book pages: book_pages itself, and the first one also in
+ * the single book_id / unit / section / pages fields (the builder's script reads those).
+ */
+export function bookPagesSource(picks) {
+  const list = (picks || []).filter((p) => p?.book_id).map((p) => ({ book_id: p.book_id, unit: String(p.unit ?? ''), section: String(p.section ?? ''), pages: [...new Set((p.pages || []).map(Number))].sort((a, b) => a - b) }))
+  if (!list.length) return { book_id: '', unit: '', section: '', pages: '', book_pages: [] }
+  const [first] = list
+  return { book_id: first.book_id, unit: first.unit, section: first.section, pages: compactPages(first.pages), book_pages: list }
+}
+
 export const KINDS = {
   workbook: ['Workbook', 'Workbook'], learners_book: ['Learner\'s Book', 'Learner\'s Book'], teachers_resource: ['Teacher\'s Resource', 'Teacher\'s Resource'],
   answer_key: ['Answers', 'Đáp án'], scheme_of_work: ['Scheme of work', 'Kế hoạch giảng dạy'], framework: ['Curriculum framework', 'Khung chương trình'],
@@ -187,8 +314,8 @@ export { pagesText }
 export function pagesLabel(p, lang = 'en') {
   const t = Array.isArray(p) ? pagesText(p) : String(p || '').trim()
   if (!t) return ''
-  const range = /[-–]/.test(t)
-  return `${lang === 'vi' ? 'tr.' : range ? 'pp.' : 'p.'} ${t.replace(/\s*[-–]\s*/, '–')}`
+  const range = /[-–,]/.test(t)
+  return `${lang === 'vi' ? 'tr.' : range ? 'pp.' : 'p.'} ${t.replace(/\s*[-–]\s*/g, '–')}`
 }
 
 /** Units and sections of a book, flat, in order: [{ unit, section?, label, pages }]. */
@@ -221,6 +348,10 @@ export function requestTitle(x, sources = [], lang = 'en') {
   const unit = book?.units?.find((u) => String(u.n) === String(s.unit))
   const sec = unit?.sections?.find((q) => String(q.id) === String(s.section))
   const vi = lang === 'vi'
+  // Several sections or units (a game often takes more than one): "Unit 3.4, 3.5". A
+  // Learner's Book section with the same id as the Workbook's counts once.
+  const parts = [...new Set(bookPagesOf(s).map((p) => p.section || (p.unit ? `${vi ? 'Chương' : 'Unit'} ${p.unit}` : '')).filter(Boolean))]
+  if (parts.length > 1) return parts.every((p) => /^\d/.test(p)) ? `${vi ? 'Bài' : 'Unit'} ${parts.join(', ')}` : parts.map((p) => (/^\d/.test(p) ? `${vi ? 'Bài' : 'Unit'} ${p}` : p)).join(', ')
   if (s.section) return [`${vi ? 'Bài' : 'Unit'} ${s.section}`, sec?.title].filter(Boolean).join(' ')
   // A topic says more than a unit's name ("Addition and subtraction"), so it comes first.
   if (s.topic) return s.topic
@@ -234,7 +365,7 @@ export function requestTitle(x, sources = [], lang = 'en') {
 /** Whether the request names something to build from: a book, a file, a link or a topic. */
 export const hasSource = (x) => {
   const s = x?.source || {}
-  return !!(s.book_id || String(s.topic || '').trim() || (s.links || []).some((l) => String(l).trim()) || (x?.files || []).length)
+  return !!(s.book_id || (s.book_pages || []).length || String(s.topic || '').trim() || (s.links || []).some((l) => String(l).trim()) || (x?.files || []).length)
 }
 
 export const isOpen = (x) => !['done', 'cancelled'].includes(x?.status)
@@ -300,14 +431,29 @@ export const blankRequest = (classKey = '', teacherEmail = '') => ({
  * book and what they asked for, the next section and its pages, previous_id set.
  */
 export function nextRequest(last, sources = []) {
-  const s = last.source || {}
-  const book = sources.find((b) => b.id === s.book_id)
-  const step = book ? nextStep(book, s.unit, s.section) : null
-  const keep = ['length_min', 'homework_amount'].reduce((o, k) => (last.details?.[k] ? { ...o, [k]: last.details[k] } : o), {})
+  const picks = bookPagesOf(last.source)
+  const main = picks[0]
+  const book = main && sources.find((b) => b.id === main.book_id)
+  const step = book ? nextStep(book, main.unit, main.section) : null
+  const game = kindOf(last.wants) === 'game'
+  const keep = ['length_min', ...(game ? ['game_type'] : [])].reduce((o, k) => (last.details?.[k] ? { ...o, [k]: last.details[k] } : o), {})
+  let source = {}
+  if (step) {
+    const at = (b, unit, section) => { const p = pagesOf(b, unit, section); return p ? pageRange(p[0], p[1]) : [] }
+    const next = [{ book_id: book.id, unit: step.unit, section: step.section, pages: at(book, step.unit, step.section) }]
+    // The other book went with the last section (Workbook and Learner's Book): it goes with the next one too.
+    for (const p of picks.slice(1)) {
+      const other = sources.find((b) => b.id === p.book_id)
+      if (!other || other.id === book.id || next.some((x) => x.book_id === other.id) || String(p.section) !== String(main.section)) continue
+      const unit = step.section ? unitOfSection(other, step.section) : (unitOf(other, step.unit) ? step.unit : '')
+      if (unit) next.push({ book_id: other.id, unit, section: step.section, pages: at(other, unit, step.section) })
+    }
+    source = bookPagesSource(next)
+  } else if (main) source = { book_id: main.book_id }
   return {
     ...blankRequest(last.class_key, last.teacher_email),
-    wants: last.wants?.length ? [...last.wants] : [...DEFAULT_WANTS],
-    source: s.book_id ? { book_id: s.book_id, ...(step ? { unit: step.unit, section: step.section, pages: pagesText(step.pages) } : {}) } : {},
+    wants: [game ? 'game' : 'slides'],
+    source,
     details: keep,
     previous_id: last.id,
   }

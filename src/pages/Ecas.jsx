@@ -627,9 +627,15 @@ function Register({ activity, term, joined: kids, sessions, rows, setRows, awayO
   const toast = useToast()
   const { displayName } = useAuth()
   const today = todayLocal()
-  const [day, setDay] = useState(() => (sessions.includes(startDate) ? startDate : defaultSession(sessions, today)))
+  const [day, setDayState] = useState(() => (sessions.includes(startDate) ? startDate : defaultSession(sessions, today)))
   const [noteOpen, setNoteOpen] = useState({})
   const [noteDraft, setNoteDraft] = useState({})
+  // Notes belong to one session: a note typed for one week must not show, or be saved, on another.
+  const setDay = (d) => {
+    if (d === day) return
+    setDayState(d)
+    setNoteOpen({}); setNoteDraft({})
+  }
 
   if (!sessions.length) return <Empty text={t('ecaNoSessions')} />
   const marks = Object.fromEntries(rows.filter((r) => r.date === day).map((r) => [r.student_id, r]))

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Camera, RotateCcw, Trash2, AlertTriangle, Mail, Phone, ClipboardCheck, Sprout, History, Footprints } from 'lucide-react'
+import { Camera, Crop, RotateCcw, Trash2, AlertTriangle, Mail, Phone, ClipboardCheck, Sprout, History, Footprints } from 'lucide-react'
 import { LEVELS, PROGRAMS } from '../../lib/fees'
 import { suggestClass } from '../../lib/placement'
 import { guessFirstName } from '../../lib/names'
-import { resizeImage, photoSrc } from '../../lib/report/photo'
+import { photoSrc } from '../../lib/report/photo'
 import { nextStudentCode, codeTakenBy, normalizeCode } from '../../lib/studentIds'
 import { ageOf, STATUSES, statusOf, withStatus, partialFrom, DEFAULT_PARTIAL_FROM, endDateOf, startsLater } from '../../lib/studentRecords'
 import { quartersOf, currentQuarter, dayText, noClassDays } from '../../lib/studentDates'
@@ -18,6 +18,7 @@ import { StudentTrips } from '../attendance/Trips'
 import EmailSlip from '../EmailSlip'
 import NewStudentChecklist from './NewStudentChecklist'
 import StudentDocuments from './StudentDocuments'
+import PhotoFramer from './PhotoFramer'
 import LearnLoginLine from '../learn/LearnLoginLine'
 
 function Section({ title, children }) {
@@ -172,7 +173,21 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
     if (!trialNote(row) && !('trial_note' in value)) delete row.trial_note
     try { await onSave(row) } finally { setBusy(false) }
   }
-  const pickPhoto = async (file) => { try { set('photo')(await resizeImage(file)) } catch (err) { alert(err.message) } }
+  // The photo is framed on the face before it is kept (PhotoFramer, lib/studentPhoto.js): a picture
+  // from the computer, a website form's photo (Documents > Use as student photo) or the photo already
+  // there. `from` goes into photo_from with it.
+  const [framing, setFraming] = useState(null) // { source, from }
+  const pickPhoto = (file) => setFraming({ source: file, from: 'file' })
+  // A photo from a website form is framed again from the whole form picture, not from the square kept.
+  const frameAgain = () => {
+    const path = String(s.photo_from || '').match(/^(?:auto|form):(.+)$/)?.[1]
+    const kept = photoSrc(s.photo)
+    if (!path) return setFraming({ source: kept, from: s.photo_from === 'removed' || !s.photo_from ? 'file' : s.photo_from })
+    setFraming({ source: () => db.enrollments.fileUrls([path]).then((u) => u[path] || kept, () => kept), from: `form:${path}` })
+  }
+  const framed = (photo) => { setS((cur) => ({ ...cur, photo, photo_from: framing.from })); setFraming(null) }
+  const removePhoto = () => setS((cur) => ({ ...cur, photo: '', photo_from: 'removed' }))
+  const photoFromForm = !!s.photo && String(s.photo_from || '').startsWith('auto:')
   const age = ageOf(s.dob)
 
   if (!canEdit) {
@@ -232,9 +247,15 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
               <label className="group relative cursor-pointer" title={t('photoHint')}>
                 {s.photo ? <img src={photoSrc(s.photo)} alt="" className="h-24 w-24 rounded-full object-cover ring-2 ring-slate-200" />
                   : <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 group-hover:border-pra-blue group-hover:text-pra-blue"><Camera /></div>}
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files[0] && pickPhoto(e.target.files[0])} />
+                <input type="file" accept="image/*,.heic,.heif" className="hidden" onChange={(e) => { if (e.target.files[0]) pickPhoto(e.target.files[0]); e.target.value = '' }} />
               </label>
-              {s.photo && <button type="button" className="text-[11px] text-slate-400 hover:text-red-600" onClick={() => set('photo')('')}>{t('removePhoto')}</button>}
+              {s.photo && (
+                <div className="flex items-center gap-2">
+                  <button type="button" className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-pra-blue hover:underline" onClick={frameAgain}><Crop size={11} /> {t('photoFrame')}</button>
+                  <button type="button" className="text-[11px] text-slate-400 hover:text-red-600" onClick={removePhoto}>{t('removePhoto')}</button>
+                </div>
+              )}
+              {photoFromForm && <p className="w-28 text-center text-[11px] leading-tight text-amber-700">{t('photoFromForm')}</p>}
             </div>
             <div className="grid flex-1 gap-3 sm:grid-cols-6">
               <Field label={t('fullName')} className="sm:col-span-4"><TextInput value={s.full_name} onChange={set('full_name')} autoFocus={isNew} required /></Field>
@@ -397,7 +418,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
         {/* Enrollment form, ID papers and photo, from the shared drive and the website form (office only). */}
         {!isNew && (
           <Section title={t('docsSection')}>
-            <StudentDocuments student={saved} />
+            <StudentDocuments student={saved} onUsePhoto={(doc) => setFraming({ source: doc.url, from: `form:${doc.path}` })} />
           </Section>
         )}
 
@@ -457,6 +478,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
           <Field label={t('notes')} className="mt-3"><TextInput value={s.notes} onChange={set('notes')} /></Field>
         </Section>
       </form>
+      {framing && <PhotoFramer source={framing.source} onDone={framed} onClose={() => setFraming(null)} t={t} />}
     </Modal>
   )
 }

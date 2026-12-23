@@ -3,6 +3,8 @@ import { createContext, useContext, useEffect, useRef, useState, useCallback } f
 import { db } from './db'
 import { normalizeSchedule } from './schedule'
 import { preparePhotos } from './report/photo'
+import { fillFormPhotos, formPhotoCandidates } from './studentPhoto'
+import { useAuth } from './AuthContext'
 
 // Loads the reference data every screen needs (families, students, fee
 // schedule, calendar) once, and exposes a `refresh` so screens that change
@@ -72,6 +74,19 @@ export function DataProvider({ children }) {
     }, 60 * 60 * 1000)
     return () => clearInterval(id)
   }, [students])
+
+  // Students with no photo get the one sent with their website form (lib/studentPhoto.js), in an
+  // office account's browser a few seconds after the students load: when The Current opens, after
+  // Add pending student, and when a tab left open is brought up to date.
+  const { isOffice } = useAuth()
+  const { loading } = state
+  useEffect(() => {
+    if (!isOffice || loading || !formPhotoCandidates(students).length) return
+    const id = setTimeout(() => {
+      fillFormPhotos(students).then((n) => { if (n) refresh(true) }).catch((e) => console.warn(`Form photos: ${e.message}`))
+    }, 3000)
+    return () => clearTimeout(id)
+  }, [isOffice, loading, students, refresh])
 
   return <Ctx.Provider value={{ ...state, refresh, refreshTravel, refreshEca }}>{children}</Ctx.Provider>
 }

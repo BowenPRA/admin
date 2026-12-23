@@ -1,4 +1,4 @@
-The Lessons tab is where teachers ask for a lesson for one of their classes. A request comes back as slides for class with a one-page plan, a guided review, online practice or homework, a printed worksheet or a review game, in the style of Bowen's Year 7 decks. Teachers never use the Claude account: whoever runs PRA's Claude account works the queue and puts the links back on the request. This chapter is for teachers asking for a lesson and for the person running the queue.
+The Lessons tab is where teachers ask for a lesson or a game for one of their classes. A lesson comes back as slides for class with a one-page plan, in the style of Bowen's Year 7 decks; a game comes back as a game for the whole class. (Older requests could also ask for a guided review, online practice or a printed worksheet; homework and online work will come back to the form later.) Teachers never use the Claude account: whoever runs PRA's Claude account works the queue and puts the links back on the request. This chapter is for teachers asking for a lesson and for the person running the queue.
 
 ## Where it is
 
@@ -13,17 +13,37 @@ The Lessons tab is where teachers ask for a lesson for one of their classes. A r
 
 A teacher who has no requests yet sees two lines at the top of the tab saying how it works. On the Lessons tab each of your classes has a card: how many requests it has and where they are, the latest one, and three buttons.
 
-- **New request** opens the form for that class.
-- **Next lesson** opens the form filled in from your last request for the class: the same book, the next section with its pages, and what you asked for last time. When the last request was from a book, the card says what it will ask for ("Next lesson asks for Unit 5.3 ... · pp. 48–51"), and the form says it again at the top. Check it and send.
+- **New request** opens the form for that class (the class is already filled in; **Change** picks another). **New request** at the top of the page opens it with a class list.
+- **Next lesson** opens the form filled in from your last request for the class: the same book, the next section with all its pages ticked (and the other book's pages for that section too, when the last request had both), a lesson or a game as last time, and the same length. The card says what it will ask for ("Next lesson asks for Unit 3.6 Changes in energy · pp. 109–113"), and the form says it again at the top. Check it and send.
 - **About this class** (the line on the card) holds what the builder should know about the class. Fill it in once; see below.
 
-The form has three short steps. Only the class and one thing to build from are required. Teachers can write in English or Vietnamese.
+The form is one screen (rebuilt 10 November 2026). Only the class and one thing to build from are required. Teachers can write in English or Vietnamese.
 
-1. **What to make.** Tick any of Slides for class, Guided review, Online practice / homework, Printed worksheet, Review game. The first three are ticked to start with. A small **What you'll get** box under the list says in plain words what comes back for what is ticked.
-2. **Based on.** One or more of: a book from the catalogue (the class's year first, then the years either side; then the unit and the section, each shown with its pages, such as "5.2 Adding negatives · pp. 44–47", and the pages box filled in from the section), your own files (photos of book pages, your slides or worksheets: drag them in, paste a screenshot, or pick them; pictures, PDFs and Office files, 25 MB each), Drive links (one a line), or a topic in a sentence.
-3. **Details**, all optional: the teaching date, the lesson length, key words, what the class finds hard, ideas to include, what to avoid, the homework size and its due date, anything else.
+1. **Class, then Lesson or Game.** A lesson is slides for class with a one-page plan. A game asks **Which game?**: You choose (the default: the builder picks), Jeopardy, Word Wall, Which Is…?, Around the World.
+2. **Book pages.** Pick the book, then the unit, then the section. The list holds Workbooks and Learner's Books only: the class's own year and subject first (already picked), then the same year's other books, then the same subject in nearby years. Books with a star are the ones named in About this class. When a section is picked, its pages appear as pictures, all ticked, with the printed page number under each:
+   - untick a page you will not use (the tick in the corner);
+   - **One more page** at either end adds the page before or after, ticked;
+   - click a picture to see it large, with **Page before**, **Page after** and the tick;
+   - when the same year and subject has a Workbook and a Learner's Book with the same section (5.3 in both), a button adds the other book's pages in one click: **Add the Workbook pages for 5.3**;
+   - a lesson takes one section (picking another section replaces it; **Add another section** adds one instead); a game can take several sections, or **The whole unit**;
+   - the cross on a book's pages takes them off.
+3. **No book for it?** The line under the book pages opens the other ways to say what the lesson is from: photos of the pages or your own slides (drag them in, paste a screenshot, or pick them; pictures, PDFs and Office files, 25 MB each), Drive links (one a line), or the topic in a sentence.
+4. **What do you want?** One box for the teacher's own words, in English or Vietnamese: what the lesson should do, what the class finds hard, what to include or avoid. It replaces the key words / finds hard / ideas / avoid boxes of the first form; requests that have those still show them.
+5. **Teaching date** (optional) and **lesson length** (game length for a game).
 
 **Save as draft** keeps it out of the queue. **Send** puts it in the queue. The teaching date decides where it sits in the queue, so give one when you know it.
+
+### Books and pictures
+
+- The books are whatever scans are in the shared drive folder `Palm River Administration Drive/ACADEMIC/CURRICULUM/Workbooks`, named like "Year 7 Science Workbook.pdf" or "Year 7 Science Learner's Book.pdf". Their units, sections and page numbers are rows in `adm_sources`.
+- A new scan appears in the form after the person running the queue runs the books script, `C:\Users\sbowe\pra-triage\lessons\books_sync.py`. It also makes the page pictures.
+- The pictures are in the private storage bucket `adm-books`, one JPEG about 720 px wide per PDF page, at `<book id>/<PDF page as 4 digits>.jpg` (for example `wb-y7-science/0042.jpg`). PDF page = printed page + the book's page offset. Staff see them through links that last an hour; nobody outside the staff can open them.
+- A page with no picture yet (a book not scanned, or the bucket not made yet) shows a grey tile with its number. The form still works; nothing is wrong.
+- Offline testing has three books with sections (Year 7 Science Workbook, a made-up Year 7 Science Learner's Book with the same section numbers, Year 5 English Workbook) and drawn stand-in pages for the two Year 7 books.
+
+### What is saved
+
+The pages are saved on the request exactly as ticked, in `source.book_pages`: one entry per book and section, such as `{ "book_id": "wb-y7-science", "unit": "3", "section": "3.5", "pages": [59, 60, 61, 62] }` (printed page numbers; a whole unit has an empty section). The first entry is also written to the single `book_id`, `unit`, `section` and `pages` fields that older requests and the builder's script read. The teacher's words are `details.instructions`, the game `details.game_type`. A lesson saves `wants` as slides, a game as game.
 
 ## About this class
 
@@ -129,7 +149,7 @@ Each status has its own colour, on the pill, the row's left edge and the buttons
 
 - A teacher can cancel a request while it is Sent, and delete one they added while it is a Draft or Sent. Seth and Bowen can delete any.
 - A teacher cannot mark their own request Building or Ready, fill in the links, claim it or hand it to another teacher. The database refuses it, not only the page.
-- A Draft or Cancelled request can only be sent once it has something to build from and at least one thing ticked to make.
+- A Draft or Cancelled request can only be sent once it has something to build from: book pages, a file, a link or a topic.
 - Nobody outside the staff sees a request, even when their address is on it: a student login (PRA Learn), a mistyped address or a teacher who has left gets nothing.
 
 ## The office's view
@@ -153,5 +173,5 @@ It signs in with the triage login, like `the_current_todos.py`, and can read req
 > **Ask Claude:** "Build lesson request 12."
 
 - Claude reads the requests in teaching-date order, asks the teacher (through the request) when something it needs is missing, builds the pack, and sets Ready to check with the links. The teacher approves it; Claude never sets Done.
-- The book catalogue (Workbooks now, Learner's Books later) comes from the shared drive's ACADEMIC/CURRICULUM/Workbooks folder and is loaded by the same script.
+- The book catalogue (Workbooks and Learner's Books) comes from the shared drive's ACADEMIC/CURRICULUM/Workbooks folder; see [Books and pictures](#/handbook/lessons?s=books-and-pictures). A request can name pages from more than one book and section (`source.book_pages`); until the builder's script reads that list, check the request window, which shows every page.
 - Teachers get an email when their lesson is ready and when Claude asks them something, and the queue address gets one when a request comes in or changes are asked ([Emails](#/handbook/lessons?s=emails)). Until the emails file has run, tell teachers to look at the Lessons tab.

@@ -112,7 +112,7 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
     } catch (e) { toast.error(e.message || L('The browser did not allow copying.', 'Trình duyệt không cho sao chép.')) }
   }
   const doUnpublish = async () => {
-    if (!confirm(L('Take this issue off the website? Its page, photos and PDFs there are removed. The issue stays here, and you can publish it again.', 'Gỡ số này khỏi trang web? Trang, ảnh và PDF trên web sẽ bị xoá. Số báo vẫn còn ở đây và có thể đăng lại.'))) return
+    if (!confirm(L('Take this issue off the website? Its page, photos and PDFs there are removed, so emails already sent with this issue lose their photos and PDF links. The issue stays here, and you can publish it again.', 'Gỡ số này khỏi trang web? Trang, ảnh và PDF trên web sẽ bị xoá, nên email đã gửi của số này sẽ mất ảnh và đường dẫn PDF. Số báo vẫn còn ở đây và có thể đăng lại.'))) return
     setBusy('unpublish')
     try { const r = await unpublishIssue(issue); onIssue(r.issue); toast(L('Taken off the website. The page goes within a few minutes.', 'Đã gỡ khỏi trang web. Trang sẽ biến mất sau vài phút.')); onClose() } catch (e) { toast.error(e.message) } finally { setBusy('') }
   }
@@ -156,7 +156,8 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
         </>
       ) : (
         <>
-          {published && <button className="btn-danger mr-auto" disabled={!!busy} onClick={doUnpublish}><Undo2 size={16} />{L('Take off the website', 'Gỡ khỏi trang web')}</button>}
+          {/* Not while a schedule is live: its email needs the photos and PDFs on the website. */}
+          {published && !isLiveJob(job) && <button className="btn-danger mr-auto" disabled={!!busy} onClick={doUnpublish}><Undo2 size={16} />{L('Take off the website', 'Gỡ khỏi trang web')}</button>}
           <button className="btn-secondary" onClick={onClose}>{L('Close', 'Đóng')}</button>
           {canPublish && <button className={canSchedule ? 'btn-secondary' : 'btn-primary'} disabled={!!blocking} onClick={doPublish}><Send size={16} />{published ? L('Publish the changes now', 'Đăng phần đã sửa ngay') : L('Publish now', 'Đăng ngay')}</button>}
           {canSchedule && <button className="btn-primary" onClick={() => setScheduling(true)}><CalendarClock size={16} />{canPublish ? L('Schedule…', 'Hẹn giờ…') : L('Schedule the email…', 'Hẹn giờ gửi email…')}</button>}

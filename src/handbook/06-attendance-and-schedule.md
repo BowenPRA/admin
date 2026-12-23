@@ -23,7 +23,7 @@ This chapter covers the daily register in The Current, the students it treats di
 3. Tap a year group. Each chip shows how many are marked ("12/15") or a tick when all are. The last year group you used is remembered on that device.
 4. Tap **Present**, **Late** or **Absent** for each student. Each tap saves at once.
 5. Or mark the ones who are away, then press **Mark everyone else present**. It reads the day again first, so marks made on another phone in the meantime stay.
-6. The speech bubble beside a student opens a **Note**. It saves when you leave the box. A note on its own does not mark anyone.
+6. The speech bubble beside a student opens a **Note**. It saves when you leave the box. A note on its own does not mark anyone. Notes belong to the day: moving to another day clears the open boxes, so a note never carries over to the next day's mark (fixed 3 November 2026; the ECA register works the same way).
 
 - The morning register is due by 8:45. From 8:00 to 9:00 on a class day, **Attendance** in the menu turns amber with a pulse and a "by 8:45" tag, and the menu button on a phone shows an amber dot. A class day here means Monday to Friday and not a day off ("no classes") on the academic calendar the website publishes. It goes by the clock of the computer or phone. It does not check whether the registers are already done.
 - Only Enrolled students of that year group are on the register, plus trial students on their trial days. Trial students come first, with a teal **Trial** tag and "Trial day n of n" (see [Trial students](#/handbook/students?s=trial-students)). Other Pending students are not on it until their status is set to Enrolled.
@@ -315,6 +315,74 @@ For Quarter 2 Claude matched the form's 16 responses to 18 students and wrote th
 
 - **Summary** has one row per student and one column per week: a tick for present, L for late, A for absent (T and V in Vietnamese); a pale A is a student absent from PRA that day and not marked on the ECA register. **Came** counts present and late out of the weeks held so far. A student taken off the list still shows, marked "no longer on the list", if they had marks.
 - **Print register** prints one A4 page with the students, their allergies, a box per week (marks already taken filled in, and a pale A for a day's absence) and the waiting list. **Print all registers** on the ECAs page prints every activity of the term, one page each.
+
+## The staff log
+
+The staff log is the office's timesheet for everyone on staff, teachers or not: who was in, who was away and why, with the times. It replaces Ms. Hien's paper sheet (Bảng chấm công). It is under **Office** → **Staff log** ([open it](#/staff)), for office accounts and the head teacher. Teachers do not see it.
+
+> **Rule:** the staff log and Cover keep their data in their own database tables, set up by `supabase/updates-2026-12-16-staff-log.sql` (run by Bowen on 16 December 2026). If a page ever says "Not set up yet", that file needs running again in Supabase; it is safe to run twice.
+
+### The people
+
+1. Open **People**.
+2. The first time, click **Add from the Teachers page and the Schedule**. It lists everyone on the Teachers page, the office logins, and anyone named on the Schedule who is in neither (an assistant such as Ms. Vi or Ms. Thoa). Untick anyone who should not be on the log and click **Add**.
+3. Click **Add a person** for anyone else: the kitchen, cleaning, security, a driver. Give the title, the name, the job, the usual hours and the days they work.
+
+- Write the name as people say it ("Vi", "Thắm V") and pick the title. Title and name together should match the Schedule ("Ms. Vi"), so the log knows which lessons are theirs.
+- The usual start is what "late" is measured from. The work days decide who is listed on a day.
+- Someone who leaves: untick **Still working here**. Their days stay on the log. **Delete** removes the person and every day marked for them.
+
+### Marking a day
+
+1. Open **Day**. It opens on today; the arrows and the date box go to another day.
+2. Tap **In**, **Half day**, **Leave**, **Sick**, **Unpaid**, **Absent** or **Day off** for each person, or **Mark everyone else in**. Tapping the lit mark again takes it off.
+3. Type the time in and the time out if you keep them, or tap the clock beside a box for the time now. A time in after the person's usual start shows "late 12 min".
+4. The speech bubble opens a note: why someone was away, when they came back.
+
+People who do not usually work that day are under **Not working today**; open it to mark one of them. When a teacher with lessons that day is marked Leave, Sick, Unpaid or Absent, the row offers **make a cover** (see Cover below), or shows how much of their cover is done.
+
+| Mark | On the month sheet | Counts as |
+|---|---|---|
+| In | X | a day worked |
+| Half day | X/2 | half a day worked |
+| Leave | P | paid leave (nghỉ phép) |
+| Sick | Ô | sick (nghỉ ốm) |
+| Unpaid | KL | unpaid leave (nghỉ không lương) |
+| Absent | V | absent without notice (vắng không phép) |
+| Day off | – | not counted |
+
+### The month
+
+**Month** shows the month as on the paper sheet: one row per person, one column per day, the mark in each cell, weekends and closed days shaded. A small amber dot under a mark is a late arrival, a blue dot a note, and an amber cell a working day not marked yet. Click a cell to change that day. The columns at the end count the days worked (a half day is 0.5), the late days, and the days of leave, sick, unpaid and absent.
+
+**Print / PDF** prints the month on A4 landscape: everyone on one grid, then each person's month as on Ms. Hien's sheet, with the times, the notes and the totals. Untick **Each person's times** for the grid only. The printout can be in English or Tiếng Việt.
+
+## Cover for an absent teacher
+
+When a teacher is away, **Cover** ([open it](#/cover)), under **Teaching**, lists their lessons, homeroom and duties that day from the Schedule, and who covers each one. Everyone on staff can read it; the office and the head teacher make and change it.
+
+### Making a cover
+
+1. Open **Cover** and pick the day (**Tomorrow** is a button).
+2. Click **Someone is away this day…** and pick the person. The number beside each name is what they have on the Schedule that day; a name in amber is marked away on the staff log. A name not on the list can be typed.
+3. Each lesson, homeroom and duty they have that day is listed with the class and the room. For each, choose who covers it. The list puts first the people free at that time (fewest covers that day first), then those teaching or covering then, with what they have, then those away. **No cover needed** is for a class that joins another; the note box says why.
+4. If the person you choose teaches at that time, a line says so with **Find someone for that too**: it adds their lesson underneath, to hand on. (Mr. Seth covers Year 5 Math, so Ms. Vi takes his Teens lesson.)
+5. Write a note for the people covering if needed ("Mr. David will send the lesson plans"). Everyone on staff sees it.
+6. Click **Save**. If the person is on the staff log and not yet marked away that day, pick the mark to set on saving (Sick, Leave, Unpaid or Absent).
+
+- **Away** can be **Part of the day**: give the times, and only what falls inside them is listed.
+- **Also away another day…** makes the cover for another date, with the same people where the lessons are the same. Check it and save it on that day.
+- **From the Schedule again** reads the Schedule again (after a change to the timetable or a room booking), keeping who covers what.
+- The chip "5 of 6 covered" counts what has someone, or needs no cover.
+
+### Who sees it
+
+- The people covering see a **Cover** card on **Home** for the coming week: the day, who they cover, the lesson, the class and the room.
+- The person away sees who covers each of their classes, on Home and on the Cover page, so they know where to send lesson plans.
+- The office and the head teacher see every cover of the week on Home, with how much of each is covered.
+- **Copy for email** copies the day's cover as a table to paste into Gmail. **Print** prints it on one A4 page for the staff room.
+
+> **Careful:** the cover is built from the Schedule as it is in The Current. If the timetable there is out of date, so is the cover. Fix the Schedule first, then click **From the Schedule again**.
 
 ## What can go wrong
 

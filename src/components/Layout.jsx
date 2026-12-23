@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, Presentation, Footprints } from 'lucide-react'
+import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck } from 'lucide-react'
 import { useT } from '../lib/i18n'
 import { auth, dbMode } from '../lib/db'
 import { useData } from '../lib/DataContext'
@@ -26,11 +26,15 @@ const NAV = [
     { to: '/trials', icon: Footprints, label: 'tcNav' },
     // ECAs: the office, and teachers who run an ECA this term.
     { to: '/eca', icon: Shapes, label: 'ecaNav', who: 'eca' },
+    // Incident reports: everyone on staff for students; the office also for staff.
+    { to: '/incidents', icon: ShieldAlert, label: 'incNav', who: 'staff' },
     { to: '/todo', icon: ListTodo, label: 'todoNav', who: 'office' },
   ] },
   { id: 'teaching', label: 'navTeaching', pages: [
     { to: '/reports', icon: ClipboardList, label: 'reportsNav' },
     { to: '/schedule', icon: CalendarDays, label: 'schedule' },
+    // Cover for an absent teacher: everyone on staff sees it; the office and the head make it (pages/Cover.jsx).
+    { to: '/cover', icon: Shuffle, label: 'coverNav', who: 'staff' },
     { to: '/assessments', icon: FileCheck, label: 'asNav' },
     // Lesson requests: only the Lessons pilot for now (LESSONS_PILOT in lib/lessons.js).
     { to: '/lessons', icon: Presentation, label: 'lessonsNav', who: 'lessons' },
@@ -43,6 +47,8 @@ const NAV = [
     { to: '/enrollments', icon: FileSignature, label: 'enrollNav', who: 'office' },
     // What The Current emails by itself: the outbox, the thank-you wording, the office alerts.
     { to: '/emails', icon: Mail, label: 'emailsNav', who: 'office' },
+    // The staff log: who is in or away each day, Ms. Hien's timesheet (pages/StaffLog.jsx).
+    { to: '/staff', icon: UserCheck, label: 'staffNav', who: 'office' },
   ] },
   { id: 'outreach', label: 'navOutreach', pages: [
     { to: '/photos', icon: Images, label: 'photos', who: 'office' },

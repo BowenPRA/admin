@@ -419,7 +419,7 @@ function ReportsList({ settings }) {
                               {photo ? <img src={photo} alt="" className="h-8 w-8 flex-none rounded-full object-cover" /> : <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-500">{(student?.nickname || r.student_name || '?')[0]}</span>}
                               <span className="min-w-0">
                                 <span className="block truncate font-semibold text-slate-800">{student?.full_name || r.student_name}{settings.templates?.[r.template]?.forProgram && <span className="chip ml-1.5 bg-teal-50 align-middle text-[10px] font-semibold text-teal-700">{settings.templates[r.template].name}</span>}</span>
-                                {meta &&<span className={`block truncate text-xs ${moved ? 'text-amber-700' : 'text-slate-400'}`}>{meta}</span>}
+                                {meta && <span className={`block truncate text-xs ${moved ? 'text-amber-700' : 'text-slate-400'}`}>{meta}</span>}
                               </span>
                             </Link>
                           </td>

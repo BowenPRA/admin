@@ -23,7 +23,6 @@ import PrintEca from './pages/PrintEca'
 import PrintFees from './pages/PrintFees'
 import PrintClassLists from './pages/PrintClassLists'
 import PrintAdmissions from './pages/PrintAdmissions'
-import PrintEnrollment from './pages/PrintEnrollment'
 import Schedule from './pages/Schedule'
 import Assessments from './pages/Assessments'
 import Photos from './pages/photos/Photos'
@@ -32,7 +31,10 @@ import Enrollments from './pages/Enrollments'
 import Emails from './pages/Emails'
 import WebsiteStats from './pages/WebsiteStats'
 import Todos from './pages/Todos'
+import Incidents from './pages/Incidents'
 import Lessons from './pages/Lessons'
+import PrintIncident from './pages/PrintIncident'
+import PrintEnrollment from './pages/PrintEnrollment'
 import PhotoEvent from './pages/photos/PhotoEvent'
 import PhotoPost from './pages/photos/PhotoPost'
 import Handbook from './pages/Handbook'
@@ -41,6 +43,10 @@ import NewsletterEditor from './pages/newsletter/NewsletterEditor'
 import EyQuestions from './pages/newsletter/EyQuestions'
 import Signatures from './pages/Signatures'
 import TrialCalendar from './pages/TrialCalendar'
+import StaffLog from './pages/StaffLog'
+import PrintStaffLog from './pages/PrintStaffLog'
+import Cover from './pages/Cover'
+import PrintCover from './pages/PrintCover'
 import { DataProvider } from './lib/DataContext'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import { Spinner } from './components/ui'
@@ -73,7 +79,10 @@ export default function App() {
         <Route path="/print/eca" element={<Guard><PrintEca /></Guard>} />
         <Route path="/print/fees" element={<Guard><Office><PrintFees /></Office></Guard>} />
         <Route path="/print/admissions" element={<Guard><Office><PrintAdmissions /></Office></Guard>} />
+        <Route path="/print/incident/:id" element={<Guard><PrintIncident /></Guard>} />
         <Route path="/print/enrollment/:id" element={<Guard><Office><PrintEnrollment /></Office></Guard>} />
+        <Route path="/print/staff-log" element={<Guard><Office><PrintStaffLog /></Office></Guard>} />
+        <Route path="/print/cover" element={<Guard><PrintCover /></Guard>} />
         <Route element={<Guard><Layout /></Guard>}>
           <Route index element={<Home />} />
           <Route path="/invoices" element={<Office><Invoices /></Office>} />
@@ -87,10 +96,13 @@ export default function App() {
           <Route path="/signatures" element={<Signatures />} />
           <Route path="/students" element={<Students />} />
           <Route path="/trials" element={<TrialCalendar />} />
+          <Route path="/staff" element={<Office><StaffLog /></Office>} />
+          <Route path="/cover" element={<Cover />} />
           <Route path="/leads" element={<Office><Leads /></Office>} />
           <Route path="/enrollments" element={<Office><Enrollments /></Office>} />
           <Route path="/emails" element={<Office><Emails /></Office>} />
           <Route path="/todo" element={<Office><Todos /></Office>} />
+          <Route path="/incidents" element={<Incidents />} />
           <Route path="/lessons" element={<Lessons />} />
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/eca" element={<Ecas />} />

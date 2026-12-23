@@ -55,6 +55,12 @@ const TABLES = {
   reportSend: 'adm_report_send',
   // Upper Secondary: homeroom comment, academic comment and transcript, per student per quarter
   upperSecondary: 'adm_upper_secondary',
+  // Incident reports, about students (any staff) or staff (office only)
+  incidents: 'adm_incidents',
+  // Staff log (office) and cover for an absent teacher (supabase/updates-2026-12-16-staff-log.sql)
+  staff: 'adm_staff',
+  staffDays: 'adm_staff_days',
+  covers: 'adm_covers',
   // Lessons: teachers' lesson requests, what the builder knows about each class, the book catalogue
   lessonRequests: 'adm_lesson_requests',
   classProfiles: 'adm_class_profiles',
@@ -63,7 +69,7 @@ const TABLES = {
 
 // Rows that come straight from form inputs may hold '' where Postgres wants
 // null (date / numeric columns). Applied to the report tables and students.
-const CLEAN = new Set([TABLES.students, TABLES.teachers, TABLES.reports, TABLES.sections, TABLES.courseNotes, TABLES.attendance, TABLES.travel, TABLES.photoEvents, TABLES.eventPhotos, TABLES.eventPosts, TABLES.leads, TABLES.todos, TABLES.ecaTerms, TABLES.ecaActivities, TABLES.ecaMembers, TABLES.ecaAttendance, TABLES.upperSecondary])
+const CLEAN = new Set([TABLES.students, TABLES.teachers, TABLES.reports, TABLES.sections, TABLES.courseNotes, TABLES.attendance, TABLES.travel, TABLES.photoEvents, TABLES.eventPhotos, TABLES.eventPosts, TABLES.leads, TABLES.todos, TABLES.ecaTerms, TABLES.ecaActivities, TABLES.ecaMembers, TABLES.ecaAttendance, TABLES.upperSecondary, TABLES.incidents])
 // Invoices and payments keep their text as typed; only a date that was cleared needs to be null.
 const DATE_COLS = { [TABLES.invoices]: ['issue_date', 'due_date'], [TABLES.payments]: ['paid_on'] }
 const cleanRow = (table, row) => {
@@ -309,8 +315,9 @@ const dropStatus = (row) => { const r = { ...row }; delete r.status; return r }
 //   lead_id, onboarding: the same file, Part 2 (the lead a student came from; the checklist's ticks)
 //   meals: supabase/updates-2026-10-15-parent-groups.sql (meals at PRA: yes, no, or not answered)
 //   trial_note: supabase/updates-2026-11-18-trial-email.sql (a trial's time or note)
-const LATER_COLUMNS = ['end_date', 'lead_id', 'onboarding', 'meals', 'trial_note']
-const SOFT_LATER = ['lead_id', 'onboarding']
+//   photo_from: supabase/updates-2026-11-25-photo-from.sql (where the photo came from, lib/studentPhoto.js); soft
+const LATER_COLUMNS = ['end_date', 'lead_id', 'onboarding', 'meals', 'trial_note', 'photo_from']
+const SOFT_LATER = ['lead_id', 'onboarding', 'photo_from']
 const missingLaterColumn = (e) => (/(does not exist|schema cache)/i.test(e?.message || '') && LATER_COLUMNS.find((c) => new RegExp(`['"]${c}['"]`).test(e.message))) || null
 const isBlank = (v) => v == null || v === ''
 const dropKey = (row, key) => { const r = { ...row }; delete r[key]; return r }
@@ -436,6 +443,26 @@ export const db = {
     remove: (id) => A.removeStrict(TABLES.eventPosts, id),
   },
   leads: { ...crud(TABLES.leads), remove: (id) => A.removeStrict(TABLES.leads, id) },
+  // Staff log and cover (supabase/updates-2026-12-16-staff-log.sql; lib/staffLog.js, lib/cover.js):
+  // the office's list of staff, one mark per person per day, and cover for an absent teacher.
+  staff: {
+    list: () => A.list(TABLES.staff),
+    save: (row) => A.upsert(TABLES.staff, row),
+    saveMany: (rows) => A.upsertMany(TABLES.staff, rows),
+    remove: (id) => A.removeStrict(TABLES.staff, id),
+    days: {
+      /** Marks from one date to another ('YYYY-MM-DD'), both included. */
+      between: (from, to) => A.listRange(TABLES.staffDays, 'on_date', from, to),
+      /** One mark per person per day: marking again changes it. */
+      mark: (rows) => A.upsertBy(TABLES.staffDays, rows, ['staff_id', 'on_date']),
+      clear: (id) => A.removeStrict(TABLES.staffDays, id),
+    },
+  },
+  covers: {
+    between: (from, to) => A.listRange(TABLES.covers, 'on_date', from, to),
+    save: (row) => A.upsert(TABLES.covers, row),
+    remove: (id) => A.removeStrict(TABLES.covers, id),
+  },
   // To-Do tasks (supabase/updates-2026-10-01-todos.sql). A note is added by a database function, so
   // two people adding one at the same moment both keep theirs; offline it is added to the row here.
   todos: {
@@ -479,6 +506,9 @@ export const db = {
     private: (id) => enrollmentPrivate(id),
     /** Every form's private part at once (for the folder export). */
     allPrivate: () => A.list(TABLES.enrollmentPrivate),
+    /** The forms placed on these students, and those forms' private parts (the form photo fill, lib/studentPhoto.js). */
+    forStudents: (ids) => (ids.length ? A.list(TABLES.enrollments, { student_id: ids }) : Promise.resolve([])),
+    privatesFor: (ids) => (ids.length ? A.list(TABLES.enrollmentPrivate, { enrollment_id: ids }) : Promise.resolve([])),
     /** One document as a file, for the folder export. */
     async fileBlob(path) {
       if (!hasSupabase) throw new Error('Enrollment documents are only kept online.')
@@ -534,6 +564,19 @@ export const db = {
     list: (filter) => A.list(TABLES.upperSecondary, filter),
     save: (row, fields) => (row.id ? A.patch(TABLES.upperSecondary, row.id, fields)
       : A.upsertBy(TABLES.upperSecondary, [{ student_id: row.student_id, school_year: row.school_year, period_label: row.period_label, ...fields }], ['student_id', 'school_year', 'period_label']).then((r) => r[0])),
+  },
+  // Incident reports (supabase/updates-2026-11-03-incidents.sql). The database numbers a new
+  // one; offline that is done here. Only office accounts may delete.
+  incidents: {
+    list: () => A.list(TABLES.incidents),
+    get: (id) => A.get(TABLES.incidents, id),
+    save: async (row) => {
+      if (A.mode !== 'local') return A.upsert(TABLES.incidents, row)
+      const all = await A.list(TABLES.incidents)
+      return A.upsert(TABLES.incidents, { ...row, number: row.number ?? Math.max(0, ...all.map((x) => x.number || 0)) + 1 })
+    },
+    patch: (id, fields) => A.patch(TABLES.incidents, id, fields),
+    remove: (id) => A.removeStrict(TABLES.incidents, id),
   },
   // Lessons (supabase/updates-2026-11-05-lessons.sql). The database numbers a request, stamps
   // done_at, notes each change of status and adds comments (adm_lesson_add_update); offline
@@ -638,7 +681,8 @@ export const auth = {
     if (error) throw error
     return data
   },
-  async signOut() { if (hasSupabase) await supabase.auth.signOut() },
+  // This device only: Supabase's default signs the person out on every device they use.
+  async signOut() { if (hasSupabase) await supabase.auth.signOut({ scope: 'local' }) },
   async changePassword(password) {
     if (!hasSupabase) throw new Error('Passwords only apply when connected to Supabase.')
     // Short-name accounts sign in with a suffix on the password (see signIn): the new one needs it too.

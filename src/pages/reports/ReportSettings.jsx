@@ -4,7 +4,7 @@ import { Plus, Trash2, ArrowUp, ArrowDown, Save, RotateCcw, ArrowLeft } from 'lu
 import { useData } from '../../lib/DataContext'
 import { useAuth } from '../../lib/AuthContext'
 import { db } from '../../lib/db'
-import { DEFAULT_REPORT_SETTINGS, TIERS } from '../../lib/report/defaults'
+import { DEFAULT_REPORT_SETTINGS, TIERS, PERIODS } from '../../lib/report/defaults'
 import { TITLE_FIELDS, GLOBAL_TITLE_FIELDS, reportStrings, reportTitle } from '../../lib/report/strings'
 import { LEVELS as YEAR_GROUPS, PROGRAMS } from '../../lib/fees'
 import { ICONS } from '../../components/report/icons'
@@ -61,15 +61,16 @@ function SettingsForm({ initial }) {
         </div>
       </Card>
 
-      <Card title="Year and reporting periods" subtitle="Reports are grouped by period. Dates decide which period is selected by default.">
+      <Card title="Year and reporting periods" subtitle="Reports are grouped by period. Dates decide which period is selected by default: a period stays selected until its reports go out, even once the next one has started.">
         <Field label="Academic year" className="mb-3 max-w-xs"><TextInput value={s.schoolYear} onChange={(v) => set('schoolYear', v)} /></Field>
         <div className="space-y-2">
           {s.periods.map((p, i) => (
-            <div key={i} className="grid items-end gap-2 sm:grid-cols-[60px_1fr_1fr_1fr_auto]">
+            <div key={i} className="grid items-end gap-2 sm:grid-cols-[60px_1fr_1fr_1fr_1fr_auto]">
               <Field label="#"><TextInput value={p.index} onChange={(v) => set(`periods.${i}.index`, Number(v) || i + 1)} /></Field>
               <Field label="Label"><TextInput value={p.label} onChange={(v) => set(`periods.${i}.label`, v)} /></Field>
               <Field label="Start"><TextInput type="date" value={p.start} onChange={(v) => set(`periods.${i}.start`, v)} /></Field>
               <Field label="End"><TextInput type="date" value={p.end} onChange={(v) => set(`periods.${i}.end`, v)} /></Field>
+              <Field label="Reports go out"><TextInput type="date" value={p.reports || PERIODS.find((x) => Number(x.index) === Number(p.index))?.reports || ''} onChange={(v) => set(`periods.${i}.reports`, v)} /></Field>
               <button className="btn-ghost" onClick={() => del('periods', i)}><Trash2 size={16} /></button>
             </div>
           ))}

@@ -15,10 +15,21 @@ The Current runs in a web browser at https://current.pra.edu.vn, on a laptop or 
 
 - Always type the full email. If a short name is typed, the app tries the login pattern of the Dashboard app, which office accounts do not use.
 - There is no "forgot password" link in the app. When someone forgets their password, Claude gives them a new temporary one with the account script (see "Giving someone access" below).
+- If you are already signed in, the page goes straight on without asking for your password. Until 2 November 2026 it showed the form anyway to anyone who came in through a saved link or browser suggestion ending in `#/login`, so people typed a password they did not need, and teachers who had forgotten theirs looked locked out.
+
+### When someone cannot sign in
+
+1. Ask them to open https://current.pra.edu.vn on the computer and browser they used before, with nothing typed after `.vn`. An earlier sign-in on that browser usually still works, and they can then change their password from the menu.
+2. If the form appears, ask what the red message says. "Invalid login credentials" means the email or the password is wrong. "Email not confirmed" means the login was made on the Teachers page and never confirmed, because Supabase has **Confirm email** switched on. Both are fixed with a new temporary password from `--reset` (see "Giving someone access" below).
+3. If they have to sign in every morning on one computer, that browser is deleting its own data. In Firefox: Settings → Privacy & Security → turn off **Delete cookies and site data when Firefox is closed**, and do not use a private window.
+
+The database backup shows each person's last sign-in and devices, without the secret key. Failed attempts are not in the backup: they are in Supabase under Logs → Auth.
+
+> **Ask Claude:** "Someone cannot sign in to The Current. Read the newest database backup and tell me when they last signed in and on which devices."
 
 ### Your menu and your password
 
-Click your name at the foot of the menu on the left (on a phone, open the menu first). A small window shows **Signed in as** with your email, your role and one line on what it allows, **Change password** and **Log out**.
+Click your name at the foot of the menu on the left (on a phone, open the menu first). A small window shows **Signed in as** with your email, your role and one line on what it allows, **Change password** and **Log out**. **Log out** signs you out of this device only (since 3 November 2026); your phone or other computers stay signed in.
 
 1. **Change password** opens a small window.
 2. Type the new password twice. It needs at least 8 characters, and the two boxes must match.
@@ -60,7 +71,7 @@ Every page you can open is listed in the menu down the left side of the screen, 
 
 | Heading | Pages | Who sees it |
 |---|---|---|
-| None, at the top | **Home**, **Students**, **Attendance**, **ECAs**, **To-Do** | Everyone; ECAs for office accounts and for teachers who run an ECA this term; To-Do for office accounts only |
+| None, at the top | **Home**, **Students**, **Attendance**, **ECAs**, **Incidents**, **To-Do** | Everyone; ECAs for office accounts and for teachers who run an ECA this term; Incidents for everyone on staff; To-Do for office accounts only |
 | **Teaching** | Reports, Schedule, Assessments; for teachers also Newsletter | Everyone |
 | **Office** | Invoices, Leads, Enrollments | Office accounts |
 | **Outreach** | Photos, Newsletter, Website | Office accounts |
@@ -106,6 +117,13 @@ Every page you can open is listed in the menu down the left side of the screen, 
 - **Who sees it:** office accounts, and teachers who run an ECA this term. The teacher who runs an activity takes its register and changes its list; other activities are read-only for them.
 - Deeper: [Attendance and the schedule](#/handbook/attendance?s=ecas).
 
+### Incidents
+
+- **What it is for:** injury and incident reports, about students and about staff. Added 3 November 2026 in place of the Word reports in the shared drive.
+- **Main things you do:** write a report (**New student incident**, or **New staff incident** for office accounts); add the parent contact and the follow-up later; set it to **Closed** when nothing more needs doing; **Print** it on an A4 page in English or Tiếng Việt. Tabs **Students** and **Staff** (office accounts only); filters for status and type.
+- **Who sees it:** everyone on staff. A teacher sees the student incidents they wrote and the ones about students in their classes. Staff incidents only office accounts write and see. Only office accounts delete.
+- Deeper: [Students, families and enrollment](#/handbook/students?s=incident-reports).
+
 ### To-Do
 
 - **What it is for:** the shared task list for the team and for Claude. It replaced the "Team To-Do & Issues Tracker" spreadsheet on 1 October 2026.
@@ -149,6 +167,7 @@ Under **Outreach** for office accounts, under **Teaching** for teachers.
 - **What it is for:** writing the two weekly newsletters, The Palm River Post (to all parents and all staff) and the Early Years newsletter (to Early Years parents and all staff), which go out from admin@ on Fridays at 16:30.
 - **Main things you do:** **New issue** for a Friday; write the sections in English, then the Vietnamese; preview it as the website page, the email and the PDF; then **Publish or schedule…**.
   - **Schedule…** picks a day and time (it starts at the issue's Friday, 16:30). Seth or Bowen approves it; when one of them schedules it, that is the approval. Ten minutes before the time the page goes on pra.edu.vn, and at the time the mailer in admin@ emails it to the edition's parent group and allstaff@, with both PDFs. While it waits, the issue shows **Waiting for approval** or **Goes Fri …, 16:30**.
+  - While a schedule waits, the issue cannot be deleted and **Take off the website** is hidden (since 3 November 2026): the email would go anyway, without its page, photos or PDFs. Press **Cancel the schedule** first (under the **Goes …** button). Taking an issue off the website also breaks the photos and PDF links in emails already sent with it; the confirm box says so.
   - **Publish now** works as before: the page goes up at once and the email is saved in admin@'s Gmail Drafts for a person to send.
   - **Send a test…** (beside Publish, at any stage, and on a scheduled issue) emails the issue to staff only: to you, or up to six @pra.edu.vn addresses, with "[Test]" in front of the subject and a yellow box on top with your name and an optional note ("Check the Vietnamese in the Kindergarten section"). It arrives within five minutes. While writing, it is the issue as it is now, with its photos (they show for a week) and no PDFs. Once scheduled, you can choose the scheduled email exactly as it will go, PDFs attached: read that one on your phone before approving. The link to the website page works once the issue is on the website. At most ten tests an hour each. In a test of an issue still being written, a part with no Vietnamese yet shows a short grey note in the Vietnamese half, not the English a second time.
   - The email opens with two buttons in its coloured band, **Read it online** (the English page) and **Đọc trên web** (the Vietnamese page). Pages opened from them count under "From email" in the issue's readers.
@@ -281,6 +300,7 @@ Each printout opens in a new tab with a toolbar: **Back**, the period or year gr
 |---|---|---|
 | Attendance summary: an overview sheet, then one register per year group with its notes (A4 landscape) | **Attendance** → **Summary** → **Print summary** | Everyone; teachers their own year groups |
 | ECA register: one A4 page per activity with its students, allergies, a box per week (marks taken so far filled in) and the waiting list | **ECAs** → an activity → **Print register**, or **Print all registers** on the ECAs page | Everyone who can open ECAs |
+| One incident: Injury report or Incident report, laid out like the old Word form, with its pictures | **Incidents** → an incident → **Print** | Everyone who can open that incident |
 | Class lists: one A4 page per class with photo, birthday, allergies and health notes, who to call, emergency contacts and pick-up list | **Students** → **Class lists** | Everyone; teachers their own classes; emergency contacts and pick-up for office accounts only. Marked confidential |
 | Fees summary: money received, invoiced, still owed and how late, for a month or the year | **Invoices** → **Print summary** | Office accounts |
 | Admissions summary: enquiries, stages, sources, tours and calls, enrollment forms, follow-ups due | **Leads** → **Print summary** | Office accounts |
