@@ -12,6 +12,7 @@ import {
   timeValue, nowTime, STAFF_STATUSES, STATUS_OF, STATUS_LONG, isAway, lateBy, TITLES, JOBS, jobLabel, staffName, worksOn,
   sortStaff, blankPerson, peopleToAdd, joinRows, comesBack, cleanPerson, markPatch, markExtras, monthTotals, daysText, staffTablesMissing, staffError, SETUP_FILE,
 } from '../lib/staffLog'
+import StaffPhoto from '../components/staff/StaffPhoto'
 import { Avatar, Card, Checkbox, Empty, Field, Modal, PageHeader, Segmented, Spinner, TextInput, TextArea } from '../components/ui'
 
 // The staff log (office): Ms. Hien's timesheet. Day: mark who is in or away
@@ -234,7 +235,7 @@ function DayRow({ p, date, mark, save, clear, lessons, cover }) {
   return (
     <li className={`px-5 py-3 ${st ? st.stripe : ''}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Avatar name={p.name} size={38} />
+        <Avatar src={p.photo || null} name={p.name} size={38} />
         <div className="min-w-0 flex-1 basis-40">
           <div className="truncate font-semibold text-slate-800">{staffName(p)}</div>
           <div className="truncate text-xs text-slate-500">
@@ -435,6 +436,12 @@ function PeopleView({ staff, reload }) {
   const [edit, setEdit] = useState(null)
   // The Birthday box waits for its column (supabase/updates-2026-12-23-birthday.sql).
   const birthdays = dbMode === 'local' || staff.some((p) => 'birthday' in p)
+  // Photos wait for theirs (supabase/updates-2026-12-23-staff-photo.sql).
+  const photos = dbMode === 'local' || staff.some((p) => 'photo' in p)
+  const toast = useToast()
+  const setPhoto = async (p, photo) => {
+    try { await db.staff.patch(p.id, { photo }); toast(L(`Photo saved for ${staffName(p)}.`, `Đã lưu ảnh của ${staffName(p)}.`)); reload() } catch (e) { toast.error(staffError(e, L)) }
+  }
   const days = (p) => (p.work_days?.length ? p.work_days : [1, 2, 3, 4, 5]).map((d) => DAY_NAMES[lang === 'vi' ? 'vi' : 'en'][d - 1]).join(' ')
   return (
     <div className="space-y-4">
@@ -451,7 +458,12 @@ function PeopleView({ staff, reload }) {
             <tbody>
               {staff.map((p) => (
                 <tr key={p.id} className={`border-b border-slate-100 ${p.active === false ? 'text-slate-400' : ''}`}>
-                  <td className="td pl-5 font-semibold">{staffName(p)}{p.active === false && <span className="ml-2 chip bg-slate-100 text-slate-500">{L('left', 'đã nghỉ việc')}</span>}</td>
+                  <td className="td pl-5 font-semibold">
+                    <span className="flex items-center gap-3">
+                      <StaffPhoto person={p} size={40} onPhoto={photos ? (photo) => setPhoto(p, photo) : null} />
+                      <span className="min-w-0">{staffName(p)}{p.active === false && <span className="ml-2 chip bg-slate-100 text-slate-500">{L('left', 'đã nghỉ việc')}</span>}</span>
+                    </span>
+                  </td>
                   <td className="td">{jobLabel(p.job, lang) || <span className="text-amber-700">{L('not set', 'chưa ghi')}</span>}</td>
                   <td className="td tabular-nums">{p.usual_in ? `${timeValue(p.usual_in)}–${timeValue(p.usual_out) || '…'}` : ''}</td>
                   <td className="td text-xs">{days(p)}</td>
@@ -464,13 +476,13 @@ function PeopleView({ staff, reload }) {
         </div>
       )}
       {dbMode === 'local' && <p className="text-xs text-slate-400">{L('Offline mode: the list is kept in this browser only.', 'Chế độ ngoại tuyến: danh sách chỉ lưu trong trình duyệt này.')}</p>}
-      {edit && <PersonModal person={edit} keeps={!!edit.id && comesBack(edit, { teachers, schedule, staff })} birthdays={birthdays} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
+      {edit && <PersonModal person={edit} keeps={!!edit.id && comesBack(edit, { teachers, schedule, staff })} birthdays={birthdays} photos={photos} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
     </div>
   )
 }
 
 /** `keeps`: a teacher, the office or someone on the Schedule, whom The Current would put back: marked as left, never deleted. */
-function PersonModal({ person, keeps = false, birthdays = false, onClose, onSaved }) {
+function PersonModal({ person, keeps = false, birthdays = false, photos = false, onClose, onSaved }) {
   const { L, lang } = useW()
   const toast = useToast()
   const [f, setF] = useState({ ...blankPerson(), ...person, usual_in: timeValue(person.usual_in), usual_out: timeValue(person.usual_out) })
@@ -495,6 +507,12 @@ function PersonModal({ person, keeps = false, birthdays = false, onClose, onSave
         <button type="button" className="btn-primary" disabled={busy} onClick={save}>{L('Save', 'Lưu')}</button>
       </>}>
       <div className="space-y-4">
+        {photos && (
+          <div className="flex items-center gap-2">
+            <StaffPhoto person={f} size={72} label onPhoto={set('photo')} />
+            {f.photo && <button type="button" className="btn-ghost !py-1.5 text-xs" onClick={() => set('photo')(null)}>{L('Remove', 'Xóa ảnh')}</button>}
+          </div>
+        )}
         <div className="grid grid-cols-[6rem_1fr] gap-3">
           <Field label={L('Title', 'Danh xưng')}>
             <select className="input" value={f.title || ''} onChange={(e) => set('title')(e.target.value)}>

@@ -140,7 +140,7 @@ Since 23 December 2026 one box finds any student from any page.
 - Each line says the day, the age the child turns and whether there are classes that day. Click a child to open their record.
 - Only children who are here that day are listed: enrolled, or pending with a first day by then, and not past their last day. A child with no birthday on file is named at the foot of the page.
 - **Homeroom teachers** have **Birthdays in (month)** on Home for their class: today's stands out, and in the last ten days of the month the next month follows. A birthday today is also on the greeting band of Home.
-- Staff birthdays show to office accounts, for people whose birthday is on the staff log (**Office** → **Staff log** → **People**, the pencil, **Birthday**), without an age. This needs `supabase/updates-2026-12-23-birthday.sql`; until it has run there is no Birthday box.
+- Staff birthdays show to office accounts, for people whose birthday is on the staff log (**Office** → **Staff log** → **People**, the pencil, **Birthday**), without an age.
 
 ### ECAs
 

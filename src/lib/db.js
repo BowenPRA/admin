@@ -461,6 +461,7 @@ export const db = {
   staff: {
     list: () => A.list(TABLES.staff),
     save: (row) => A.upsert(TABLES.staff, row),
+    patch: (id, fields) => A.patch(TABLES.staff, id, fields),
     saveMany: (rows) => A.upsertMany(TABLES.staff, rows),
     remove: (id) => A.removeStrict(TABLES.staff, id),
     days: {

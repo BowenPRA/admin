@@ -529,6 +529,7 @@ const STRINGS = {
   photoFrameTitle: ['Frame the photo', 'Chỉnh khung ảnh'],
   photoFrameHint: ['Click the face to put it in the middle of the circle, and change the size until the circle fits around the head. Then press Save in the student window.', 'Bấm vào khuôn mặt để đưa vào giữa vòng tròn, rồi chỉnh cỡ cho vòng tròn vừa quanh đầu. Sau đó bấm Lưu trong cửa sổ học viên.'],
   photoFrameSize: ['Size', 'Cỡ'],
+  photoFrameHintOnly: ['Click the face to put it in the middle of the circle, and change the size until the circle fits around the head.', 'Bấm vào khuôn mặt để đưa vào giữa vòng tròn, rồi chỉnh cỡ cho vòng tròn vừa quanh đầu.'],
   photoFrameUse: ['Use this photo', 'Dùng ảnh này'],
   photoReading: ['Reading the picture…', 'Đang đọc ảnh…'],
   photoFromForm: ['From the website form. Click Frame if the face is not in the middle.', 'Ảnh lấy từ đơn đăng ký trên website. Bấm Chỉnh khung nếu khuôn mặt chưa ở giữa.'],

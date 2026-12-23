@@ -334,6 +334,7 @@ The staff log is the office's timesheet for everyone on staff, teachers or not: 
 
 - Write the name as people say it ("Vi", "Thắm V") and pick the title. Title and name together should match the Schedule ("Ms. Vi"), so the log knows which lessons are theirs.
 - People who join by themselves start with 7:45 to 16:30, Monday to Friday; a teacher with no login (Mr. Chiến) has the days of their lessons. Click the pencil to change the hours, the days or the job.
+- **Photo:** click the circle beside a name to choose a picture from the computer or phone, click the face, set the size and press **Use this photo**: it is saved at once. In the person's window (the pencil) a photo can also be changed or removed; there it is saved with **Save**. The photo shows on Day, People and the Birthdays page, to office accounts only. It needs `supabase/updates-2026-12-23-staff-photo.sql`; until that has run, the circles show initials.
 - The usual start is what "late" is measured from. The work days decide who is listed on a day.
 - Someone who leaves: untick **Still working here**. Their days stay on the log. **Delete** removes the person and every day marked for them; it is only there for people you added yourself, because the others would come back.
 

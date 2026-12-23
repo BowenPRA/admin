@@ -35,7 +35,7 @@ function Row({ b, today, calendar }) {
       <span className="text-lg font-black tabular-nums">{Number(b.date.slice(8))}</span>
       <span className="mt-0.5 text-[11px] font-semibold">{monthShort(b.date.slice(0, 7), lang)}</span>
     </span>
-    <Avatar src={p ? null : photoSrc(b.s.photo)} name={p ? p.name : b.s.full_name} size={44} />
+    <Avatar src={p ? p.photo || null : photoSrc(b.s.photo)} name={p ? p.name : b.s.full_name} size={44} />
     <span className="min-w-0 flex-1">
       <span className="block truncate font-semibold text-slate-900 group-hover:text-pra-blue">{name}{!known && <span className="font-normal text-slate-500"> {b.s.full_name}</span>}</span>
       <span className="block truncate text-xs text-slate-500">{[p ? jobLabel(p.job, lang) || t('bdStaff') : b.s.level, b.age != null && t(n < 0 ? 'bdTurned' : 'bdTurns', { n: b.age })].filter(Boolean).join(' · ')}</span>

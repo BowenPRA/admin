@@ -10,8 +10,9 @@ const PREVIEW = 96 // px: the round preview, the size of the photo at the top of
  * and the round preview shows the photo as the registers and reports will. `onDone(dataUrl)`
  * gets the square inside the frame, cut from the full-size picture. `source` is a File, a
  * Blob or a link, or a function giving one of those (later); HEIC pictures are read too.
+ * `hint` replaces the words above the picture, which speak of the student window.
  */
-export default function PhotoFramer({ source, onDone, onClose, t }) {
+export default function PhotoFramer({ source, onDone, onClose, t, hint = '' }) {
   const [pic, setPic] = useState(null)
   const [error, setError] = useState('')
   const [frame, setFrame] = useState(null)
@@ -91,7 +92,7 @@ export default function PhotoFramer({ source, onDone, onClose, t }) {
         <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
         <button type="button" className="btn-primary" disabled={!pic || !frame} onClick={() => onDone(cropToDataUrl(pic, frame))}>{t('photoFrameUse')}</button>
       </>)}>
-      <p className="mb-3 text-sm text-slate-600">{t('photoFrameHint')}</p>
+      <p className="mb-3 text-sm text-slate-600">{hint || t('photoFrameHint')}</p>
       {error ? <p className="text-sm text-red-600">{error}</p>
         : !pic ? <div className="flex h-64 animate-pulse items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-500">{t('photoReading')}</div>
           : (

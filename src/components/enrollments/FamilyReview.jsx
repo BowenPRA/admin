@@ -83,7 +83,7 @@ function PhotoPart({ child, photo, choice, onChoice, name, t }) {
         {note && <span className="text-xs text-slate-500">{note}</span>}
       </div>
       {framing && (
-        <PhotoFramer source={framing} onClose={() => setFraming(false)} t={t}
+        <PhotoFramer source={framing} onClose={() => setFraming(false)} t={t} hint={t('photoFrameHintOnly')}
           onDone={(cut) => { onChoice(() => ({ photo: cut, photo_from: `form:${path}` })); setFraming(false) }} />
       )}
     </div>

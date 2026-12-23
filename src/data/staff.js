@@ -26,7 +26,7 @@ export const OFFICE_ACCOUNTS = [
 // staff log's People page.
 export const OTHER_STAFF = [
   { email: 'nga.h@pra.edu.vn', name: 'Nga', title: 'Ms.', job: 'Office' },
-  { email: '', name: 'Landon', title: '', job: '' },
+  { email: '', name: 'Landon', title: 'Mr.', job: '' },
 ]
 
 // A teacher who is named on reports but has no login (Mr. Chiến) keeps a value
