@@ -168,10 +168,10 @@ Each entry is one or two sentences. Where a word has a chapter of its own, the e
 |---|---|
 | The triage | Claude sorting the admin@ inbox on weekdays: labels, reply drafts, forwards to the right person, digests, leads and tasks. See [The inbox and the triage](#/handbook/inbox). |
 | Run, routine | A routine is a scheduled Claude job in Anthropic's cloud that runs with nobody watching; a run is one time it goes. The triage has five routines. |
-| Digest | The 08:00 email to Yvonne, Hien and Seth listing what waits on each of them. |
-| Day recap | The 15:00 email to Seth, with the admin in copy: what is open, what came in, what was handled, what is due tomorrow. |
+| Digest | The 08:00 email to Yvonne, Hien and Seth: what is new and what is due for each of them, and on Mondays the older items. No news, no email. |
+| Day recap | The 15:00 email to Seth, with the admin in copy: what came in, what was answered, what is next. Not sent when nothing changed. |
 | Send, draft-only | The triage's two modes. In send mode the forwards and digests go out to staff; in draft-only they are saved as drafts. Replies to families are drafts in both. |
-| Label | A Gmail tag on a thread: one Status (Needs Response, Responded, FYI, Unimportant), one person's lane, and the flags Urgent, Sensitive and Claude Draft. |
+| Label | A Gmail tag on a thread: one Status (Needs Response, Responded, FYI, Unimportant), one person's lane, and the flags Urgent and Claude Draft. |
 | Thread | A Gmail conversation: every message under one subject. |
 | Gmail connector | The link through which Claude reads and writes the admin@ mailbox. It turns every web address it saves into a Google redirect, so web addresses in the triage's emails are plain text, not links. |
 | Triage Log | The record of every run, newest at the top, kept in the triage repo. |

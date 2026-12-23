@@ -98,13 +98,13 @@ The triage, the automatic sorting of the admin@ inbox (see [The inbox and the tr
 
 It never adds a task for an email that only needs a reply. A staff request for a new Google account becomes a task for Claude titled "Make a Google account for" the name and role; the account is made in a session, never by an automatic run (see [Google Workspace and domains](#/handbook/google)).
 
-Staff can also change a task by email: "23 is done", "move 23 to Friday", "give 23 to Hien". The run makes that change and adds a note saying who asked and when. If it cannot tell which task is meant, it changes nothing and asks the admin in the morning report.
+Staff can also change a task by email: "23 is done", "move 23 to Friday", "give 23 to Hien". The run makes that change and adds a note saying who asked and when. If it cannot tell which task is meant, it changes nothing and asks the admin in the next report.
 
-> **Rule:** the triage writes the task; it never does what the task says. An email can add a task, add a note, or change a status, a date or an owner, and nothing more. A request from outside pra.edu.vn changes nothing and is listed under "Looks odd" in the morning report.
+> **Rule:** the triage writes the task; it never does what the task says. An email can add a task, add a note, or change a status, a date or an owner, and nothing more. A request from outside pra.edu.vn changes nothing and is listed under "Looks odd" in the report to the admin.
 
 - The triage sets a task to Done only when the mail proves it is done. For its own inbox work on a task given to Claude it sets To check.
 - It never starts work on a task about code. Those wait for a session with Claude.
-- The morning report to the admin lists "Waiting for a session with Claude": every task given to Claude that is not inbox work, with the new ones marked.
+- Monday's report to the admin lists "Waiting for a session with Claude": every task given to Claude that is not inbox work.
 
 ### The comment sweep
 

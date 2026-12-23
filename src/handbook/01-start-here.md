@@ -66,7 +66,7 @@ Do each of these once, with the matching chapter open.
 
 1. Sign in to The Current, change your password, and read the Home page: today's lessons, the attendance cards, your reports, the To-Do count.
 2. Watch a teacher take the register on a phone, then open **Attendance** yourself and find the month summary. ([Attendance and the schedule](#/handbook/attendance))
-3. At 08:00 on a weekday, read the morning digest that reaches Seth, Yvonne and Hien, and the report to the admin. Then open the Triage Log in the triage folder and match them up. ([The inbox and the triage](#/handbook/inbox))
+3. At 08:00 on a Monday, read the morning digest that reaches Seth, Yvonne and Hien, and the report to the admin. Then open the Triage Log in the triage folder and match them up. ([The inbox and the triage](#/handbook/inbox))
 4. Open **Invoices**, pick a paid invoice, open its PDF, its payments and its receipt. Then open the **Invoice builder** and walk through the steps without creating anything. ([Fees, invoices and receipts](#/handbook/fees))
 5. Open **Reports**, open one student's report in the editor, and look at the PDF preview and the red and amber marks. ([Progress reports](#/handbook/reports))
 6. Open **Leads** and **Enrollments** and follow one family from enquiry to student record. ([Students, families and enrollment](#/handbook/students))
@@ -75,7 +75,7 @@ Do each of these once, with the matching chapter open.
 
 ## A normal week
 
-- **Every weekday**, the triage runs from 06:00 to 19:30 Vietnam time: an early check, the morning update at 08:00 with digests, hourly sorting, the day recap at 15:00, two evening checks. You read what reaches you and act on "Needs direct attention". Leads from the website appear in **Leads**; tasks staff asked for by email appear in **To-Do**.
+- **Every weekday**, the triage runs from 06:00 to 19:30 Vietnam time: an early check, the morning update at 08:00 with digests, hourly sorting, the day recap at 15:00, two evening checks. You read what reaches you, act on it, and reply "done" to what is finished. Leads from the website appear in **Leads**; tasks staff asked for by email appear in **To-Do**.
 - **Every day**, registers are taken; the Home page shows which are done. Missing marks show on the month summary.
 - **Fridays at 16:30**, the newsletter and the menu go to parents. The **Newsletter** tab (live since 16 October 2026) builds the issue; [The year at PRA](#/handbook/the-year) has the rhythm.
 - **After an event**, photos go through the album, the no-photo list and then the Photos tab, Facebook and the website. ([Photos and Facebook](#/handbook/photos))
@@ -86,7 +86,7 @@ Do each of these once, with the matching chapter open.
 For Bowen and the new admin to go through together, in this order. Claude does the items marked so, after a yes.
 
 1. The new admin's account in The Current as Super Admin, made with the account script. Then the two places in the code that name the admin: the office accounts list in `src/data/staff.js` and the fallback Super Admin address in `src/lib/AuthContext.jsx`. (Claude)
-2. The triage: the address that may change labels by email, the "report to Bowen" in every run, and the four internal addresses, in the triage folder's `CLAUDE.md`, its docs and its skills. (Claude)
+2. The triage: the "report to Bowen" in every run, and the four internal addresses, in the triage folder's `CLAUDE.md`, its docs and its skills. (Claude)
 3. The admin@palmriveracademy.edu.vn mailbox: new password, new recovery phone and email, the new admin as a second Workspace super admin. (A person, in Google Admin.)
 4. The triage routines re-created under the new admin's Claude account, in the same five slots, and switched off in Bowen's. The log and the code stay where they are. (Claude, with the new admin present; new routines are never made without asking.)
 5. GitHub: the new admin added as an owner of BowenPRA/admin, BowenPRA/website and BowenPRA/triage, or the account itself handed over. Decide the two money items in [Known problems and open items](#/handbook/open) at the same time: making the admin repository private and paying for Supabase backups.

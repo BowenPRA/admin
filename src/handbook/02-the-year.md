@@ -112,13 +112,14 @@ The triage is Claude sorting the admin@ inbox on a timetable, Vietnam time. Noth
 | Time | Run | Who hears from it |
 |---|---|---|
 | 06:00 | Early check | Seth, only about something that cannot wait until 08:00 |
-| 08:00 | Morning update, the full run | Yvonne, Hien and Seth each get a digest; the admin (Bowen today) gets a report |
+| 08:00 | Morning update, the full run | Yvonne, Hien and Seth each get a digest when something is new or due, and always on Mondays; the admin (Bowen today) gets a report on Mondays and when needed |
 | Every hour, 08:30 to 16:30 | Sorting of new mail | The owner of each item, with Seth in copy |
-| 15:00 | Day recap | Seth, with the admin in copy |
+| 15:00 | Day recap | Seth, with the admin in copy, when something changed that day |
 | 18:30 and 19:30 | Evening checks | Seth, only about something that cannot wait until morning |
 
-- Hien's Monday digest also lists the standing costs.
-- Read the morning report each day and answer what it lists under "Needs Bowen".
+- On closed days new mail is still forwarded, but digests come on Mondays only.
+- Finished with something in a digest? Reply with the name and "done", and it does not come back.
+- When a morning report comes, answer what it lists under "Needs you".
 - When the Claude allowance runs out, a run is refused rather than billed, and nothing tells you. That happened on the morning of 15 October 2026, when the 06:00 and 08:00 runs did not run. The morning update then has to be run by hand. [The inbox and the triage](#/handbook/inbox) has the rest.
 
 > **Ask Claude:** "Our triage did not run this morning. Run the morning update now from the triage folder and give me the report here."
