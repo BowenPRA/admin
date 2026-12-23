@@ -1,1 +1,0 @@
-import{t as e}from"./vendor-DU3D7m0s.js";var t=`https://gpfycuxltrjeeyxnnktu.supabase.co`,n=`sb_publishable_PnbUt3hda2bKjMnW__il0w_7aR3lqhe`,r=!!n,i=r?e(t,n):null;export{i as n,r as t};
