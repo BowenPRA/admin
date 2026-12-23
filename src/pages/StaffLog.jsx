@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, CheckCheck, Clock, Printer, UserPlus, Pencil, MessageSquare, ArrowRight, Users, Trash2, Shuffle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CheckCheck, Clock, Printer, UserPlus, Pencil, MessageSquare, ArrowRight, Trash2, Shuffle } from 'lucide-react'
 import { db, dbMode } from '../lib/db'
 import { useData } from '../lib/DataContext'
 import { useToast } from '../lib/toast'
@@ -10,13 +10,14 @@ import { dayIndexOf, coverCount } from '../lib/cover'
 import {
   useW, today, addDays, isoWeekday, monthKey, addMonths, monthDates, wdShort, longDay, monthTitle, DAY_NAMES,
   timeValue, nowTime, STAFF_STATUSES, STATUS_OF, STATUS_LONG, isAway, lateBy, TITLES, JOBS, jobLabel, staffName, worksOn,
-  sortStaff, blankPerson, peopleToAdd, cleanPerson, markPatch, markExtras, monthTotals, daysText, staffTablesMissing, staffError, SETUP_FILE,
+  sortStaff, blankPerson, peopleToAdd, joinRows, comesBack, cleanPerson, markPatch, markExtras, monthTotals, daysText, staffTablesMissing, staffError, SETUP_FILE,
 } from '../lib/staffLog'
 import { Avatar, Card, Checkbox, Empty, Field, Modal, PageHeader, Segmented, Spinner, TextInput, TextArea } from '../components/ui'
 
 // The staff log (office): Ms. Hien's timesheet. Day: mark who is in or away
 // today, with the times. Month: the month as on her paper sheet (Bảng chấm
-// công), with totals and a printout. People: her own list, teachers or not.
+// công), with totals and a printout. People: everyone on staff. The teachers, the
+// office and anyone on the Schedule join by themselves; she adds the rest.
 // Marking a teacher away offers a cover for their lessons (pages/Cover.jsx).
 
 export default function StaffLog() {
@@ -28,12 +29,31 @@ export default function StaffLog() {
   const [error, setError] = useState(null)
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((n) => n + 1), [])
+  const { teachers, schedule, loading } = useData()
+  const toast = useToast()
+  const [joinError, setJoinError] = useState(null)
 
   useEffect(() => {
     let alive = true
     db.staff.list().then((rows) => { if (alive) { setStaff(sortStaff(rows)); setError(null) } }, (e) => { if (alive) { setStaff([]); setError(e) } })
     return () => { alive = false }
   }, [tick])
+
+  // Everyone The Current knows of is on the staff log without anyone adding them: whoever is missing
+  // joins when an office account opens the page. Not while the Teachers page could not be read: the
+  // teachers would join from the Schedule, without their logins.
+  const joined = useRef('') // who was just put on, so that a second look before the list is read again does nothing
+  const toJoin = useMemo(() => (staff && !error && !loading && teachers.length ? peopleToAdd({ teachers, schedule, staff }) : []), [staff, error, loading, teachers, schedule])
+  useEffect(() => {
+    const who = toJoin.map((p) => p.id).join()
+    if (!who || joined.current === who || joinError) return
+    joined.current = who
+    db.staff.saveMany(joinRows(toJoin)).then(() => {
+      const names = toJoin.map(staffName)
+      toast(names.length > 4 ? L(`${names.length} people joined the staff log.`, `Đã đưa ${names.length} người vào danh sách chấm công.`) : L(`On the staff log now: ${names.join(', ')}.`, `Đã có trong danh sách chấm công: ${names.join(', ')}.`))
+      reload()
+    }, (e) => { joined.current = ''; setJoinError(e) })
+  }, [toJoin, joinError, reload, toast, L])
 
   const missing = error && staffTablesMissing(error)
   return (
@@ -42,12 +62,13 @@ export default function StaffLog() {
         <Segmented value={view} onChange={(v) => setParam('view', v === 'day' ? '' : v)}
           options={[{ value: 'day', label: L('Day', 'Ngày') }, { value: 'month', label: L('Month', 'Tháng') }, { value: 'people', label: L('People', 'Nhân viên') }]} />
       </PageHeader>
+      {joinError && <p className="text-sm text-red-600">{L('Not everyone could be put on the list.', 'Chưa đưa được đủ mọi người vào danh sách.')} {staffError(joinError, L)} <button type="button" className="font-semibold text-pra-blue hover:underline" onClick={() => setJoinError(null)}>{L('Try again', 'Thử lại')}</button></p>}
       {missing ? (
         <Card title={L('Not set up yet', 'Chưa cài đặt')}>
           <p className="text-sm text-slate-600">{L(`The staff log needs its tables in the database. Bowen runs ${SETUP_FILE} in Supabase > SQL Editor once; then this page works for the office.`, `Chấm công cần bảng dữ liệu riêng. Bowen chạy ${SETUP_FILE} trong Supabase > SQL Editor một lần; sau đó văn phòng dùng được trang này.`)}</p>
         </Card>
       ) : error ? <p className="text-sm text-red-600">{staffError(error, L)}</p>
-        : !staff ? <Spinner />
+        : !staff || (!staff.length && toJoin.length > 0 && !joinError) ? <Spinner />
         : view === 'people' ? <PeopleView staff={staff} reload={reload} />
         : !staff.length ? <NoPeople onPeople={() => setParam('view', 'people')} />
         : view === 'month' ? <MonthView staff={staff} month={/^\d{4}-\d{2}$/.test(params.get('month') || '') ? params.get('month') : monthKey(today())} setMonth={(m) => setParam('month', m === monthKey(today()) ? '' : m)} />
@@ -412,16 +433,16 @@ function PeopleView({ staff, reload }) {
   const { L, lang } = useW()
   const { teachers, schedule } = useData()
   const [edit, setEdit] = useState(null)
-  const [adding, setAdding] = useState(false)
-  const candidates = useMemo(() => peopleToAdd({ teachers, schedule, staff }), [teachers, schedule, staff])
+  // The Birthday box waits for its column (supabase/updates-2026-12-23-birthday.sql).
+  const birthdays = dbMode === 'local' || staff.some((p) => 'birthday' in p)
   const days = (p) => (p.work_days?.length ? p.work_days : [1, 2, 3, 4, 5]).map((d) => DAY_NAMES[lang === 'vi' ? 'vi' : 'en'][d - 1]).join(' ')
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-primary" onClick={() => setEdit(blankPerson())}><UserPlus size={16} /> {L('Add a person', 'Thêm nhân viên')}</button>
-        {candidates.length > 0 && <button type="button" className="btn-secondary" onClick={() => setAdding(true)}><Users size={16} /> {L(`Add from the Teachers page and the Schedule (${candidates.length})`, `Thêm từ trang Giáo viên và thời khóa biểu (${candidates.length})`)}</button>}
+        <p className="text-sm text-slate-500">{L('Teachers and the office are here by themselves. Add anyone else: the kitchen, cleaning, security.', 'Giáo viên và văn phòng tự có trong danh sách. Hãy thêm những người khác: nhà bếp, tạp vụ, bảo vệ.')}</p>
       </div>
-      {!staff.length ? <Empty text={L('Nobody yet. Add everyone from the Teachers page and the Schedule, then anyone else: assistants, the kitchen, cleaning, security.', 'Chưa có ai. Thêm mọi người từ trang Giáo viên và thời khóa biểu, rồi thêm những người khác: trợ giảng, nhà bếp, tạp vụ, bảo vệ.')} /> : (
+      {!staff.length ? <Empty text={L('Nobody yet.', 'Chưa có ai.')} /> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-slate-200">
@@ -443,13 +464,13 @@ function PeopleView({ staff, reload }) {
         </div>
       )}
       {dbMode === 'local' && <p className="text-xs text-slate-400">{L('Offline mode: the list is kept in this browser only.', 'Chế độ ngoại tuyến: danh sách chỉ lưu trong trình duyệt này.')}</p>}
-      {edit && <PersonModal person={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
-      {adding && <AddFromModal candidates={candidates} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />}
+      {edit && <PersonModal person={edit} keeps={!!edit.id && comesBack(edit, { teachers, schedule, staff })} birthdays={birthdays} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
     </div>
   )
 }
 
-function PersonModal({ person, onClose, onSaved }) {
+/** `keeps`: a teacher, the office or someone on the Schedule, whom The Current would put back: marked as left, never deleted. */
+function PersonModal({ person, keeps = false, birthdays = false, onClose, onSaved }) {
   const { L, lang } = useW()
   const toast = useToast()
   const [f, setF] = useState({ ...blankPerson(), ...person, usual_in: timeValue(person.usual_in), usual_out: timeValue(person.usual_out) })
@@ -469,7 +490,7 @@ function PersonModal({ person, onClose, onSaved }) {
   return (
     <Modal open onClose={onClose} title={person.id ? staffName(person) : L('Add a person', 'Thêm nhân viên')}
       footer={<>
-        {person.id && <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={remove}><Trash2 size={15} /> {L('Delete', 'Xóa')}</button>}
+        {person.id && !keeps && <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={remove}><Trash2 size={15} /> {L('Delete', 'Xóa')}</button>}
         <button type="button" className="btn-secondary" onClick={onClose}>{L('Cancel', 'Hủy')}</button>
         <button type="button" className="btn-primary" disabled={busy} onClick={save}>{L('Save', 'Lưu')}</button>
       </>}>
@@ -500,41 +521,16 @@ function PersonModal({ person, onClose, onSaved }) {
             ))}
           </div>
         </Field>
-        <Field label={L('Login email (if they have one)', 'Email đăng nhập (nếu có)')}><TextInput value={f.email || ''} onChange={set('email')} type="email" /></Field>
+        <div className={birthdays ? 'grid gap-3 sm:grid-cols-[1fr_11rem]' : ''}>
+          <Field label={L('Login email (if they have one)', 'Email đăng nhập (nếu có)')}><TextInput value={f.email || ''} onChange={set('email')} type="email" /></Field>
+          {birthdays && <Field label={L('Birthday', 'Ngày sinh')}><TextInput type="date" value={f.birthday || ''} onChange={set('birthday')} /></Field>}
+        </div>
         <Field label={L('Note', 'Ghi chú')}><TextArea rows={2} value={f.note || ''} onChange={set('note')} /></Field>
-        <Checkbox checked={f.active !== false} onChange={(v) => set('active')(v)} label={L('Still working here', 'Vẫn đang làm việc')} />
+        <div>
+          <Checkbox checked={f.active !== false} onChange={(v) => set('active')(v)} label={L('Still working here', 'Vẫn đang làm việc')} />
+          {person.id && <p className="mt-1 text-xs text-slate-500">{L('Untick it when someone leaves. Their days are kept.', 'Bỏ chọn khi nhân viên nghỉ việc. Các ngày đã chấm vẫn được giữ.')}</p>}
+        </div>
       </div>
-    </Modal>
-  )
-}
-
-function AddFromModal({ candidates, onClose, onSaved }) {
-  const { L, lang } = useW()
-  const toast = useToast()
-  const [pick, setPick] = useState(() => new Set(candidates.map((_, i) => i)))
-  const [busy, setBusy] = useState(false)
-  const from = { teachers: L('Teachers page', 'trang Giáo viên'), office: L('office login', 'tài khoản văn phòng'), schedule: L('Schedule only', 'chỉ có trên thời khóa biểu') }
-  const add = async () => {
-    const rows = candidates.filter((_, i) => pick.has(i)).map(({ title, name, email, job }) => cleanPerson({ ...blankPerson(), title, name, email, job }))
-    if (!rows.length) return
-    setBusy(true)
-    try { await db.staff.saveMany(rows); toast(L(`${rows.length} added.`, `Đã thêm ${rows.length} người.`)); onSaved() } catch (e) { toast.error(staffError(e, L)); setBusy(false) }
-  }
-  return (
-    <Modal open onClose={onClose} title={L('Add from the Teachers page and the Schedule', 'Thêm từ trang Giáo viên và thời khóa biểu')}
-      subtitle={L('Untick anyone who should not be on the staff log. Hours start as 7:45–16:30, Monday to Friday: change them under People.', 'Bỏ chọn những ai không cần chấm công. Giờ làm mặc định 7:45–16:30, thứ Hai đến thứ Sáu: sửa trong mục Nhân viên.')}
-      footer={<>
-        <button type="button" className="btn-secondary" onClick={onClose}>{L('Cancel', 'Hủy')}</button>
-        <button type="button" className="btn-primary" disabled={busy || !pick.size} onClick={add}><UserPlus size={16} /> {L(`Add ${pick.size}`, `Thêm ${pick.size} người`)}</button>
-      </>}>
-      <ul className="divide-y divide-slate-100">
-        {candidates.map((p, i) => (
-          <li key={i} className="flex items-center gap-3 py-2">
-            <Checkbox checked={pick.has(i)} onChange={(v) => setPick((s) => { const n = new Set(s); if (v) n.add(i); else n.delete(i); return n })} label={staffName(p)} />
-            <span className="ml-auto text-right text-xs text-slate-500">{[jobLabel(p.job, lang), from[p.from]].filter(Boolean).join(' · ')}</span>
-          </li>
-        ))}
-      </ul>
     </Modal>
   )
 }

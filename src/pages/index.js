@@ -43,6 +43,7 @@ export const NewsletterEditor = lazyPage(() => import('./newsletter/NewsletterEd
 export const EyQuestions = lazyPage(() => import('./newsletter/EyQuestions'))
 export const Signatures = lazyPage(() => import('./Signatures'))
 export const TrialCalendar = lazyPage(() => import('./TrialCalendar'))
+export const Birthdays = lazyPage(() => import('./Birthdays'))
 export const StaffLog = lazyPage(() => import('./StaffLog'))
 export const PrintStaffLog = lazyPage(() => import('./PrintStaffLog'))
 export const Cover = lazyPage(() => import('./Cover'))
@@ -50,7 +51,7 @@ export const PrintCover = lazyPage(() => import('./PrintCover'))
 
 // The pages in the side menu, by address.
 const MENU = {
-  '/': Home, '/students': Students, '/attendance': Attendance, '/trials': TrialCalendar, '/eca': Ecas, '/incidents': Incidents, '/todo': Todos,
+  '/': Home, '/students': Students, '/attendance': Attendance, '/trials': TrialCalendar, '/birthdays': Birthdays, '/eca': Ecas, '/incidents': Incidents, '/todo': Todos,
   '/reports': Reports, '/schedule': Schedule, '/cover': Cover, '/assessments': Assessments, '/lessons': Lessons, '/newsletter': Newsletters,
   '/invoices': Invoices, '/leads': Leads, '/enrollments': Enrollments, '/emails': Emails, '/staff': StaffLog, '/photos': Photos, '/website': WebsiteStats,
   '/settings': SettingsPage, '/signatures': Signatures, '/teachers': Teachers, '/handbook': Handbook,

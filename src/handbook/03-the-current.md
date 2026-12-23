@@ -71,7 +71,7 @@ Every page you can open is listed in the menu down the left side of the screen, 
 
 | Heading | Pages | Who sees it |
 |---|---|---|
-| None, at the top | **Home**, **Students**, **Attendance**, **Trial calendar**, **ECAs**, **To-Do** | Everyone; ECAs for office accounts and for teachers who run an ECA this term; Incidents for everyone on staff; To-Do for office accounts only |
+| None, at the top | **Home**, **Students**, **Attendance**, **Trial calendar**, **Birthdays**, **ECAs**, **To-Do** | Everyone; ECAs for office accounts and for teachers who run an ECA this term; Incidents for everyone on staff; To-Do for office accounts only |
 | **Teaching** | Reports, Schedule, Assessments; for teachers also Newsletter | Everyone |
 | **Office** | Invoices, Leads, Enrollments | Office accounts |
 | **Outreach** | Photos, Newsletter, Website | Office accounts |
@@ -131,6 +131,16 @@ Since 23 December 2026 one box finds any student from any page.
 - **Main things you do:** on **Take attendance**, pick the day and a year group and tap **Present**, **Late** or **Absent** for each student, or **Mark everyone else present**; add a note or a trip. On **Summary**, read the totals for a month, a quarter or the year, and print them with **Print summary**.
 - **Who sees it:** everyone. Office accounts take every year group; a teacher takes the year groups on their Teachers row.
 - Deeper: [Attendance and the schedule](#/handbook/attendance).
+
+### Birthdays
+
+- **What it is for:** whose birthday is coming up. It is **Birthdays** in the menu, under Trial calendar ([open it](#/birthdays)).
+- **Who uses it:** everyone on staff. A homeroom teacher starts on their homeroom class, another teacher on the classes they teach, the office on everyone; the list at the top right changes it.
+- **Coming up** shows today, the next seven days, the rest of the month and the two months after. The months beside it, each with its number of birthdays, show one whole month, with the ones that have been faded.
+- Each line says the day, the age the child turns and whether there are classes that day. Click a child to open their record.
+- Only children who are here that day are listed: enrolled, or pending with a first day by then, and not past their last day. A child with no birthday on file is named at the foot of the page.
+- **Homeroom teachers** have **Birthdays in (month)** on Home for their class: today's stands out, and in the last ten days of the month the next month follows. A birthday today is also on the greeting band of Home.
+- Staff birthdays show to office accounts, for people whose birthday is on the staff log (**Office** → **Staff log** → **People**, the pencil, **Birthday**), without an age. This needs `supabase/updates-2026-12-23-birthday.sql`; until it has run there is no Birthday box.
 
 ### ECAs
 

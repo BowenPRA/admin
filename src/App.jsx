@@ -6,7 +6,7 @@ import {
   Reports, ReportEditor, PrintReport, PrintBatch, Teachers, ReportSettings, UpperSecondary,
   Attendance, PrintAttendance, Ecas, PrintEca, PrintFees, PrintClassLists, PrintAdmissions, Schedule, Assessments,
   Photos, PhotoEvent, PhotoPost, Leads, Enrollments, Emails, WebsiteStats, Todos, Incidents, PrintIncident, Lessons, PrintEnrollment,
-  Handbook, Newsletters, NewsletterEditor, EyQuestions, Signatures, TrialCalendar, StaffLog, PrintStaffLog, Cover, PrintCover,
+  Handbook, Newsletters, NewsletterEditor, EyQuestions, Signatures, TrialCalendar, Birthdays, StaffLog, PrintStaffLog, Cover, PrintCover,
 } from './pages'
 import PageError from './components/PageError'
 import { DataProvider } from './lib/DataContext'
@@ -59,6 +59,7 @@ export default function App() {
           <Route path="/signatures" element={<Signatures />} />
           <Route path="/students" element={<Students />} />
           <Route path="/trials" element={<TrialCalendar />} />
+          <Route path="/birthdays" element={<Birthdays />} />
           <Route path="/staff" element={<Office><StaffLog /></Office>} />
           <Route path="/cover" element={<Cover />} />
           <Route path="/leads" element={<Office><Leads /></Office>} />

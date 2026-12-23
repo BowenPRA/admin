@@ -1,6 +1,6 @@
 import { Fragment, startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck, Search } from 'lucide-react'
+import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck, Search, Cake } from 'lucide-react'
 import { tFor, useT } from '../lib/i18n'
 import { auth, dbMode } from '../lib/db'
 import { useData } from '../lib/DataContext'
@@ -29,6 +29,8 @@ const NAV = [
     { to: '/attendance', icon: CalendarCheck, label: 'attendance' },
     // Trial days and new students' first days, for everyone on staff (pages/TrialCalendar.jsx).
     { to: '/trials', icon: Footprints, label: 'tcNav' },
+    // Upcoming birthdays, for everyone on staff (pages/Birthdays.jsx).
+    { to: '/birthdays', icon: Cake, label: 'bdNav' },
     // ECAs: the office, and teachers who run an ECA this term.
     { to: '/eca', icon: Shapes, label: 'ecaNav', who: 'eca' },
     // Incident reports: everyone on staff for students; the office also for staff. Off the menu until

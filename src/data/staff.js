@@ -15,10 +15,18 @@ export const ACCESS_ROLES = {
 
 export const OFFICE_ACCOUNTS = [
   { email: 'bowen@pra.edu.vn', name: 'Bowen', access: 'super_admin' },
-  { email: 'seth@pra.edu.vn', name: 'Seth', access: 'head' },
-  { email: 'yvonne@pra.edu.vn', name: 'Yvonne', access: 'admin' },
-  { email: 'hien.c@pra.edu.vn', name: 'Hien', access: 'admin' },
+  { email: 'seth@pra.edu.vn', name: 'Seth', access: 'head', job: 'Head of Academy' },
+  { email: 'yvonne@pra.edu.vn', name: 'Yvonne', title: 'Ms.', access: 'admin' },
+  { email: 'hien.c@pra.edu.vn', name: 'Hien', title: 'Ms.', access: 'admin' },
   { email: 'duyen.n@pra.edu.vn', name: 'Duyen', access: 'admin' },
+]
+
+// On staff, and so on the staff log, but not in the office's pick lists (leads, To-Do): the accountant,
+// and Landon, who is on Ms. Hien's paper timesheet. The kitchen, cleaning and security are added on the
+// staff log's People page.
+export const OTHER_STAFF = [
+  { email: 'nga.h@pra.edu.vn', name: 'Nga', title: 'Ms.', job: 'Office' },
+  { email: '', name: 'Landon', title: '', job: '' },
 ]
 
 // A teacher who is named on reports but has no login (Mr. Chiến) keeps a value

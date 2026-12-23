@@ -1,7 +1,7 @@
 // The staff log: the month sheet's codes and totals worked by hand, late arrivals, and two people on one day.
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
-  addMonths, cleanPerson, daysText, isoWeekday, jobLabel, lateBy, markExtras, markPatch, monthDates, monthTotals, peopleToAdd, sortStaff, STATUS_OF, today, wdShort, worksOn,
+  addMonths, cleanPerson, daysText, isoWeekday, jobLabel, lateBy, markExtras, markPatch, monthDates, monthTotals, comesBack, joinRows, peopleToAdd, sortStaff, STATUS_OF, today, wdShort, worksOn,
 } from '../src/lib/staffLog.js'
 import { db } from '../src/lib/db.js'
 
@@ -82,7 +82,35 @@ describe('people', () => {
   it('nobody is offered twice', () => {
     const schedule = { classes: [{ homeroom: 'Ms. An', rows: [] }, { homeroom: 'Ms. Chi', rows: [] }], duties: [] }
     const list = peopleToAdd({ teachers: [{ title: 'Ms.', name: 'An', email: 'an@example.com' }, { name: 'Left', active: false }], schedule, staff: [{ title: '', name: 'Chi' }] })
-    expect(list.filter((p) => ['An', 'Chi', 'Left'].includes(p.name))).toEqual([{ title: 'Ms.', name: 'An', email: 'an@example.com', job: 'Teacher', from: 'teachers' }])
+    expect(list.filter((p) => ['An', 'Chi', 'Left'].includes(p.name))).toEqual([{ id: expect.any(String), title: 'Ms.', name: 'An', email: 'an@example.com', job: 'Teacher', from: 'teachers', work_days: [1, 2, 3, 4, 5] }])
+  })
+  describe('everyone joins by themselves', () => {
+    const lesson = (...t) => ({ s: 'Science', t })
+    const schedule = { classes: [{ name: 'A', homeroom: 'Ms. An', rows: [{ time: '8:45–9:35', days: [lesson('Mr. Part'), lesson('Ms. Only'), lesson('Mr. Part'), lesson('Ms. An'), lesson('Ms. An')] }] }], duties: [] }
+    const teachers = [{ title: 'Ms.', name: 'An', email: 'an@example.com' }, { title: 'Mr.', name: 'Part', email: 'no-login:part' }]
+    const all = peopleToAdd({ teachers, schedule })
+    const who = (name) => all.find((p) => p.name === name)
+    it('teachers, the head, the office and a name only on the Schedule', () => {
+      expect(all.map((p) => p.name)).toEqual(expect.arrayContaining(['An', 'Part', 'Only', 'Seth', 'Hien', 'Yvonne']))
+      expect([who('Seth').job, who('Hien').job, who('Hien').title, who('An').job]).toEqual(['Head of Academy', 'Office', 'Ms.', 'Teacher'])
+      expect(new Set(all.map((p) => p.id)).size).toBe(all.length)
+      expect(all.every((p) => /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/.test(p.id))).toBe(true)
+    })
+    it('a part-time teacher with no login works the days they have lessons', () => {
+      expect([who('Part').work_days, who('An').work_days]).toEqual([[1, 3], [1, 2, 3, 4, 5]])
+      expect(joinRows([who('Part')])[0]).toMatchObject({ id: who('Part').id, name: 'Part', email: null, usual_in: '07:45', work_days: [1, 3], active: true })
+    })
+    it('the same person has the same id, and a new name on the staff log does not bring them twice', () => {
+      expect(peopleToAdd({ teachers, schedule }).map((p) => p.id)).toEqual(all.map((p) => p.id))
+      const staff = joinRows(all).map((p) => (p.name === 'Only' ? { ...p, name: 'Only Renamed' } : p))
+      expect(peopleToAdd({ teachers, schedule, staff })).toEqual([])
+    })
+    it('someone The Current would put back is marked as left, not deleted; a cook can be deleted', () => {
+      const cook = { id: 'c', name: 'Cook', title: 'Ms.' }
+      const staff = [...joinRows(all), cook]
+      expect([comesBack(staff.find((p) => p.name === 'An'), { teachers, schedule, staff }), comesBack(cook, { teachers, schedule, staff })]).toEqual([true, false])
+      expect(peopleToAdd({ teachers, schedule, staff: staff.map((p) => (p.name === 'An' ? { ...p, active: false } : p)) })).toEqual([])
+    })
   })
   it('is saved clean', () => {
     expect(cleanPerson({ title: '', name: ' An ', email: ' An@Example.com', usual_in: '7:45', usual_out: '', work_days: ['5', 1], job: '' })).toEqual({ title: null, name: 'An', email: 'an@example.com', usual_in: '07:45', usual_out: null, work_days: [1, 5], job: null, note: null, active: true })

@@ -329,12 +329,13 @@ The staff log is the office's timesheet for everyone on staff, teachers or not: 
 ### The people
 
 1. Open **People**.
-2. The first time, click **Add from the Teachers page and the Schedule**. It lists everyone on the Teachers page, the office logins, and anyone named on the Schedule who is in neither (an assistant such as Ms. Vi or Ms. Thoa). Untick anyone who should not be on the log and click **Add**.
+2. Everyone on the Teachers page, the office (Mr. Seth, Ms. Hien, Ms. Yvonne, Ms. Nga) and anyone named on the Schedule (Ms. Vi, Ms. Thoa) is there already. Someone new on the Teachers page or the Schedule joins by themselves the next time an office account opens the staff log. (Until 23 December 2026 they had to be added with a button.)
 3. Click **Add a person** for anyone else: the kitchen, cleaning, security, a driver. Give the title, the name, the job, the usual hours and the days they work.
 
 - Write the name as people say it ("Vi", "Thắm V") and pick the title. Title and name together should match the Schedule ("Ms. Vi"), so the log knows which lessons are theirs.
+- People who join by themselves start with 7:45 to 16:30, Monday to Friday; a teacher with no login (Mr. Chiến) has the days of their lessons. Click the pencil to change the hours, the days or the job.
 - The usual start is what "late" is measured from. The work days decide who is listed on a day.
-- Someone who leaves: untick **Still working here**. Their days stay on the log. **Delete** removes the person and every day marked for them.
+- Someone who leaves: untick **Still working here**. Their days stay on the log. **Delete** removes the person and every day marked for them; it is only there for people you added yourself, because the others would come back.
 
 ### Marking a day
 

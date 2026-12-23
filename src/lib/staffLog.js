@@ -7,8 +7,8 @@
 // (useW), not in lib/i18n.jsx, as the Lessons page keeps its own.
 
 import { useT } from './i18n'
-import { OFFICE_ACCOUNTS, hasLogin } from '../data/staff'
-import { teachersIn, sameTeacher, hm } from './schedule'
+import { OFFICE_ACCOUNTS, OTHER_STAFF, hasLogin } from '../data/staff'
+import { teachersIn, teacherDay, sameTeacher, hm } from './schedule'
 
 /** L('English', 'Tiếng Việt') in the app's language. */
 export function useW() {
@@ -97,7 +97,7 @@ export function lateBy(person, mark) {
 export const TITLES = ['Mr.', 'Ms.', 'Mrs.', '']
 // Suggestions for the Job box; anything can be typed.
 export const JOBS = [
-  ['Teacher', 'Giáo viên'], ['Teaching assistant', 'Trợ giảng'], ['Office', 'Văn phòng'], ['Kitchen', 'Nhà bếp'],
+  ['Head of Academy', 'Giám đốc học thuật'], ['Teacher', 'Giáo viên'], ['Teaching assistant', 'Trợ giảng'], ['Office', 'Văn phòng'], ['Kitchen', 'Nhà bếp'],
   ['Cleaning', 'Tạp vụ'], ['Security', 'Bảo vệ'], ['Driver', 'Tài xế'], ['Maintenance', 'Bảo trì'],
 ]
 const JOB_ORDER = JOBS.map(([en]) => en.toLowerCase())
@@ -127,30 +127,61 @@ export function splitTitle(full) {
   return m ? { title: `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}.`, name: m[2].trim() } : { title: '', name: String(full || '').trim() }
 }
 
+// The same person always gets the same id, so two office computers that open the page at the same
+// moment, or a person whose name was changed on the staff log, never make a second row.
+function idFor(text) {
+  let hex = ''
+  for (let seed = 1; hex.length < 32; seed += 1) {
+    let h = 2166136261 ^ (seed * 16777619)
+    for (const c of text) h = Math.imul(h ^ c.codePointAt(0), 16777619)
+    h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909)
+    hex += ((h ^ (h >>> 16)) >>> 0).toString(16).padStart(8, '0')
+  }
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+/** The weekdays someone is on the Schedule (1 Monday … 5 Friday), or Monday to Friday when they are not on it. */
+function daysOnSchedule(schedule, name) {
+  const days = schedule ? [1, 2, 3, 4, 5].filter((d) => teacherDay(schedule, name, d - 1).length) : []
+  return days.length ? days : [1, 2, 3, 4, 5]
+}
+
 /**
- * People who could be added from the Teachers page, the office logins and the
- * Schedule, less anyone already on the staff log (same login or same name):
- * [{ title, name, email, job, from }]. The office's own logins are "Office"
- * unless they teach; a name only on the Schedule (an assistant, say) has no job yet.
+ * Everyone on staff The Current knows of, less anyone already on the staff log (same login,
+ * same name, or the same id under a new name): the Teachers page, the office, and names only on
+ * the Schedule (Ms. Vi). [{ id, title, name, email, job, work_days, from }]. The page adds them by
+ * itself (joinStaff). A name only on the Schedule has no job yet; a teacher with no login (part
+ * time) works the days they have lessons.
  */
 export function peopleToAdd({ teachers = [], schedule = null, staff = [] }) {
   const out = []
-  const taken = (p) => [...staff, ...out].some((x) => (p.email && x.email && x.email.toLowerCase() === p.email.toLowerCase()) || sameTeacher(staffName(x), staffName(p)) || sameTeacher(x.name, p.name))
-  const office = new Set(OFFICE_ACCOUNTS.map((a) => a.email.toLowerCase()))
+  const taken = (p) => [...staff, ...out].some((x) => x.id === p.id || (p.email && x.email && x.email.toLowerCase() === p.email.toLowerCase()) || sameTeacher(staffName(x), staffName(p)) || sameTeacher(x.name, p.name))
+  const jobs = new Map(OFFICE_ACCOUNTS.filter((a) => a.job).map((a) => [a.email, a.job]))
+  const add = (p) => {
+    const who = { ...p, id: idFor((p.email || staffName(p)).normalize('NFC').toLowerCase()) }
+    if (p.name && !taken(who)) out.push({ ...who, work_days: p.email ? [1, 2, 3, 4, 5] : daysOnSchedule(schedule, staffName(p)) })
+  }
   for (const t of teachers) {
     if (t.active === false || !String(t.name || '').trim()) continue
-    const p = { title: t.title || '', name: t.name.trim(), email: hasLogin(t) ? t.email : '', job: 'Teacher', from: 'teachers' }
-    if (!taken(p)) out.push(p)
+    add({ title: t.title || '', name: t.name.trim(), email: hasLogin(t) ? t.email : '', job: jobs.get(String(t.email).toLowerCase()) || 'Teacher', from: 'teachers' })
   }
   for (const a of OFFICE_ACCOUNTS) {
-    const p = { title: '', name: a.name, email: a.email, job: office.has(a.email.toLowerCase()) && a.access === 'admin' ? 'Office' : 'Teacher', from: 'office' }
-    if (!taken(p)) out.push(p)
+    add({ title: a.title || '', name: a.name, email: a.email, job: a.job || (a.access === 'admin' ? 'Office' : 'Teacher'), from: 'office' })
   }
+  for (const a of OTHER_STAFF) add({ title: a.title, name: a.name, email: a.email, job: a.job, from: 'office' })
   for (const full of schedule ? teachersIn(schedule) : []) {
-    const p = { ...splitTitle(full), email: '', job: '', from: 'schedule' }
-    if (p.name && !taken(p)) out.push(p)
+    add({ ...splitTitle(full), email: '', job: '', from: 'schedule' })
   }
   return out
+}
+
+/** The rows that put `people` (from peopleToAdd) on the staff log, with the usual hours. */
+export const joinRows = (people) => people.map(({ id, title, name, email, job, work_days }) => ({ ...cleanPerson({ ...blankPerson(), title, name, email, job, work_days }), id }))
+
+/** Whether The Current would put this person back by itself: they can be marked as left, not deleted. */
+export const comesBack = (person, { teachers, schedule, staff }) => {
+  const rest = staff.filter((p) => p.id !== person.id)
+  return peopleToAdd({ teachers, schedule, staff: rest }).length > peopleToAdd({ teachers, schedule, staff }).length
 }
 
 /** A person ready to save: blanks as null, times as 'HH:MM'. */
@@ -161,6 +192,8 @@ export function cleanPerson(p) {
     email: String(p.email || '').trim().toLowerCase() || null, note: String(p.note || '').trim() || null,
     usual_in: timeValue(p.usual_in) || null, usual_out: timeValue(p.usual_out) || null,
     work_days: (p.work_days || []).map(Number).sort(),
+    // Only when the window showed the box: the column is newer than the table (supabase/updates-2026-12-23-birthday.sql).
+    ...('birthday' in p && { birthday: String(p.birthday || '').slice(0, 10) || null }),
     active: p.active !== false,
   }
 }

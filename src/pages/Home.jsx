@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail, MapPin, CalendarPlus, Globe, Search } from 'lucide-react'
+import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail, MapPin, CalendarPlus, Globe, Search, Cake } from 'lucide-react'
 import { db } from '../lib/db'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
@@ -15,6 +15,8 @@ import { trialFamilies, flagDaysOf, useTrialTemplate } from '../lib/trialMail'
 import { openQuickFind } from '../lib/quickFind'
 import TrialDays from '../components/home/TrialDays'
 import WaitingCard from '../components/home/WaitingCard'
+import HomeBirthdays from '../components/home/HomeBirthdays'
+import { birthdaysBetween } from '../lib/birthdays'
 import { finishingThisQuarter, isClassDay } from '../lib/studentDates'
 import { withOpenSteps } from '../lib/onboarding'
 import { summarize } from '../lib/leads'
@@ -104,6 +106,13 @@ function trialFact(trials, t) {
  * 'ECA today: Table Games 3:30–4:15 pm' when an ECA meets today: a teacher's own, or every one
  * for the office. In the week before a term starts the office sees when it starts.
  */
+/** "Birthday today: Mia" on the greeting band, of the children given. */
+function birthdayFact(students, t) {
+  const today = todayIso()
+  const names = birthdaysBetween(students, today, today).map((b) => b.s.nickname || b.s.full_name)
+  return names.length > 0 && { icon: Cake, text: t(names.length === 1 ? 'bdFactOne' : 'bdFact', { names: names.join(', ') }) }
+}
+
 function ecaFact(eca, offDays, { email, office }, t, lang) {
   if (!offDays) return null
   const { term, list } = sessionsToday(eca, offDays)
@@ -550,6 +559,7 @@ function OfficeHome() {
         facts={[
           att[0]?.loaded && !att[0].off && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
           !reports.hidden && reports.work && !reports.work.error && reports.work.total > 0 && { icon: ClipboardList, text: `${reports.period.label}: ${reports.work.total - reports.work.done ? t('nLeft', { n: reports.work.total - reports.work.done }) : t('reportsAllDone')}` },
+          birthdayFact(data.students, t),
           trialFact(trials, t),
           travelFact(data.travel, data.students, t, lang),
           ecaFact(data.eca, offDays, { email: me?.email, office: true }, t, lang),
@@ -575,6 +585,8 @@ function OfficeHome() {
       <HomeCoverCard />
 
       <HomeFormsCard forms={forms} />
+
+      <HomeBirthdays homerooms={me?.homeroom_groups} />
 
       <TrialDays students={data.students} office onOutcome={setTrialOutcome} mail={{ tpl: trialTpl, students: data.students, families: data.families, enrollments: forms, teachers: data.teachers, me, onSent: () => data.refresh(true) }} />
 
@@ -645,6 +657,7 @@ function TeacherHome() {
         facts={[
           lessons.onSchedule && { icon: CalendarDays, text: lessons.items.length === 1 ? t('lessonToday') : lessons.items.length ? t('lessonsToday', { n: lessons.items.length }) : t('noLessonsToday') },
           groups.length > 0 && att[0]?.loaded && !att[0].off && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
+          birthdayFact(data.students.filter((s) => groups.includes(s.level)), t),
           trialFact(trials, t),
           travelFact(data.travel, data.students.filter((s) => groups.includes(s.level)), t, lang),
           ecaFact(data.eca, offDays, { email: me?.email, office: false }, t, lang),
@@ -656,6 +669,8 @@ function TeacherHome() {
       <TodayCard items={lessons.items} onSchedule={lessons.onSchedule} />
 
       <HomeCoverCard />
+
+      <HomeBirthdays homerooms={homerooms} />
 
       <TrialDays students={data.students} groups={myYearGroups} />
 
