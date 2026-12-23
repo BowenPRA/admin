@@ -192,7 +192,6 @@ Only this short table is written by hand: features that are in the code but not 
 | In the code, not working on the live site yet (23 Dec 2026) | Waiting for |
 |---|---|
 | Staff photos on the staff log | `supabase/updates-2026-12-23-staff-photo.sql` |
-| Newsletter: Suggest photos (the tick says it is not set up) | `supabase/updates-2026-12-03-newsletter-claude.sql` run again, and the newsletter routine pushed |
 | Incidents page and `/print/incident/:id` (deployed, but off the menu) | `supabase/updates-2026-11-03-incidents.sql`, then `who: 'staff'` on its line in `src/components/Layout.jsx` and a deploy |
 | Lessons: the list of books and the page pictures (the request form says there are no books yet) | `supabase/updates-2026-11-10-books.sql`, then loading the books (`books_sync.py` in the triage repository) |
 | The mailer's fix of 3 November (an archive error no longer sends a newsletter again) | `scripts/mailer/the-current-mailer.gs` pasted into Apps Script again |

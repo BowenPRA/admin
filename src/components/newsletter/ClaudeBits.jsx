@@ -16,8 +16,9 @@ const DIFF = '[&_del]:mr-0.5 [&_del]:bg-red-100 [&_del]:text-red-800 [&_ins]:bg-
 /**
  * The window behind "Ask Claude to check". `ey`: an Early Years issue, which can also be
  * drafted from the teachers' answers (`draftDefault`: ticked when the issue is mostly empty).
- * `photos`: { n } checked photos for this week, { error }, or null while they are counted;
- * `photosDefault`: ticked when the issue has no photos yet.
+ * `photos`: { n, own } checked photos to choose from, and how many are of the issue's own week,
+ * { error }, or null while they are counted; `photosDefault`: ticked when the issue has no
+ * photos yet (only when its own week has some).
  */
 export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDefault = false, photos = null, photosDefault = false }) {
   const [draft, setDraft] = useState(ey && draftDefault)
@@ -27,7 +28,7 @@ export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDef
   const [note, setNote] = useState('')
   const [wantPhotos, setWantPhotos] = useState(null) // null until someone touches it: then the default counts
   const canPhotos = !!photos?.n
-  const suggest = canPhotos && (wantPhotos ?? photosDefault)
+  const suggest = canPhotos && (wantPhotos ?? (photosDefault && photos.own > 0))
   const none = !checkEn && !writeVi && !draft && !format && !suggest
   return (
     <Modal open onClose={onClose} title={L('Ask Claude to check', 'Nhờ Claude kiểm tra')}
@@ -58,7 +59,8 @@ export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDef
           <span><b className={`block ${canPhotos ? 'text-slate-800' : ''}`}>{L('Suggest photos', 'Gợi ý ảnh')}</b>
             {photos?.error ? photos.error
               : !photos ? L('Counting this week\'s photos…', 'Đang đếm ảnh trong tuần…')
-                : canPhotos ? L(`Claude looks at the ${photos.n} checked photo${photos.n === 1 ? '' : 's'} of this week in the Photos tab and suggests a cover, photos beside the words they show, and a set for the rest. You use them or keep yours: Claude puts nothing in.`, `Claude xem ${photos.n} ảnh đã kiểm trong tuần ở mục Ảnh, rồi gợi ý ảnh bìa, ảnh đặt cạnh đoạn chữ phù hợp, và một bộ ảnh cho phần còn lại. Bạn chọn dùng hoặc giữ như cũ: Claude không tự thêm ảnh.`)
+                : canPhotos && !photos.own ? <span className="text-amber-800">{L(`This week's photos are not in the Photos tab yet, or not checked against the no-photo list. Add and check them first. If you tick this now, Claude can only choose from last week's ${photos.n}, and most of those have been in a newsletter.`, `Ảnh của tuần này chưa có trong mục Ảnh, hoặc chưa được đối chiếu danh sách không chụp ảnh. Hãy thêm và kiểm ảnh trước. Nếu chọn ngay bây giờ, Claude chỉ có ${photos.n} ảnh của tuần trước, và phần lớn đã có trong bản tin.`)}</span>
+                : canPhotos ? L(`Claude looks at the ${photos.own} checked photo${photos.own === 1 ? '' : 's'} of this week in the Photos tab and suggests a cover, photos beside the words they show, and a set for the rest. You use them or keep yours: Claude puts nothing in.`, `Claude xem ${photos.own} ảnh đã kiểm trong tuần ở mục Ảnh, rồi gợi ý ảnh bìa, ảnh đặt cạnh đoạn chữ phù hợp, và một bộ ảnh cho phần còn lại. Bạn chọn dùng hoặc giữ như cũ: Claude không tự thêm ảnh.`)
                   : L('No checked photos for this week yet. Add them in the Photos tab and check them against the no-photo list first.', 'Tuần này chưa có ảnh nào được kiểm. Hãy thêm ảnh ở mục Ảnh và đối chiếu danh sách không chụp ảnh trước.')}</span>
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3 hover:border-pra-blue">

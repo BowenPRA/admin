@@ -32,7 +32,7 @@ import { NlIcon } from '../../components/newsletter/icons'
 import { Outline, SaveLine, NextStep, cornerCount } from '../../components/newsletter/EditorBits'
 import { AskClaudeModal, ClaudePanel } from '../../components/newsletter/ClaudeBits'
 import PhotoIdeas from '../../components/newsletter/PhotoIdeas'
-import { albumPhotosIn, weekPhotos } from '../../lib/newsletter/photoIdeas'
+import { albumPhotosIn, ownWeek, weekPhotos } from '../../lib/newsletter/photoIdeas'
 import { askClaude, cancelClaude, startClaude, claudeBusy, draftLikely, SWEEP } from '../../lib/newsletter/claude'
 
 const FIXED = ['dates', 'reminders', 'opening', 'closing']
@@ -88,7 +88,7 @@ function IssueEditor({ id }) {
   const openAsk = () => {
     setPool(null)
     setAskOpen(true)
-    weekPhotos(issue).then((list) => setPool({ n: list.length })).catch((e) => setPool({ n: 0, error: e.message || String(e) }))
+    weekPhotos(issue).then((list) => setPool({ n: list.length, own: ownWeek(issue, list).length })).catch((e) => setPool({ n: 0, error: e.message || String(e) }))
   }
   // The issue's schedule in the outbox (supabase/updates-2026-10-22-mail.sql), if any.
   const [job, setJob] = useState(null)

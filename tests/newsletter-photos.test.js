@@ -6,7 +6,7 @@ import { cropTall, headKey, MAIL_COVER, photoAr, placePhotos, rowsOf, smallHeads
 import { buildPayload, viState } from '../src/lib/newsletter/payload.js'
 import { newsletterEmail } from '../src/lib/newsletter/email.js'
 import { fitPhotos } from '../src/lib/newsletter/pdfLayout.js'
-import { albumPhotosIn, answered, focusOf, openIdeas, roomIn, setPart, setPosition, weekPhotos, loadIdeaPhotos } from '../src/lib/newsletter/photoIdeas.js'
+import { albumPhotosIn, answered, focusOf, openIdeas, ownWeek, roomIn, setPart, setPosition, weekPhotos, loadIdeaPhotos } from '../src/lib/newsletter/photoIdeas.js'
 import { askClaude } from '../src/lib/newsletter/claude.js'
 import { db } from '../src/lib/db.js'
 
@@ -129,9 +129,12 @@ describe("Claude's photo suggestions", () => {
     await db.photoEvents.save({ id: 'e1', slug: 'w', name: 'Week', event_date: '2026-12-14' })
     await db.photoEvents.save({ id: 'e2', slug: 'old', name: 'Old', event_date: '2026-11-30' })
     await db.photoEvents.save({ id: 'e3', slug: 'next', name: 'Next', event_date: '2026-12-21' })
-    await db.eventPhotos.saveMany([['ok', 'e1', true, true], ['unchecked', 'e1', false, true], ['delisted', 'e1', true, false], ['older', 'e2', true, true], ['later', 'e3', true, true]]
+    await db.photoEvents.save({ id: 'e4', slug: 'last', name: 'Last week', event_date: '2026-12-07' })
+    await db.eventPhotos.saveMany([['ok', 'e1', true, true], ['lastweek', 'e4', true, true], ['unchecked', 'e1', false, true], ['delisted', 'e1', true, false], ['older', 'e2', true, true], ['later', 'e3', true, true]]
       .map(([id, event_id, cleared, listed]) => ({ id, event_id, code: id, cleared, listed, files: {} })))
-    expect((await weekPhotos(issue)).map((p) => p.id)).toEqual(['ok'])
+    const list = await weekPhotos(issue)
+    expect(list.map((p) => p.id).sort()).toEqual(['lastweek', 'ok'])
+    expect(ownWeek(issue, list).map((p) => p.id)).toEqual(['ok']) // last week's are not counted as this week's
     const got = await loadIdeaPhotos(issue, [{ photos: ['ok', 'unchecked', 'delisted', 'older'].map((x) => ({ photo: x })) }])
     expect([...got.keys()]).toEqual(['ok'])
   })

@@ -20,7 +20,9 @@
 -- 'photos' on ask and done, section 7 (which photos may be suggested, their small copies for the
 -- newsletter login, the check on every photo Claude suggests, and the guard that refuses an album
 -- photo that is not checked or was delisted, whoever adds it). Needs
--- updates-2026-09-28-event-photos.sql. Run the file again for that. NOT RUN YET.
+-- updates-2026-09-28-event-photos.sql. Run the file again for that.
+-- Run again on 23 December 2026 from the browser pane, on Bowen's word ("Success. No rows returned");
+-- checked afterwards with the newsletter login: checked photos only, small copies only.
 --
 -- Suggest photos: Claude looks at the small copies of the photos in that week's albums that are
 -- checked against the no-photo list and listed, and suggests a cover, photos for the sections and

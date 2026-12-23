@@ -25,12 +25,12 @@ const DAYS = 13
 
 /**
  * The photos an issue may use: checked against the no-photo list, listed, from the albums of the
- * two weeks before its Friday. Returns [{ id, … }].
+ * two weeks before its Friday. Returns [{ id, date, … }] (date = the album's).
  */
 export async function weekPhotos(issue) {
   if (!hasSupabase) {
     const events = (await db.photoEvents.list()).filter(inWindow(issue))
-    const rows = await Promise.all(events.map((e) => db.eventPhotos.list(e.id)))
+    const rows = await Promise.all(events.map(async (e) => (await db.eventPhotos.list(e.id)).map((p) => ({ ...p, date: e.event_date }))))
     return rows.flat().filter((p) => p.cleared && p.listed !== false)
   }
   const { data, error } = await supabase.rpc('adm_newsletter_photo_pool', { p_issue: issue.id })
@@ -40,6 +40,9 @@ export async function weekPhotos(issue) {
   }
   return data || []
 }
+
+/** Those of the issue's own week (an album that began in the seven days up to its Friday): the others have mostly been in the newsletter before. */
+export const ownWeek = (issue, list) => list.filter((p) => p.date >= addDays(issue.issue_date, -6))
 
 /** Claude's photo suggestions for this issue, and those nobody has answered yet. */
 export const ideasOf = (issue) => (Array.isArray(issue?.settings?.photo_ideas?.ideas) ? issue.settings.photo_ideas.ideas : [])

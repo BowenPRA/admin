@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { NextStep } from '../src/components/newsletter/EditorBits.jsx'
-import { ClaudePanel, SuggestionBox } from '../src/components/newsletter/ClaudeBits.jsx'
+import { AskClaudeModal, ClaudePanel, SuggestionBox } from '../src/components/newsletter/ClaudeBits.jsx'
 import GoesOutNotes from '../src/components/newsletter/GoesOutNotes.jsx'
 import { fingerprint } from '../src/lib/newsletter/payload.js'
 
@@ -58,6 +58,28 @@ describe('a suggestion on English that changed since', () => {
     const html = box('<p>We has a show.</p>')
     expect(html).toMatch(/<del>has<\/del>/)
     expect(html).not.toMatch(/has changed since Claude read it/)
+  })
+})
+
+describe('the Suggest photos tick', () => {
+  const tick = (photos, photosDefault = true) => {
+    const html = renderToStaticMarkup(<AskClaudeModal onClose={() => {}} onAsk={() => {}} needVi={0} L={L} photos={photos} photosDefault={photosDefault} />)
+    const label = html.split('<label').find((x) => x.includes('Suggest photos'))
+    return { on: /checked=""/.test(label), off: /disabled=""/.test(label), text: label }
+  }
+  it('is ticked for photos of this week, and says how many', () => {
+    expect(tick({ n: 40, own: 24 })).toMatchObject({ on: true, off: false })
+    expect(tick({ n: 40, own: 24 }).text).toMatch(/the 24 checked photos of this week/)
+    expect(tick({ n: 40, own: 24 }, false).on).toBe(false)
+  })
+  it('is not ticked when there are only last week\u2019s, and says so', () => {
+    const t = tick({ n: 24, own: 0 })
+    expect(t).toMatchObject({ on: false, off: false })
+    expect(t.text).toMatch(/not in the Photos tab yet, or not checked/)
+    expect(t.text).toMatch(/last week.{1,8}s 24/)
+  })
+  it('is closed with no photos, while counting, or when the database is not ready', () => {
+    for (const p of [{ n: 0, own: 0 }, null, { n: 0, error: 'Not set up' }]) expect(tick(p)).toMatchObject({ on: false, off: true })
   })
 })
 
