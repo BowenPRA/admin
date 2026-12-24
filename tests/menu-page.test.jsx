@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { askToRead, cancelAsk, claudeBusy, claudeStale, getMenu, saveBoxes, settle, startMenu, toConfirm } from '../src/lib/menu/data.js'
 import { listMail, menuJob, scheduleMenu, sendMenuTest, unscheduleMenu } from '../src/lib/mail.js'
+import { DEFAULT_CALENDAR } from '../src/lib/fees.js'
 import { emptyMenu, nextMenuWeek } from '../src/lib/menu/week.js'
 import { ClaudePanel, KitchenFile } from '../src/components/menu/MenuBits.jsx'
 import MenuGrid from '../src/components/menu/MenuGrid.jsx'
@@ -15,7 +16,7 @@ const lines = [{ day: 3, meal: 'lunch', en: 'Beef against pork.', vi: 'x' }, { d
 
 describe('the weekly menu page', () => {
   let menu
-  beforeEach(async () => { menu = await startMenu(emptyMenu('2027-01-11', {}), '2026-2027') })
+  beforeEach(async () => { menu = await startMenu(emptyMenu('2027-01-11', { calendar: DEFAULT_CALENDAR }), '2026-2027') })
 
   it('opens on the next week PRA is open in', () => {
     const EVENTS = [{ iso: '2026-12-18', end: '2027-01-04', tag: 'off' }, { iso: '2027-02-03', end: '2027-02-15', tag: 'off' }]
@@ -23,7 +24,7 @@ describe('the weekly menu page', () => {
       .toEqual(['2026-12-14', '2026-12-14', '2027-01-04', '2027-01-11', '2027-02-01', '2027-02-15'])
   })
   it('a week has one menu, and a box saves without touching the others', async () => {
-    expect((await startMenu(emptyMenu('2027-01-11', {}), '2026-2027')).id).toBe(menu.id)
+    expect((await startMenu(emptyMenu('2027-01-11', { calendar: DEFAULT_CALENDAR }), '2026-2027')).id).toBe(menu.id)
     await saveBoxes(menu.id, [{ lang: 'vi', meal: 'lunch', day: 2, dishes: ['Cơm'] }])
     await saveBoxes(menu.id, [{ lang: 'en', meal: 'lunch', day: 2, dishes: ['Rice'] }])
     const now = await getMenu({ monday: '2027-01-11' })

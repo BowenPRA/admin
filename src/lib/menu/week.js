@@ -51,6 +51,8 @@ export function nextMenuWeek(today, events) {
 
 /** An empty menu for the week, with the calendar's days off already written in the lunch row. */
 export function emptyMenu(monday, { calendar, events } = {}) {
+  // Without the quarters every week would be "Quarter 1, Week 1", in the email's subject too.
+  if (!calendar?.quarters?.some((q) => q.start)) throw new Error('The academic calendar has not loaded, so the week cannot be numbered.')
   const days = weekDays(monday)
   const off = days.map((iso) => dayOff(iso, events))
   const grid = (lang) => Object.fromEntries(MEALS.map((meal) => [meal, DAYS.map((i) => (meal === 'lunch' && off[i] ? [off[i][lang]] : []))]))

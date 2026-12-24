@@ -66,6 +66,9 @@ describe('the week', () => {
     expect(menuLabels(m).dates_en).toBe('5–8 January 2027')
     expect(menuLabels(m).dates_vi).toBe('5/1 – 8/1/2027')
   })
+  it('is never numbered without the calendar', () => {
+    for (const calendar of [undefined, null, {}, { quarters: [] }]) expect(() => emptyMenu('2026-12-14', { calendar, events: EVENTS })).toThrow(/calendar has not loaded/)
+  })
   it('a day with nothing typed is not a closed day', () => {
     const m = emptyMenu('2027-01-11', { calendar: CAL, events: EVENTS })
     expect(menuLabels(m).dates_en).toBe('11–15 January 2027')

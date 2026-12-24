@@ -22,6 +22,7 @@ import { PageHeader, SaveState, Spinner } from '../components/ui'
  */
 export default function WeeklyMenu() {
   const [params, setParams] = useSearchParams()
+  const { loading, calendar } = useData()
   const [events, setEvents] = useState(null)
   const [error, setError] = useState('')
   const week = isIso(params.get('week')) ? mondayOf(params.get('week')) : ''
@@ -35,7 +36,8 @@ export default function WeeklyMenu() {
   }, [id, week, setParams])
 
   if (error) return <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-  if (!events || (id && !week)) return <Spinner />
+  // The quarter and week come from the calendar, so nothing is drawn (or started) before it is here.
+  if (loading || !calendar || !events || (id && !week)) return <Spinner />
   const monday = week || nextMenuWeek(todayHoiAn(), events)
   return <Week key={monday} monday={monday} events={events} onWeek={(m) => setParams({ week: m })} />
 }
