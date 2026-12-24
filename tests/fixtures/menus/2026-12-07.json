@@ -1,0 +1,57 @@
+{
+  "subject": "2026-2027 | Weekly Menu - Quarter 2 Week 9",
+  "quarter": 2,
+  "week": 9,
+  "dates_en": "7 – 11 December 2026",
+  "dates_short_en": "7 – 11 December",
+  "dates_vi": "7/12 – 11/12/2026",
+  "dates_short_vi": "7/12 – 11/12",
+  "day_dates": ["7 Dec", "8 Dec", "9 Dec", "10 Dec", "11 Dec"],
+  "day_dates_vi": ["7/12", "8/12", "9/12", "10/12", "11/12"],
+  "en": {
+    "morning": [
+      ["Orange juice", "Guava, pineapple"],
+      ["Lemon juice", "Watermelon, apple"],
+      ["Hot cocoa", "Banana, mandarin"],
+      ["Passion fruit juice", "Rose apple, pear"],
+      ["Smoothie", "Banana, watermelon"]
+    ],
+    "lunch": [
+      ["Fried chicken wings and legs with fish sauce", "Boiled / fried egg", "Lettuce, cucumber", "Shrimp soup with sweet potato leaves"],
+      ["Beef noodle soup", "Vegetables"],
+      ["Spaghetti", "Vegetables"],
+      ["Stir-fried chicken with mushrooms", "Stir-fried beef with carrot, broccoli", "Lettuce, cucumber", "Pumpkin soup"],
+      ["Pizza", "Seaweed soup"]
+    ],
+    "afternoon": [
+      ["Garlic butter toast", "Unsweetened Da Lat fresh milk"],
+      ["Mango sticky rice", "Unsweetened Da Lat fresh milk"],
+      ["Pancake", "Unsweetened Da Lat fresh milk"],
+      ["Shaken sweet potato fries", "Unsweetened Da Lat fresh milk"],
+      ["Yogurt", "Unsweetened Da Lat fresh milk"]
+    ]
+  },
+  "vi": {
+    "morning": [
+      ["Nước cam", "Ổi, chuối"],
+      ["Nước chanh", "Dưa hấu, táo"],
+      ["Nước cacao", "Chuối, quýt"],
+      ["Nước chanh dây", "Mận, lê"],
+      ["Smoothie", "Chuối, dưa hấu"]
+    ],
+    "lunch": [
+      ["Cánh gà/đùi gà chiên mắm", "Trứng luộc/chiên", "Xà lách, dưa chuột", "Canh tôm nấu rau lang"],
+      ["Bún bò", "Rau ăn kèm"],
+      ["Mì Ý", "Xà lách, dưa leo"],
+      ["Gà kho nấm", "Thịt bò xào cà rốt, súp lơ", "Xà lách, dưa chuột", "Canh xương nấu bí đỏ"],
+      ["Pizza", "Canh rong biển"]
+    ],
+    "afternoon": [
+      ["Bánh mì nướng bơ tỏi", "Sữa tươi Đà Lạt không đường"],
+      ["Xôi xoài", "Sữa tươi Đà Lạt không đường"],
+      ["Pancake", "Sữa tươi Đà Lạt không đường"],
+      ["Khoai lang lắc", "Sữa tươi Đà Lạt không đường"],
+      ["Sữa chua", "Sữa tươi Đà Lạt không đường"]
+    ]
+  }
+}

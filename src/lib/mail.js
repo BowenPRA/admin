@@ -22,6 +22,8 @@ export const MAIL_KINDS = {
   trial_family: { en: 'Trial day email to the family', vi: 'Email học thử gửi gia đình' },
   trial_test: { en: 'Trial day email test', vi: 'Email học thử gửi thử' },
   ey_reminder: { en: 'Early Years questions reminder', vi: 'Nhắc trả lời câu hỏi Early Years' },
+  menu: { en: 'Weekly menu', vi: 'Thực đơn tuần' },
+  menu_test: { en: 'Weekly menu test', vi: 'Thực đơn gửi thử' },
 }
 export const MAIL_STATUS = {
   waiting: { en: 'Waiting for approval', vi: 'Chờ duyệt', tone: 'amber' },
@@ -336,6 +338,55 @@ export async function queueTrialMail({ studentIds, mail, test = false, me }) {
     return slim(row)
   }
   const { data, error } = await supabase.rpc('adm_trial_mail_send', { p_students: studentIds, p_mail: mail, p_test: !!test })
+  throwIf(error)
+  return slim(data)
+}
+
+// ---------------- the weekly menu ----------------
+// supabase/updates-2026-12-24-menu.sql. `mail` = { subject, html, text } from lib/menu/email.js. The
+// database decides who gets it (parents_menu@ and allstaff@); any office account may schedule it,
+// with no approval (Bowen, 24 December 2026).
+const menuRow = (kind, menuId, mail, me, more) => ({
+  id: genId(), kind, ref_id: menuId, bcc_addr: '', subject: mail.subject, html: mail.html, body: mail.text, attachments: [], lang: 'en',
+  status: 'ready', send_at: nowIso(), requested_by: me?.email, created_at: nowIso(), tries: 0, extra: {}, ...more,
+})
+
+/** Where a menu's email stands: its live schedule, else the one sent, else the last that failed; null when none. */
+export async function menuJob(menuId) {
+  const rows = (await listMail({ refs: [menuId], kinds: ['menu'], limit: 50 })).filter((r) => r.status !== 'cancelled')
+  const rank = (r) => (['ready', 'sending'].includes(r.status) ? 0 : r.status === 'sent' ? 1 : 2)
+  return rows.map(slim).sort((a, b) => rank(a) - rank(b) || String(b.created_at).localeCompare(a.created_at))[0] || null
+}
+
+/** Puts the menu in the outbox for `sendAt`, in place of an earlier schedule. */
+export async function scheduleMenu({ menuId, sendAt, mail, me }) {
+  if (!hasSupabase) {
+    const d = local()
+    d.queue.forEach((r) => { if (r.ref_id === menuId && r.kind === 'menu' && ['ready', 'failed', 'skipped'].includes(r.status)) Object.assign(r, { status: 'cancelled', cancelled_by: me?.email, cancelled_at: nowIso() }) })
+    const row = menuRow('menu', menuId, mail, me, { to_addr: SENDER, bcc_addr: '(the menu families and staff)', send_at: new Date(Math.max(Date.parse(sendAt), Date.now())).toISOString() })
+    d.queue.push(row)
+    lsWrite(d)
+    return slim(row)
+  }
+  const { data, error } = await supabase.rpc('adm_menu_schedule', { p_menu: menuId, p_send_at: sendAt, p_mail: mail })
+  throwIf(error)
+  return slim(data)
+}
+export const unscheduleMenu = (id, me) => change('adm_menu_unschedule', id, (r) => {
+  if (!['ready', 'failed', 'skipped'].includes(r.status)) throw new Error('This schedule cannot be cancelled now. Reload the page.')
+  Object.assign(r, { status: 'cancelled', cancelled_by: me?.email, cancelled_at: nowIso() })
+})
+
+/** The menu as it is now, to staff only. `to` empty sends it to yourself. */
+export async function sendMenuTest({ menuId, mail, to = '', me }) {
+  if (!hasSupabase) {
+    const d = local()
+    const row = menuRow('menu_test', menuId, { ...mail, subject: `[Test] ${mail.subject}` }, me, { to_addr: to || me?.email || '' })
+    d.queue.push(row)
+    lsWrite(d)
+    return slim(row)
+  }
+  const { data, error } = await supabase.rpc('adm_menu_test', { p_menu: menuId, p_mail: mail, p_to: to || null })
   throwIf(error)
   return slim(data)
 }

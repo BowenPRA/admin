@@ -17,10 +17,12 @@
 // Setup: supabase/functions/newsletter-claude/README.md
 //
 // POST { issue: '<newsletter id>' }  -> { ok: true, number } once the routine has been told.
+// POST { menu: '<menu id>' }         the same for the weekly menu (24 December 2026): the
+//                                    routine then reads the kitchen's file (src/lib/menu/data.js).
 //
 // Who may call it: someone signed in to The Current with an office account, only for an
-// issue that is waiting for Claude, and only once per request (adm_newsletter_claude
-// 'ring'). The function checks this itself, so it can be deployed with Verify JWT on or off.
+// issue or menu that is waiting for Claude, and only once per request (adm_newsletter_claude
+// or adm_menu_claude, 'ring'). The function checks this itself, so it can be deployed with Verify JWT on or off.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -54,8 +56,9 @@ async function github(path: string, init: RequestInit = {}) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
-    const { issue } = await req.json().catch(() => ({ issue: '' }))
-    if (!ID.test(String(issue || ''))) return reply({ error: 'Which newsletter? The request has no issue id.' }, 400)
+    const { issue, menu } = await req.json().catch(() => ({ issue: '', menu: '' }))
+    const id = String(menu || issue || '')
+    if (!ID.test(id)) return reply({ error: 'Which newsletter or menu? The request has no id.' }, 400)
 
     // As the person who pressed the button: an office account, and the issue waits for Claude.
     const apiKey = req.headers.get('apikey') || Deno.env.get('SUPABASE_ANON_KEY') || ''
@@ -63,13 +66,17 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, apiKey, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } })
     const { data: office, error } = await db.rpc('adm_newsletter_office')
     if (error) return reply({ error: `The newsletter is not set up in the database yet (${error.message}).` }, 503)
-    if (office !== true) return reply({ error: 'Only office accounts can ask Claude to check a newsletter.' }, 403)
+    if (office !== true) return reply({ error: 'Only office accounts can ask Claude.' }, 403)
     // Once per ask: the database refuses a second ring for the same request, so one press
     // starts at most one run however often this is called.
-    const { error: e2 } = await db.rpc('adm_newsletter_claude', { p_issue: issue, p_action: 'ring', p_value: {} })
+    const { error: e2 } = menu
+      ? await db.rpc('adm_menu_claude', { p_menu: id, p_action: 'ring', p_value: {} })
+      : await db.rpc('adm_newsletter_claude', { p_issue: id, p_action: 'ring', p_value: {} })
     if (e2) return reply({ error: e2.message }, 409)
 
-    const opened = await github('issues', { method: 'POST', body: JSON.stringify({ title: `Check newsletter ${issue}`, body: `Opened by The Current to start the newsletter routine. Newsletter ${issue}.` }) })
+    const opened = await github('issues', { method: 'POST', body: JSON.stringify(menu
+      ? { title: `Read menu ${id}`, body: `Opened by The Current to start the newsletter routine. Weekly menu ${id}.` }
+      : { title: `Check newsletter ${id}`, body: `Opened by The Current to start the newsletter routine. Newsletter ${id}.` }) })
     // Closed at once: it is only a doorbell. The trigger fires on "opened" all the same.
     await github(`issues/${opened.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed' }) }).catch(() => null)
     return reply({ ok: true, number: opened.number })

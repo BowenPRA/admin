@@ -74,7 +74,7 @@ Every page you can open is listed in the menu down the left side of the screen, 
 | None, at the top | **Home**, **Students**, **Attendance**, **Trial calendar**, **Birthdays**, **ECAs**, **To-Do** | Everyone; ECAs for office accounts and for teachers who run an ECA this term; Incidents for everyone on staff; To-Do for office accounts only |
 | **Teaching** | Reports, Schedule, Assessments; for teachers also Newsletter | Everyone |
 | **Office** | Invoices, Leads, Enrollments | Office accounts |
-| **Outreach** | Photos, Newsletter, Website | Office accounts |
+| **Outreach** | Photos, Newsletter, Weekly menu, Website | Office accounts |
 | **Setup**, at the foot | Settings, Signatures, Teachers (Super Admin and Head Teacher only), Handbook | Office accounts; Signatures for everyone on the Teachers page too |
 
 - The box above the pages, **Find a student…**, opens quick find: see [Finding a student quickly](#/handbook/the-current?s=finding-a-student-quickly).
@@ -273,8 +273,8 @@ Under **Office**.
 
 Under **Office**. Added on 22 October 2026.
 
-- **What it is for:** everything The Current emails by itself from admin@. That is the thank-you to each family who sends a form on pra.edu.vn, the alert to Yvonne and admin@, scheduled newsletters and their tests, the reminder to teachers about the Early Years questions, and the notes to Seth and Bowen.
-- **Main things you do:** read the **Outbox**, newest first. The filters are To families, Office alerts, Newsletters and Not sent; you can search an address or subject. Each email has **Open** (the form, the Leads page or the issue it is about), **See** (the email itself) and **Gmail** (the copy in admin@'s Sent). An email that did not go has **Send again**; it asks first when the email may have gone already ("Sending did not finish"). The line at the top says whether the mailer in admin@ is running; it checks in every five minutes. The other tabs hold the wording of the two thank-yous, with a preview, who gets the office alerts, and the switch for the Early Years reminder: change, then **Save the wording**.
+- **What it is for:** everything The Current emails by itself from admin@. That is the thank-you to each family who sends a form on pra.edu.vn, the alert to Yvonne and admin@, scheduled newsletters and weekly menus and their tests, the reminder to teachers about the Early Years questions, and the notes to Seth and Bowen.
+- **Main things you do:** read the **Outbox**, newest first. The filters are To families, Office alerts, Newsletters, Menus and Not sent; you can search an address or subject. Each email has **Open** (the form, the Leads page or the issue it is about), **See** (the email itself) and **Gmail** (the copy in admin@'s Sent). An email that did not go has **Send again**; it asks first when the email may have gone already ("Sending did not finish"). The line at the top says whether the mailer in admin@ is running; it checks in every five minutes. The other tabs hold the wording of the two thank-yous, with a preview, who gets the office alerts, and the switch for the Early Years reminder: change, then **Save the wording**.
 - **Who sees it:** office accounts.
 - Deeper: [Students, families and enrollment](#/handbook/students?s=the-emails-after-a-form), and [Behind the scenes](#/handbook/behind?s=the-mailer-in-admin) for the mailer.
 
@@ -286,6 +286,24 @@ Under **Outreach**.
 - **Main things you do:** **Upload event** from the laptop; check each photo against the no-photo list; choose a look and write captions; prepare posts and send them with **Post to Facebook…**; choose photos for the website; **Finish event** when it is done.
 - **Who sees it:** office accounts.
 - Deeper: [Photos and Facebook](#/handbook/photos).
+
+### Weekly menu
+
+Under **Outreach**. Added on 24 December 2026; before that Claude rebuilt the kitchen's menu by hand each Friday.
+
+- **What it is for:** the lunch menu that families with meals at PRA get by email, in English and then in Vietnamese. It opens on the next week PRA is open; the arrows go to other weeks. The dates, the quarter and week, and days off on the academic calendar are filled in by themselves.
+- **Main things you do:**
+  1. **Attach the menu:** the kitchen's PDF, or a picture of it. You can also drop it on the page.
+  2. **Ask Claude to read it.** Claude fills in every box in both languages, usually within ten minutes, and emails you when it has finished. Meanwhile the boxes are closed. You can also skip this and type the menu in.
+  3. Read **To confirm with the kitchen** at the top. These are dishes that differ between the English and the Vietnamese, such as pineapple against chuối. Ask the kitchen, correct the box, then tick the line. Claude never chooses which side is right. **Small fixes Claude made** lists the spelling it corrected.
+  4. **Preview** shows the email. **Send a test…** sends it to staff, up to six addresses.
+  5. **Schedule…** sends it at a set time, normally the Friday before at 16:30. Any office account can do this; nobody has to approve it.
+- **The boxes:** the English is above its Vietnamese, one dish on each line, in the same order. They save by themselves. A red box is empty in one language or both, and the menu cannot be scheduled until it is filled. A yellow box has something to look at. On a day PRA is closed, leave both snacks empty and say why in the lunch box.
+- **Who gets it:** parents_menu@ and allstaff@, from admin@. The page cannot send it to anyone else. The parents_menu@ list follows the Meals answers on the student records.
+- **After scheduling** the menu is closed: **Cancel the schedule** opens it again. Once it has been sent, a correction goes from Gmail.
+- **If it goes wrong:** "Claude could not be started" or nothing after fifteen minutes: press **Cancel**, then ask again or type the menu in. A menu the mailer could not send within twelve hours of its time is not sent late: it shows in red with **Send it again**, and whoever scheduled it gets an email.
+- **Who sees it:** office accounts and head teachers.
+- Deeper: [Behind the scenes](#/handbook/behind?s=the-newsletter-routine) for how Claude reads it.
 
 ### Website
 

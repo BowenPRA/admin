@@ -6,7 +6,7 @@ import {
   Reports, ReportEditor, PrintReport, PrintBatch, Teachers, ReportSettings, UpperSecondary,
   Attendance, PrintAttendance, Ecas, PrintEca, PrintFees, PrintClassLists, PrintAdmissions, Schedule, Assessments,
   Photos, PhotoEvent, PhotoPost, Leads, Enrollments, Emails, WebsiteStats, Todos, Incidents, PrintIncident, Lessons, PrintEnrollment,
-  Handbook, Newsletters, NewsletterEditor, EyQuestions, Signatures, TrialCalendar, Birthdays, StaffLog, PrintStaffLog, Cover, PrintCover,
+  Handbook, Newsletters, NewsletterEditor, EyQuestions, Signatures, TrialCalendar, Birthdays, StaffLog, PrintStaffLog, Cover, PrintCover, WeeklyMenu,
 } from './pages'
 import PageError from './components/PageError'
 import { DataProvider } from './lib/DataContext'
@@ -77,6 +77,7 @@ export default function App() {
           <Route path="/photos/:id" element={<Office><PhotoEvent /></Office>} />
           <Route path="/website" element={<Office><WebsiteStats /></Office>} />
           <Route path="/settings" element={<Office><SettingsPage /></Office>} />
+          <Route path="/menu" element={<Office><WeeklyMenu /></Office>} />
           <Route path="/newsletter" element={<Newsletters />} />
           <Route path="/newsletter/questions" element={<EyQuestions />} />
           <Route path="/newsletter/:id" element={<NewsletterEditor />} />

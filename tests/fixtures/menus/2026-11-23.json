@@ -1,0 +1,57 @@
+{
+  "subject": "2026-2027 | Weekly Menu - Quarter 2 Week 7",
+  "quarter": 2,
+  "week": 7,
+  "dates_en": "23–27 November 2026",
+  "dates_short_en": "23–27 November",
+  "dates_vi": "23/11 – 27/11/2026",
+  "dates_short_vi": "23–27/11",
+  "day_dates": ["23 Nov", "24 Nov", "25 Nov", "26 Nov", "27 Nov"],
+  "day_dates_vi": ["23/11", "24/11", "25/11", "26/11", "27/11"],
+  "en": {
+    "morning": [
+      ["Orange juice", "Guava, banana"],
+      [],
+      ["Cold cocoa", "Banana, rockmelon"],
+      ["Passion fruit juice", "Rose apple, pear"],
+      ["Smoothie", "Banana, watermelon"]
+    ],
+    "lunch": [
+      ["Beef in black pepper sauce", "Boiled or fried eggs", "Lettuce, cucumber", "Papaya soup"],
+      ["Holiday: Vietnamese Culture Day"],
+      ["Cao Lau", "Lettuce, cucumber"],
+      ["Thanksgiving lunch"],
+      ["Mixed fried rice", "Salad", "Rib soup with carrot, potato, beetroot, corn"]
+    ],
+    "afternoon": [
+      ["Garlic bread", "Unsweetened Da Lat fresh milk"],
+      [],
+      ["Pancake", "Unsweetened Da Lat fresh milk"],
+      ["Popcorn", "Unsweetened Da Lat fresh milk"],
+      ["Cupcake", "Unsweetened Da Lat fresh milk"]
+    ]
+  },
+  "vi": {
+    "morning": [
+      ["Nước cam", "Ổi, chuối"],
+      [],
+      ["Cacao", "Chuối, dưa lưới"],
+      ["Nước chanh dây", "Mận, lê"],
+      ["Sinh tố", "Chuối, dưa hấu"]
+    ],
+    "lunch": [
+      ["Bò kho tiêu", "Trứng luộc/chiên", "Dưa chuột, xà lách", "Canh đu đủ"],
+      ["Nghỉ lễ Ngày Văn hóa Việt Nam"],
+      ["Cao lầu", "Xà lách, dưa leo"],
+      ["Bữa trưa Lễ Tạ ơn"],
+      ["Cơm chiên Dương Châu", "Salad", "Canh xương nấu củ (cà rốt, khoai tây, củ dền, bắp)"]
+    ],
+    "afternoon": [
+      ["Bánh mì nướng", "Sữa tươi không đường"],
+      [],
+      ["Bánh pancake", "Sữa tươi không đường"],
+      ["Bắp rang bơ", "Sữa tươi không đường"],
+      ["Cupcake", "Sữa tươi không đường"]
+    ]
+  }
+}

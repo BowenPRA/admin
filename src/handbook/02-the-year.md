@@ -126,7 +126,7 @@ The triage is Claude sorting the admin@ inbox on a timetable, Vietnam time. Noth
 
 ### Fridays at 16:30
 
-- Two newsletters go out from admin@ by BCC: The Palm River Post to parents_all@ and allstaff@, and the Early Years newsletter to parents_ey@ and allstaff@. The weekly menu goes to parents_menu@ at the same time.
+- Two newsletters go out from admin@ by BCC: The Palm River Post to parents_all@ and allstaff@, and the Early Years newsletter to parents_ey@ and allstaff@. The weekly menu goes to parents_menu@ and allstaff@ at the same time: the office attaches the kitchen's PDF under **Outreach** → **Weekly menu** ([Weekly menu](#/menu)), asks Claude to read it, checks it and schedules it (since 24 December 2026).
 - Since 16 October 2026 the newsletters are written in The Current under **Outreach** → **Newsletter** ([Newsletter](#/newsletter)), in the format of Seth's Google Doc. **Publish** makes the website pages, two PDFs and a Gmail draft; a person sends the draft. Until a build step that Bowen still has to set up is in place, the website shows a published issue after its nightly rebuild (02:30) or the next push (as built on 16 October 2026).
 - The parents_menu@ list follows the "Meals at PRA" answers on the student records. It is not synced until the office has answered for every current student.
 

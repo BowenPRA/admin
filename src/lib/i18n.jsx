@@ -1504,6 +1504,7 @@ const STRINGS = {
   mailButton: ['Emails', 'Email'],
   emailsNav: ['Emails', 'Email'],
   webNav: ['Website', 'Trang web'],
+  menuNav: ['Weekly menu', 'Thực đơn tuần'],
   nlApproveHome: ['Newsletter to approve: {n}', 'Bản tin cần duyệt: {n}'],
   mailStuckHome: ['{n} emails waiting: the admin@ mailer is not running', '{n} email đang chờ: trình gửi thư admin@ không chạy'],
   ldWebSub: ['Sent from the form on pra.edu.vn. Reply to the family by email or phone, then mark the message done.', 'Gửi từ form trên pra.edu.vn. Hãy trả lời gia đình qua email hoặc điện thoại, rồi đánh dấu đã xử lý.'],

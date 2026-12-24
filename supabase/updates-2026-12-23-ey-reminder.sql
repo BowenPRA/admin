@@ -28,7 +28,7 @@
 alter table adm_mail_queue drop constraint if exists adm_mail_queue_kind_check;
 alter table adm_mail_queue add constraint adm_mail_queue_kind_check
   check (kind in ('enroll_family', 'enroll_office', 'web_family', 'web_office', 'newsletter', 'notice', 'test',
-                  'lesson_teacher', 'lesson_office', 'trial_family', 'trial_test', 'ey_reminder'));
+                  'lesson_teacher', 'lesson_office', 'trial_family', 'trial_test', 'ey_reminder', 'menu', 'menu_test'));  -- the menu's two are used by updates-2026-12-24-menu.sql
 
 -- ---------------- 2. Class days ----------------
 -- The calendar saved in Settings; while none has been saved, the one The Current comes with

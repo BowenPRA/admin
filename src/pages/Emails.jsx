@@ -21,6 +21,7 @@ const FILTERS = [
   { id: 'family', en: 'To families', vi: 'Gửi gia đình', test: (r) => r.kind.endsWith('_family') },
   { id: 'office', en: 'Office alerts', vi: 'Thông báo văn phòng', test: (r) => r.kind.endsWith('_office') || ['notice', 'ey_reminder'].includes(r.kind) },
   { id: 'newsletter', en: 'Newsletters', vi: 'Bản tin', test: (r) => r.kind === 'newsletter' || r.kind === 'test' },
+  { id: 'menu', en: 'Menus', vi: 'Thực đơn', test: (r) => r.kind === 'menu' || r.kind === 'menu_test' },
   { id: 'problems', en: 'Not sent', vi: 'Chưa gửi', test: (r) => ['failed', 'skipped'].includes(r.status) },
 ]
 
@@ -29,6 +30,7 @@ const placeOf = (r) => (r.kind.startsWith('enroll_') ? `/enrollments?form=${r.re
   : r.kind.startsWith('web_') ? '/leads'
     : r.kind.startsWith('trial_') && r.ref_id ? `/students?student=${r.ref_id}`
       : r.kind === 'ey_reminder' ? '/newsletter/questions'
+      : ['menu', 'menu_test'].includes(r.kind) || /^(Claude (has|could not) read the menu|Menu not sent)/.test(r.subject || '') ? `/menu?id=${r.ref_id}`
       : ['newsletter', 'test', 'notice'].includes(r.kind) && r.ref_id ? `/newsletter/${r.ref_id}` : null)
 
 /**
@@ -74,7 +76,7 @@ export default function Emails() {
   return (
     <div className="space-y-5">
       <PageHeader title={L('Emails', 'Email')}
-        subtitle={L('What The Current sends from admin@: a thank-you to each family who sends a form on pra.edu.vn, an alert to the office, scheduled newsletters and their tests, and the trial-day email the office sends to each trial family.', 'Những email The Current gửi từ admin@: thư cảm ơn mỗi gia đình gửi đơn trên pra.edu.vn, thông báo cho văn phòng, bản tin đã hẹn giờ và email gửi thử, và email học thử văn phòng gửi cho từng gia đình học thử.')}>
+        subtitle={L('What The Current sends from admin@: a thank-you to each family who sends a form on pra.edu.vn, an alert to the office, scheduled newsletters and weekly menus and their tests, and the trial-day email the office sends to each trial family.', 'Những email The Current gửi từ admin@: thư cảm ơn mỗi gia đình gửi đơn trên pra.edu.vn, thông báo cho văn phòng, bản tin và thực đơn tuần đã hẹn giờ cùng email gửi thử, và email học thử văn phòng gửi cho từng gia đình học thử.')}>
         {WORDING.includes(tab) && isOffice && <button className="btn-primary" disabled={!dirty || saving} onClick={save}>{saving ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}{L('Save the wording', 'Lưu nội dung')}</button>}
       </PageHeader>
       <Segmented value={tab} onChange={setTab} options={[

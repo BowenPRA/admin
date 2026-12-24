@@ -1,0 +1,57 @@
+{
+  "subject": "2026-2027 | Weekly Menu - Quarter 2 Week 8",
+  "quarter": 2,
+  "week": 8,
+  "dates_en": "30 November – 4 December 2026",
+  "dates_short_en": "30 November – 4 December",
+  "dates_vi": "30/11 – 4/12/2026",
+  "dates_short_vi": "30/11 – 4/12",
+  "day_dates": ["30 Nov", "1 Dec", "2 Dec", "3 Dec", "4 Dec"],
+  "day_dates_vi": ["30/11", "1/12", "2/12", "3/12", "4/12"],
+  "en": {
+    "morning": [
+      ["Orange juice", "Bananas, dragon fruit"],
+      ["Hot cocoa", "Melon, apple"],
+      ["Passion fruit juice", "Watermelon, dragon fruit"],
+      ["Orange juice", "Watermelon, bananas"],
+      ["Lemon juice", "Guava, pear"]
+    ],
+    "lunch": [
+      ["Broken rice", "Fried eggs", "Cucumber, lettuce", "Tofu soup with tomato"],
+      ["Taco salad (beans, sweet corn, cucumber, lettuce, cheese, chips, purple cabbage and stir-fried minced pork)", "Seaweed soup"],
+      ["Salmon and seaweed rice balls", "Boiled carrot, broccoli", "Bone soup with beetroot, carrots, potatoes and corn"],
+      ["Chicken rice", "Boiled vegetables", "Pumpkin soup"],
+      ["Braised pork with egg, coconut", "Fried tofu in tomato sauce", "Boiled cabbage", "Lettuce, cucumber", "Papaya soup"]
+    ],
+    "afternoon": [
+      ["Bread with jam", "Unsweetened Da Lat fresh milk"],
+      ["Crackers", "Laughing Cow cheese", "Unsweetened Da Lat fresh milk"],
+      ["Cupcake", "Unsweetened Da Lat fresh milk"],
+      ["Bao cake"],
+      ["Cereal", "Granola", "Unsweetened Da Lat fresh milk"]
+    ]
+  },
+  "vi": {
+    "morning": [
+      ["Nước cam", "Chuối, thanh long"],
+      ["Cacao nóng", "Dưa lưới, táo"],
+      ["Nước chanh dây", "Dưa hấu, thanh long"],
+      ["Nước cam", "Dưa hấu, chuối"],
+      ["Nước chanh", "Ổi, lê"]
+    ],
+    "lunch": [
+      ["Cơm tấm", "Trứng chiên", "Xà lách, dưa chuột", "Canh rong biển", "Canh đậu hũ nấu cà chua"],
+      ["Taco salad (thịt xay, đậu đen/đỏ, bắp, bắp su tím, xà lách, dưa chuột, phô mai)", "Canh rong biển"],
+      ["Cơm cuộn rong biển, cá hồi", "Cà rốt, súp lơ luộc", "Canh xương nấu củ (cà rốt, khoai tây, củ dền, bắp)"],
+      ["Cơm gà", "Cà rốt, súp lơ luộc", "Canh bí đỏ"],
+      ["Sườn xào chua ngọt", "Đậu khuôn sốt cà chua", "Canh đu đủ"]
+    ],
+    "afternoon": [
+      ["Bánh mì ăn kèm mứt dứa", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh quy", "Phô mai Bò Cười", "Sữa tươi Đà Lạt không đường"],
+      ["Cupcake", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh bao", "Sữa tươi Đà Lạt không đường"],
+      ["Ngũ cốc", "Granola", "Sữa tươi Đà Lạt không đường"]
+    ]
+  }
+}

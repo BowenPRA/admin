@@ -57,6 +57,7 @@ create function storage.foldername(name text) returns text[] language sql immuta
 grant execute on all functions in schema storage to anon, authenticated, service_role;`
 
 const id = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const MENU = JSON.stringify({ morning: [[], [], [], [], []], lunch: [['Pho'], ['Pho'], ['Pho'], ['Pho'], ['Pho']], afternoon: [[], [], [], [], []] })
 const ROWS = `
 insert into adm_teachers (email, name, title, role, subjects, homeroom_groups, active) values
   ('teacher@pra-test.invalid', 'Test Teacher', 'Ms.', 'teacher', array['math:Year 5'], array['Year 5'], true),
@@ -83,7 +84,8 @@ insert into adm_todos (title) values ('Test task');
 insert into adm_signatures (person, image) values ('teacher@pra-test.invalid', 'data:image/png;base64,AAAA');
 insert into adm_staff (id, name) values ('${id(15)}', 'Test Person');
 insert into adm_staff_days (staff_id, on_date) values ('${id(15)}', '2026-12-21');
-insert into adm_incidents (id, kind, happened_on, student_ids) values ('${id(16)}', 'student', '2026-12-01', array['${id(2)}'::uuid]), ('${id(17)}', 'staff', '2026-12-01', '{}');`
+insert into adm_incidents (id, kind, happened_on, student_ids) values ('${id(16)}', 'student', '2026-12-01', array['${id(2)}'::uuid]), ('${id(17)}', 'staff', '2026-12-01', '{}');
+insert into adm_menus (id, monday, school_year, quarter, week, en, vi) values ('${id(18)}', '2026-12-07', '2026-2027', 2, 9, '${MENU}', '${MENU}');`
 
 const login = (email, role) => ({ role: 'authenticated', sub: id(900 + email.length), email, app_metadata: role ? { role } : {} })
 const WHO = {
@@ -130,7 +132,7 @@ describe.skipIf(!here)('database rules', () => {
   }, 240000)
 
   it('the newest files run twice', async () => {
-    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql', 'updates-2026-12-23-ey-reminder.sql', 'updates-2026-12-03-newsletter-claude.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
+    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql', 'updates-2026-12-23-ey-reminder.sql', 'updates-2026-12-03-newsletter-claude.sql', 'updates-2026-12-24-menu.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
     expect((await db.query(`select count(*)::int n from adm_mail_queue where kind = 'notice' or subject ~* 'zz'`)).rows[0].n).toBe(0)
     expect((await db.query(`select count(*)::int n from adm_students where full_name like 'Zz%'`)).rows[0].n).toBe(0)
   }, 60000)
@@ -449,5 +451,162 @@ describe.skipIf(!here)('database rules', () => {
     it('nobody can start it from outside', async () => {
       for (const who of ['nobody', 'stranger', 'teacher', 'office', 'head']) expect((await as(who, 'select adm_ey_remind(now())')).refused).toMatch(/permission denied/)
     })
+  })
+  // supabase/updates-2026-12-24-menu.sql: Claude reads the kitchen's menu, the office sends it.
+  describe('the weekly menu', () => {
+    const menu = id(18)
+    const file = { name: 'MENU.pdf', path: `${menu}/a1.pdf`, type: 'application/pdf', size: 9 }
+    const mail = { subject: '2026-2027 | Weekly Menu - Quarter 2 Week 9', html: '<html><body style="margin:0"><p>Menu</p></body></html>', text: 'Menu' }
+    const FRIDAY = '2026-12-04T16:30:00+07:00'
+    /** Runs `fn` with an empty outbox, then takes everything back. */
+    const trial = async (fn) => {
+      await db.exec('begin')
+      try { await db.exec('delete from adm_mail_queue'); await fn() } finally { await db.exec('rollback') }
+    }
+    /** One call as a login, inside the test's own transaction. */
+    const call = async (who, fn, ...args) => {
+      await db.exec('savepoint s')
+      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(WHO[who])])
+      await db.exec('set local role authenticated')
+      try {
+        const v = args.map((a) => (a && typeof a === 'object' ? JSON.stringify(a) : a))
+        const { rows } = await db.query(`select to_jsonb(${fn}(${args.map((a, i) => `$${i + 1}${a && typeof a === 'object' ? '::jsonb' : ''}`).join(', ')})) v`, v)
+        await db.exec('reset role')
+        return rows[0].v
+      } catch (e) { await db.exec('rollback to s'); return { refused: e.message } }
+    }
+    const queue = async (kind = 'menu') => (await db.query('select * from adm_mail_queue where kind = $1 order by created_at', [kind])).rows
+    const next = `${new Date(Date.now() + 21 * 864e5).toISOString().slice(0, 10)}`
+    const monday = addDays(next, -((new Date(`${next}T00:00:00Z`).getUTCDay() + 6) % 7))
+    const soon = async () => db.query('update adm_menus set monday = $1 where id = $2', [monday, menu])
+    const read = (more = {}) => ({ en: JSON.parse(MENU), vi: JSON.parse(MENU), to_confirm: [{ day: 0, meal: 'afternoon', en: 'Granola is only in the English.', vi: 'Granola chỉ có ở bản tiếng Anh.' }], fixes: [], summary: { en: 'Read.', vi: 'Đã đọc.' }, ...more })
+    const asked = async () => { await soon(); await call('office', 'adm_menu_file', menu, file); return call('office', 'adm_menu_claude', menu, 'ask', {}) }
+
+    it('is written by the office only, box by box', () => trial(async () => {
+      for (const who of ['teacher', 'triage', 'photos', 'newsletter', 'stranger']) {
+        expect((await call(who, 'adm_menu_edit', menu, [])).refused).toMatch(/Only the office/)
+        expect((await call(who, 'adm_menu_start', '2027-01-04', '2026-2027', 3, 1, JSON.parse(MENU), JSON.parse(MENU))).refused).toMatch(/Only the office/)
+      }
+      const m = await call('office', 'adm_menu_edit', menu, [{ lang: 'vi', meal: 'lunch', day: 2, dishes: ['Cơm', 'Canh'] }])
+      expect([m.vi.lunch[2], m.en.lunch[2], m.updated_by]).toEqual([['Cơm', 'Canh'], ['Pho'], 'office@pra-test.invalid'])
+      expect((await call('office', 'adm_menu_edit', menu, [{ lang: 'vi', meal: 'dinner', day: 2, dishes: [] }])).refused).toMatch(/names no box/)
+      expect((await call('office', 'adm_menu_edit', menu, [{ lang: 'vi', meal: 'lunch', day: 2, dishes: ['x'.repeat(251)] }])).refused).toMatch(/up to 12 dishes/)
+      expect((await call('office', 'adm_menu_edit', menu, [{ lang: 'vi', meal: 'lunch', day: 2, dishes: [{ a: 1 }] }])).refused).toMatch(/up to 12 dishes/)
+    }))
+    it('a week has one menu, and a menu starts on a Monday', () => trial(async () => {
+      const g = JSON.parse(MENU)
+      const a = await call('office', 'adm_menu_start', '2027-01-04', '2026-2027', 3, 1, g, g)
+      const b = await call('head', 'adm_menu_start', '2027-01-04', '2026-2027', 3, 1, g, g)
+      expect(b.id).toBe(a.id)
+      expect((await call('office', 'adm_menu_start', '2027-01-05', '2026-2027', 3, 1, g, g)).refused).toMatch(/check constraint/)
+    }))
+    it('no table can be written straight, by anyone', () => trial(async () => {
+      for (const who of ['office', 'head', 'newsletter']) {
+        await db.exec('savepoint t')
+        await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(WHO[who])])
+        await db.exec('set local role authenticated')
+        await expect(db.query(`update adm_menus set week = 1 where true`)).rejects.toThrow(/permission denied/)
+        await db.exec('rollback to t')
+      }
+    }))
+    it('Claude is asked once, with the kitchen’s file, and fills in the week once', () => trial(async () => {
+      expect((await call('office', 'adm_menu_claude', menu, 'ask', {})).refused).toMatch(/Attach the kitchen/)
+      expect((await call('office', 'adm_menu_file', menu, { ...file, path: `${id(1)}/a1.pdf` })).refused).toMatch(/not in this menu/)
+      expect((await asked()).claude.status).toBe('requested')
+      expect((await call('office', 'adm_menu_claude', menu, 'ask', {})).refused).toMatch(/has been asked/)
+      expect((await call('office', 'adm_menu_claude', menu, 'ring', {})).claude.rung_on).toBeTruthy()
+      expect((await call('office', 'adm_menu_claude', menu, 'ring', {})).refused).toMatch(/already been started/)
+      expect((await call('office', 'adm_menu_claude', menu, 'claim', {})).refused).toMatch(/Only the newsletter login/)
+      expect((await call('newsletter', 'adm_menu_claude', menu, 'done', read())).refused).toMatch(/not taken/)
+      expect((await call('newsletter', 'adm_menu_claude', menu, 'claim', {})).claude.status).toBe('working')
+      // While it reads, nobody else writes, and nothing can be scheduled.
+      expect((await call('office', 'adm_menu_edit', menu, [])).refused).toMatch(/reading this menu/)
+      expect((await call('office', 'adm_menu_schedule', menu, FRIDAY, mail)).refused).toMatch(/still reading/)
+      expect((await call('office', 'adm_menu_claude', menu, 'cancel', {})).refused).toMatch(/already started/)
+      expect((await call('newsletter', 'adm_menu_claude', menu, 'done', read({ vi: { lunch: [] } }))).refused).toMatch(/three meals of five days/)
+      const m = await call('newsletter', 'adm_menu_claude', menu, 'done', read({ vi: { ...JSON.parse(MENU), lunch: [['Phở'], ['Phở'], ['Phở'], ['Phở'], ['Phở']] } }))
+      expect([m.claude.status, m.vi.lunch[0], m.claude.to_confirm.length]).toEqual(['done', ['Phở'], 1])
+      expect((await call('newsletter', 'adm_menu_claude', menu, 'done', read())).refused).toMatch(/not taken/)
+    }))
+    it('tells whoever asked, in both languages, and only at a PRA address', () => trial(async () => {
+      await asked()
+      await db.exec(`update adm_menus set claude = claude || '{"asked_by": "yvonne@pra.edu.vn"}' where id = '${menu}'`)
+      await call('newsletter', 'adm_menu_claude', menu, 'claim', {})
+      await call('newsletter', 'adm_menu_claude', menu, 'done', read())
+      const [n] = await queue('notice')
+      expect([n.to_addr, n.status]).toEqual(['yvonne@pra.edu.vn', 'ready'])
+      expect(n.subject).toMatch(/^Claude has read the menu for the week of .+: 1 to confirm$/)
+      expect(n.body).toContain('Thực đơn chưa được gửi')
+      expect(n.body).toContain(`#/menu?week=${monday}`)
+      await db.exec(`delete from adm_mail_queue; update adm_menus set claude = '{"status": "working", "started_on": "${new Date().toISOString()}", "asked_by": "someone@gmail.com"}' where id = '${menu}'`)
+      expect((await call('newsletter', 'adm_menu_claude', menu, 'fail', { error: 'The file is blank.' })).claude.error).toBe('The file is blank.')
+      expect(await queue('notice')).toEqual([])
+    }))
+    it('a line to confirm is ticked off and put back by the office', () => trial(async () => {
+      await asked()
+      await call('newsletter', 'adm_menu_claude', menu, 'claim', {})
+      await call('newsletter', 'adm_menu_claude', menu, 'done', read())
+      expect((await call('office', 'adm_menu_claude', menu, 'settle', { index: 0, settled: true })).claude.to_confirm[0].settled.by).toBe('office@pra-test.invalid')
+      expect((await call('office', 'adm_menu_claude', menu, 'settle', { index: 0, settled: false })).claude.to_confirm[0].settled).toBeUndefined()
+      expect((await call('office', 'adm_menu_claude', menu, 'settle', { index: 4 })).refused).toMatch(/not on the list/)
+      expect((await call('newsletter', 'adm_menu_claude', menu, 'settle', { index: 0 })).refused).toMatch(/Only the office/)
+    }))
+    it('Claude opens only the file attached to a menu', () => trial(async () => {
+      await call('office', 'adm_menu_file', menu, file)
+      await db.query(`insert into storage.objects (bucket_id, name) values ('adm-menu', $1), ('adm-menu', $2)`, [file.path, `${menu}/other.pdf`])
+      await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(WHO.newsletter)])
+      await db.exec('set local role authenticated')
+      expect((await db.query(`select name from storage.objects where bucket_id = 'adm-menu'`)).rows).toEqual([{ name: file.path }])
+      await db.exec('reset role')
+    }))
+    it('any office account schedules it, to the menu families and staff only, with no approval', () => trial(async () => {
+      await soon()
+      for (const who of ['teacher', 'newsletter', 'triage']) expect((await call(who, 'adm_menu_schedule', menu, FRIDAY, mail)).refused).toMatch(/Only the office/)
+      const at = `${addDays(monday, -3)}T09:30:00+00:00`
+      const q = await call('office', 'adm_menu_schedule', menu, at, { ...mail, to: 'someone@gmail.com', bcc: 'someone@gmail.com' })
+      expect([q.kind, q.status, q.to_addr, q.bcc_addr, q.send_at]).toEqual(['menu', 'ready', 'admin@palmriveracademy.edu.vn', 'parents_menu@palmriveracademy.edu.vn, allstaff@pra.edu.vn', at])
+      expect((await call('office', 'adm_menu_edit', menu, [])).refused).toMatch(/Cancel the schedule/)
+      expect((await call('office', 'adm_menu_file', menu, null)).refused).toMatch(/Cancel the schedule/)
+      expect((await call('office', 'adm_menu_claude', menu, 'ask', {})).refused).toMatch(/Cancel the schedule/)
+      const again = await call('office', 'adm_menu_schedule', menu, null, mail)
+      expect((await queue()).map((x) => x.status).sort()).toEqual(['cancelled', 'ready'])
+      expect((await call('office', 'adm_menu_unschedule', again.id)).status).toBe('cancelled')
+      expect((await call('office', 'adm_menu_edit', menu, [])).id).toBe(menu)
+    }))
+    it('refuses a menu with a day missing, a week that is over, and a second sending', () => trial(async () => {
+      await soon()
+      await call('office', 'adm_menu_edit', menu, [{ lang: 'vi', meal: 'lunch', day: 4, dishes: [] }])
+      expect((await call('office', 'adm_menu_schedule', menu, null, mail)).refused).toMatch(/Every day needs its lunch/)
+      await call('office', 'adm_menu_edit', menu, [{ lang: 'vi', meal: 'lunch', day: 4, dishes: ['Phở'] }])
+      expect((await call('office', 'adm_menu_schedule', menu, `${addDays(monday, 5)}T00:00:00+07:00`, mail)).refused).toMatch(/after the week/)
+      expect((await call('office', 'adm_menu_schedule', menu, `${addDays(monday, 4)}T16:00:00+07:00`, mail)).status).toBe('ready')
+      await db.exec(`update adm_mail_queue set status = 'sent' where kind = 'menu'`)
+      expect((await call('office', 'adm_menu_schedule', menu, null, mail)).refused).toMatch(/already been sent/)
+      expect((await call('office', 'adm_menu_edit', menu, [])).refused).toMatch(/has been sent/)
+    }))
+    it('a test goes to staff only, marked as a test, and leaves the menu open', () => trial(async () => {
+      expect((await call('office', 'adm_menu_test', menu, mail, 'mum@gmail.com')).refused).toMatch(/staff addresses only/)
+      for (const list of ['parents_menu@palmriveracademy.edu.vn', 'allstaff@pra.edu.vn']) expect((await call('office', 'adm_menu_test', menu, mail, list)).refused).toMatch(/staff addresses only/)
+      const q = await call('office', 'adm_menu_test', menu, mail, 'bowen@pra.edu.vn, hien.c@pra.edu.vn')
+      expect([q.kind, q.bcc_addr || '', q.subject]).toEqual(['menu_test', '', `[Test] ${mail.subject}`])
+      expect(q.html).toMatch(/^<html><body style="margin:0"><div[^>]*><b>Test<\/b> from .+Families have not received this\.<\/div><p>Menu<\/p>/)
+      expect((await call('teacher', 'adm_menu_test', menu, mail, 'bowen@pra.edu.vn')).refused).toMatch(/Only the office/)
+      expect((await call('office', 'adm_menu_edit', menu, [])).id).toBe(menu)
+    }))
+    it('goes out with the mailer at its time; twelve hours late it waits for a person, and says so', () => trial(async () => {
+      const key = (await db.query('select key from adm_mailer_key')).rows[0].key
+      const due = async () => (await db.query('select adm_mailer_due($1) d', [key])).rows[0].d.jobs.filter((j) => j.kind === 'menu')
+      await soon()
+      await call('office', 'adm_menu_schedule', menu, `${addDays(monday, -3)}T16:30:00+07:00`, mail)
+      expect(await due()).toEqual([])
+      await db.exec(`update adm_mail_queue set send_at = now() - interval '1 minute' where kind = 'menu'`)
+      const [job] = await due()
+      expect([job.to, job.subject, job.html]).toEqual(['admin@palmriveracademy.edu.vn', mail.subject, mail.html])
+      await db.exec(`update adm_mail_queue set send_at = now() - interval '13 hours', requested_by = 'yvonne@pra.edu.vn' where kind = 'menu'`)
+      expect(await due()).toEqual([])
+      expect((await queue())[0].status).toBe('failed')
+      expect((await queue('notice')).map((n) => [n.to_addr, n.subject])).toEqual([['yvonne@pra.edu.vn', 'Menu not sent: Quarter 2 · Week 9']])
+      expect((await call('office', 'adm_mail_retry', (await queue())[0].id)).status).toBe('ready')
+    }))
   })
 })

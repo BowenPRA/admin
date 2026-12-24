@@ -1,0 +1,57 @@
+{
+  "subject": "2026-2027 | Weekly Menu - Quarter 2 Week 4",
+  "quarter": 2,
+  "week": 4,
+  "dates_en": "2–6 November 2026",
+  "dates_short_en": "2–6 November",
+  "dates_vi": "2/11 – 6/11/2026",
+  "dates_short_vi": "2–6/11",
+  "day_dates": ["2 Nov", "3 Nov", "4 Nov", "5 Nov", "6 Nov"],
+  "day_dates_vi": ["2/11", "3/11", "4/11", "5/11", "6/11"],
+  "en": {
+    "morning": [
+      ["Orange juice", "Guava, pineapple"],
+      ["Lemon juice", "Watermelon, rambutan"],
+      ["Hot cocoa", "Banana, mandarin"],
+      ["Passion fruit juice", "Bell fruit, pear"],
+      ["Smoothie", "Banana, watermelon"]
+    ],
+    "lunch": [
+      ["Spaghetti", "Lettuce, cucumber"],
+      ["Broken rice", "Boiled vegetables", "Lettuce, cucumber", "Winter melon soup with shrimp"],
+      ["Chicken taco salad (beans, sweet corn, cucumber, lettuce, cheese, chips, purple cabbage and chicken)", "Papaya soup"],
+      ["Stir-fried chicken with mushrooms", "Stir-fried beef with carrot, broccoli", "Pumpkin soup"],
+      ["Kimbap", "Seaweed soup"]
+    ],
+    "afternoon": [
+      ["Garlic bread", "Unsweetened Da Lat fresh milk"],
+      ["Cupcake", "Unsweetened Da Lat fresh milk"],
+      ["Sticky rice with peanuts", "Unsweetened Da Lat fresh milk"],
+      ["Yogurt", "Unsweetened Da Lat fresh milk"],
+      ["Cereals", "Granola", "Unsweetened Da Lat fresh milk"]
+    ]
+  },
+  "vi": {
+    "morning": [
+      ["Nước cam", "Ổi, dứa"],
+      ["Nước chanh", "Dưa hấu, chôm chôm"],
+      ["Nước cacao", "Chuối, quýt"],
+      ["Nước chanh dây", "Mận, lê"],
+      ["Smoothie", "Chuối, dưa hấu"]
+    ],
+    "lunch": [
+      ["Mì Ý", "Xà lách, dưa leo"],
+      ["Cơm tấm", "Rau củ luộc", "Xà lách, dưa leo", "Canh tôm nấu bí đao"],
+      ["Taco salad (thịt xay, đậu đen/đỏ, bắp, bắp su tím, xà lách, dưa chuột, phô mai)", "Canh đu đủ"],
+      ["Gà xào nấm", "Bò xào cà rốt, súp lơ", "Canh xương nấu bí đỏ"],
+      ["Cơm cuộn", "Canh rong biển"]
+    ],
+    "afternoon": [
+      ["Bánh mì nướng bơ tỏi", "Sữa tươi Đà Lạt không đường"],
+      ["Cupcake", "Sữa tươi Đà Lạt không đường"],
+      ["Xôi đậu phộng", "Sữa tươi Đà Lạt không đường"],
+      ["Sữa chua", "Sữa tươi Đà Lạt không đường"],
+      ["Ngũ cốc", "Granola", "Sữa tươi Đà Lạt không đường"]
+    ]
+  }
+}

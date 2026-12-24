@@ -1,0 +1,57 @@
+{
+  "subject": "2026-2027 | Weekly Menu - Quarter 2 Week 5",
+  "quarter": 2,
+  "week": 5,
+  "dates_en": "9–13 November 2026",
+  "dates_short_en": "9–13 November",
+  "dates_vi": "9/11 – 13/11/2026",
+  "dates_short_vi": "9–13/11",
+  "day_dates": ["9 Nov", "10 Nov", "11 Nov", "12 Nov", "13 Nov"],
+  "day_dates_vi": ["9/11", "10/11", "11/11", "12/11", "13/11"],
+  "en": {
+    "morning": [
+      ["Orange juice", "Guava, pineapple"],
+      ["Lemon juice", "Watermelon, rambutan"],
+      ["Hot cocoa", "Banana, mandarin"],
+      ["Passion fruit juice", "Bell fruit, pear"],
+      ["Smoothie", "Banana, watermelon"]
+    ],
+    "lunch": [
+      ["Sweet and sour pork ribs", "Braised tofu in tomato sauce", "Lettuce, cucumber", "Shrimp soup with sweet leaf"],
+      ["Beef noodle soup", "Vegetables"],
+      ["Fried fish", "Seafood fried noodles", "Lettuce, cucumber", "Shrimp and sweet potato leaf soup"],
+      ["Chicken rice", "Boiled vegetables", "Pumpkin soup"],
+      ["Pizza", "Seaweed soup"]
+    ],
+    "afternoon": [
+      ["Bread with jam", "Unsweetened Da Lat fresh milk"],
+      ["Orange cupcake", "Unsweetened Da Lat fresh milk"],
+      ["Pancake", "Unsweetened Da Lat fresh milk"],
+      ["Bao cake", "Unsweetened Da Lat fresh milk"],
+      ["Crackers", "Laughing Cow cheese", "Unsweetened Da Lat fresh milk"]
+    ]
+  },
+  "vi": {
+    "morning": [
+      ["Nước cam", "Ổi, dứa"],
+      ["Nước chanh", "Dưa hấu, chôm chôm"],
+      ["Nước cacao", "Chuối, quýt"],
+      ["Nước chanh dây", "Mận, lê"],
+      ["Smoothie", "Chuối, dưa hấu"]
+    ],
+    "lunch": [
+      ["Sườn xào chua ngọt", "Đậu khuôn sốt cà chua", "Xà lách, dưa chuột", "Canh tôm nấu rau ngót"],
+      ["Bún bò", "Rau ăn kèm"],
+      ["Cá chiên", "Mì xào hải sản", "Xà lách, dưa chuột", "Canh tôm nấu rau lang"],
+      ["Cơm gà", "Rau củ luộc", "Canh bí đỏ"],
+      ["Pizza", "Canh rong biển"]
+    ],
+    "afternoon": [
+      ["Bánh mì ăn kèm mứt", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh cupcake vị cam", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh pancake", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh bao", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh quy", "Phô mai Bò Cười", "Sữa tươi Đà Lạt không đường"]
+    ]
+  }
+}

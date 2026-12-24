@@ -1,6 +1,6 @@
 import { Fragment, startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck, Search, Cake } from 'lucide-react'
+import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Utensils, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck, Search, Cake } from 'lucide-react'
 import { tFor, useT } from '../lib/i18n'
 import { auth, dbMode } from '../lib/db'
 import { useData } from '../lib/DataContext'
@@ -61,6 +61,8 @@ const NAV = [
   { id: 'outreach', label: 'navOutreach', pages: [
     { to: '/photos', icon: Images, label: 'photos', who: 'office' },
     { to: '/newsletter', icon: Newspaper, label: 'nlNav', who: 'office' },
+    // The week's lunch menu: Claude reads the kitchen's PDF, the office sends it (pages/WeeklyMenu.jsx).
+    { to: '/menu', icon: Utensils, label: 'menuNav', who: 'office' },
     // Visitors to pra.edu.vn, from Cloudflare Web Analytics (supabase/functions/web-stats).
     { to: '/website', icon: ChartColumn, label: 'webNav', who: 'office' },
   ] },

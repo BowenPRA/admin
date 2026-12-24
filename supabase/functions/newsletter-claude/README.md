@@ -7,7 +7,13 @@ BowenPRA/newsletter and closes it again. The routine has a GitHub trigger on new
 that repository, so a run starts within a minute or two. The GitHub issue holds only the
 newsletter's id.
 
-Without it, nothing breaks: the routine also looks for work on its own timetable (Thursday
+Since 24 December 2026 the same function starts the reading of the **weekly menu** (Ask Claude
+to read it, on the Weekly menu page): The Current sends the menu's id instead, and the GitHub
+issue is called "Read menu …". It needs no new key or setting, only this folder's `index.ts`
+deployed again.
+
+Without it, nothing breaks for a newsletter (a menu would wait: the timetable below is too early
+for one that arrives on Friday afternoon, so the page then says to ask again or type it in): the routine also looks for work on its own timetable (Thursday
 and Friday at 12:00, Vietnam time), and picks the request up then.
 
 It takes about ten minutes to set up, once.

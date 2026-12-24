@@ -1,0 +1,57 @@
+{
+  "subject": "2026-2027 | Weekly Menu - Quarter 2 Week 6",
+  "quarter": 2,
+  "week": 6,
+  "dates_en": "16–20 November 2026",
+  "dates_short_en": "16–20 November",
+  "dates_vi": "16/11 – 20/11/2026",
+  "dates_short_vi": "16–20/11",
+  "day_dates": ["16 Nov", "17 Nov", "18 Nov", "19 Nov", "20 Nov"],
+  "day_dates_vi": ["16/11", "17/11", "18/11", "19/11", "20/11"],
+  "en": {
+    "morning": [
+      ["Lemon juice", "Guava, pear"],
+      ["Orange juice", "Rose apple, dragon fruit"],
+      ["Watermelon juice", "Melon, apple"],
+      ["Orange juice", "Watermelon, banana"],
+      ["Passion fruit juice", "Guava, pear"]
+    ],
+    "lunch": [
+      ["Fried chicken wings and legs with fish sauce", "Boiled cabbage with sesame sauce", "Lettuce, cucumber", "Bone soup with beetroot, corn, potato, chayote"],
+      ["Tofu stuffed with minced pork", "Stir-fried beef with carrot, broccoli", "Lettuce, cucumber", "Shrimp soup with winter melon"],
+      ["Hamburger", "Seaweed soup"],
+      ["BBQ chicken", "Grilled pumpkin, mushroom, eggplant", "Lettuce, cucumber", "Meat soup with choy sum"],
+      ["Grilled meat wrapped in betel leaves", "Boiled or fried egg", "Tofu, tomato and egg soup"]
+    ],
+    "afternoon": [
+      ["Cereal", "Granola", "Unsweetened Da Lat fresh milk"],
+      ["Bao cake", "Unsweetened Da Lat fresh milk"],
+      ["Corn and sweet potato", "Unsweetened Da Lat fresh milk"],
+      ["Yogurt", "Unsweetened Da Lat fresh milk"],
+      ["Hot dog sandwich", "Unsweetened Da Lat fresh milk"]
+    ]
+  },
+  "vi": {
+    "morning": [
+      ["Nước chanh", "Ổi, lê"],
+      ["Nước cam", "Mận, chuối"],
+      ["Nước ép dưa hấu", "Dưa lưới, táo"],
+      ["Nước cam", "Dưa hấu, thanh long"],
+      ["Nước chanh dây", "Ổi, lê"]
+    ],
+    "lunch": [
+      ["Cánh gà và đùi gà chiên mắm", "Búp su luộc ăn kèm sốt mè rang", "Xà lách, dưa chuột", "Canh xương nấu củ (củ dền, khoai tây, bắp, su su)"],
+      ["Đậu khuôn nhồi thịt", "Thịt bò xào cà rốt, súp lơ", "Xà lách, dưa chuột", "Canh tôm nấu bí đao"],
+      ["Hamburger", "Canh rong biển"],
+      ["Gà BBQ", "Bí đỏ, nấm, cà tím nướng", "Xà lách, dưa chuột", "Canh thịt nấu cải ngọt"],
+      ["Thịt cuốn lá lốt", "Trứng luộc/chiên", "Canh đậu hũ, trứng, cà chua"]
+    ],
+    "afternoon": [
+      ["Ngũ cốc", "Granola", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh bao", "Sữa tươi Đà Lạt không đường"],
+      ["Bắp và khoai lang luộc", "Sữa tươi Đà Lạt không đường"],
+      ["Sữa chua", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh mì sandwich", "Sữa tươi Đà Lạt không đường"]
+    ]
+  }
+}

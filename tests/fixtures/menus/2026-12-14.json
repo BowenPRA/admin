@@ -1,0 +1,57 @@
+{
+  "subject": "2026-2027 | Weekly Menu - Quarter 2 Week 10",
+  "quarter": 2,
+  "week": 10,
+  "dates_en": "14 – 17 December 2026",
+  "dates_short_en": "14 – 17 December",
+  "dates_vi": "14/12 – 17/12/2026",
+  "dates_short_vi": "14/12 – 17/12",
+  "day_dates": ["14 Dec", "15 Dec", "16 Dec", "17 Dec", "18 Dec"],
+  "day_dates_vi": ["14/12", "15/12", "16/12", "17/12", "18/12"],
+  "en": {
+    "morning": [
+      ["Orange juice", "Guava, banana"],
+      ["Lemon juice", "Watermelon, rambutan"],
+      ["Hot cocoa", "Banana, apple"],
+      ["Passion fruit juice", "Bell fruit, pear"],
+      []
+    ],
+    "lunch": [
+      ["Hamburger", "Salad", "Rib soup with carrot, potato, beetroot, corn"],
+      ["Taco salad (beans, sweet corn, cucumber, lettuce, cheese, chips, purple cabbage and stir-fried minced pork)", "Winter melon soup"],
+      ["Hash brown casserole", "Salad", "Soft tofu, egg and tomato soup"],
+      ["Cao Lau", "Lettuce, cucumber"],
+      ["Winter break"]
+    ],
+    "afternoon": [
+      ["Cereals", "Granola", "Unsweetened Da Lat fresh milk"],
+      ["Crackers", "Laughing Cow cheese", "Unsweetened Da Lat fresh milk"],
+      ["Banana cake", "Unsweetened Da Lat fresh milk"],
+      ["Popcorn", "Unsweetened Da Lat fresh milk"],
+      []
+    ]
+  },
+  "vi": {
+    "morning": [
+      ["Nước cam", "Ổi, chuối"],
+      ["Nước chanh xí muội", "Dưa lưới, quýt"],
+      ["Cacao", "Chuối, táo"],
+      ["Nước chanh dây", "Mận, lê"],
+      []
+    ],
+    "lunch": [
+      ["Hamburger", "Salad", "Canh xương nấu củ (cà rốt, khoai tây, củ dền, bắp)"],
+      ["Taco salad (thịt xay, đậu đen/đỏ, bắp, bắp su tím, xà lách, dưa chuột, phô mai)", "Canh bí đao"],
+      ["Hash brown casserole", "Salad", "Canh đậu hũ non, trứng, cà chua"],
+      ["Cao lầu", "Rau ăn kèm"],
+      ["Kỳ nghỉ đông"]
+    ],
+    "afternoon": [
+      ["Ngũ cốc", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh quy", "Phô mai Bò Cười", "Sữa tươi Đà Lạt không đường"],
+      ["Bánh chuối", "Sữa tươi Đà Lạt không đường"],
+      ["Bắp rang bơ", "Sữa tươi Đà Lạt không đường"],
+      []
+    ]
+  }
+}

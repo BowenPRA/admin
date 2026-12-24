@@ -126,6 +126,7 @@ Files are kept in "buckets". The app opens a private file through a link that la
 | adm-enrollment | Documents uploaded with enrollment forms | Yes |
 | adm-todo | Files attached to tasks | Yes |
 | adm-newsletter | Photos for a newsletter still being written (since 16 October 2026) | Yes |
+| adm-menu | The kitchen's weekly menu, as attached (since 24 December 2026) | Yes |
 | newsletter | What a published newsletter shows: photos and PDFs (since 16 October 2026) | No: public, read by the website |
 
 ### Who may do what in the database
@@ -363,6 +364,10 @@ Claude checks changes to The Current on a copy that runs on the laptop, before a
   - It cannot change the words of the English, the photos or the order, publish, schedule or delete anything, and it cannot touch an issue that is published or scheduled. The database enforces this through `supabase/updates-2026-12-03-newsletter-claude.sql`, which also sends the email to whoever asked. <!-- allow -->
 - **In the cloud:** the login is four variables of the "PRA newsletter" environment (PRA_CURRENT_URL, PRA_CURRENT_KEY, PRA_NEWSLETTER_EMAIL, PRA_NEWSLETTER_PASSWORD). A new password from the script must be pasted there too.
 - **On the laptop:** the login is `.the-current-newsletter.json` in the repository folder; git ignores it.
+- **The weekly menu** (24 December 2026) uses the same routine, login, function and key. **Ask Claude to read it** on the Weekly menu page marks the menu as asked and calls `newsletter-claude` with the menu's id, which opens an issue called "Read menu …". The routine looks for menus first (`tools/menu.mjs`), downloads the kitchen's file, and follows `routine/read-menu.md`: the dishes as the kitchen wrote them, small spelling fixes listed, and every difference between the languages listed and never settled.
+  - The rules are in `supabase/updates-2026-12-24-menu.sql`. The login may read the menus and the files attached to them, take a menu it was asked to read, and fill it in once. It cannot schedule, send, or touch a menu again. The office writes boxes through `adm_menu_edit()`; a menu that is scheduled, sent or being read refuses every change.
+  - The email is made in the browser (`src/lib/menu/email.js`, the layout families have had since 30 October 2026) and waits in the outbox as kind `menu`. The addresses are in the database (`adm_menu_groups()`), not on the page. A menu more than twelve hours late is stopped by a trigger on the mailer's check-in, so `adm_mailer_due` was not changed.
+  - The routine's own timetable (Thursday and Friday at 12:00) is too early for a menu that arrives on Friday afternoon, so if the start button fails, ask again or type it in.
 - **The start button's key:** a fine-grained GitHub token (BowenPRA, Issues read and write on BowenPRA/newsletter only), saved as the `NL_GH_TOKEN` secret of the function. Setup: `supabase/functions/newsletter-claude/README.md`.
 - **Status:** built and tested on a local copy of the database on 3 December 2026. The same day: the SQL was run (with "one press, at most one run"), the repository pushed and added to the Claude GitHub app, the login made, the "PRA newsletter" environment set up on seth@pra.edu.vn's Claude account, and the routine "PRA newsletter check" made there (claude.ai/code/routines, Thursday and Friday 12:00, a GitHub trigger on new issues, no connectors); its first test run signed in and found nothing waiting. The function `newsletter-claude` is deployed with Verify JWT on, with its GitHub key "The Current: newsletter routine" (expires 3 December 2027) saved as `NL_GH_TOKEN`; a test issue opened by hand started a run at once. The Current's side (the button, the panel and the suggestions) went live on 3 December 2026.
 
