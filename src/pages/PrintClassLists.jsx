@@ -12,12 +12,15 @@ import { photoSrc } from '../lib/report/photo'
 import { fullDate, many } from '../lib/printFormat'
 import { PrintShell, Masthead, layout, usePrintLang, H, mm } from '../components/print/Sheets'
 import { allergyText } from '../lib/allergies'
+import { formOf, pickupList } from '../lib/pickups'
+import { todayIso } from '../lib/attendanceSummary'
 
 // Class lists on paper: one A4 portrait page per class with each student's photo,
 // birthday, allergies and health notes, and who to call. Year groups taught as one
 // class (Years 4 to 6, say) share a page. Contacts come from the family record,
 // else the enrollment form, else the parent email / phone on the student; the
-// form also gives emergency contacts and who may collect the child. Teachers
+// form also gives emergency contacts. Who may collect the child, and who must not, is
+// the Authorized pickups list (lib/pickups.js), for office accounts. Teachers
 // print their own classes. The page carries personal data, and says so.
 
 const ORIENT = 'portrait'
@@ -25,19 +28,22 @@ const MM = { classHead: 15, callTitle: 6.5, callRow: 4.4, callGap: 4, line: 3.7,
 const COLS = '13mm 47mm 40mm minmax(0,1fr)'
 
 /** Everything printed about one student, and how tall the row is. */
-function studentRow(s, { families, students, enrollments, lang }) {
+function studentRow(s, { families, students, enrollments, pickups, lang }) {
   const fam = families.find((f) => f.id === s.family_id)
   const kids = fam ? students.filter((k) => k.family_id === fam.id) : [s]
-  const form = enrollments.filter((e) => e.student_id === s.id).sort((a, b) => String(b.submitted_at || '').localeCompare(String(a.submitted_at || '')))[0]
+  const form = formOf(enrollments, s.id)
   const d = form?.data || {}
   const clean = (list) => (list || []).filter((c) => c && (c.name || c.phone || c.email))
-  const parents = clean(fam?.contacts?.length ? fam.contacts : d.parents?.length ? d.parents : contactsOf(fam, kids))
+  const list = pickups && pickupList(s, { family: fam, kids, form, rows: pickups, today: todayIso() })
+  // A parent who must not collect the child is on the red line, not among the parents to call.
+  const parents = list ? list.parents : clean(fam?.contacts?.length ? fam.contacts : d.parents?.length ? d.parents : contactsOf(fam, kids))
+  const banned = list?.banned || []
   const emergency = clean(d.emergency)
-  const pickup = clean(d.pickup)
+  const pickup = list?.people || []
   const allergies = [s.allergies, d.health?.allergies].map(allergyText).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join('; ')
   const health = HEALTH_QUESTIONS.filter(([k]) => k !== 'allergy_food' && k !== 'allergy_medication' && isYes(d.health?.[k])).map(([, l]) => l[lang === 'vi' ? 1 : 0])
-  const lines = Math.min(MM.maxLines, Math.max(1, parents.length) + emergency.length + (pickup.length ? 1 : 0))
-  return { s, parents, emergency, pickup, allergies, health, h: Math.max(MM.rowMin, MM.rowPad + lines * MM.line) }
+  const lines = Math.min(MM.maxLines, (banned.length ? 1 : 0) + Math.max(1, parents.length) + emergency.length + (pickup.length ? 1 : 0))
+  return { s, parents, emergency, pickup, banned, allergies, health, h: Math.max(MM.rowMin, MM.rowPad + lines * MM.line) }
 }
 
 export default function PrintClassLists() {
@@ -50,10 +56,11 @@ export default function PrintClassLists() {
 
   // Enrollment forms are for office accounts; a teacher's list goes without them.
   const [enrollments, setEnrollments] = useState(null)
+  const [pickups, setPickups] = useState(null) // null for a teacher, and when the list could not be read (the page says so)
   const [error, setError] = useState('') // without the forms the list prints with allergies and pick-up missing: say so
   useEffect(() => {
     let alive = true
-    ;(isOffice ? db.enrollments.list() : Promise.resolve([])).then((rows) => { if (alive) { setEnrollments(rows); setError('') } })
+    ;(isOffice ? Promise.all([db.enrollments.list(), db.pickups.list()]) : Promise.resolve([[], null])).then(([rows, who]) => { if (alive) { setPickups(who); setEnrollments(rows); setError('') } })
       .catch((e) => { if (alive) { setEnrollments([]); setError(e.message || String(e)) } })
     return () => { alive = false }
   }, [isOffice])
@@ -68,7 +75,7 @@ export default function PrintClassLists() {
 
   const sheets = useMemo(() => {
     if (!enrollments) return []
-    const ctx = { families, students, enrollments, lang }
+    const ctx = { families, students, enrollments, pickups, lang }
     const blocks = [{ type: 'masthead', h: H.masthead }]
     let lastClass = null
     groups.forEach((g, i) => {
@@ -86,7 +93,7 @@ export default function PrintClassLists() {
       blocks.push({ type: 'class', g, rows, count: rows.length, flagged, named, newSheet: fresh ? 'always' : false, min: 2, row: (r) => r.h, head: (first) => (first ? opening : 0) + H.listHead, tail: () => H.gap })
     })
     return layout(blocks, ORIENT)
-  }, [enrollments, groups, students, families, lang]) // eslint-disable-line react-hooks/exhaustive-deps -- classOf reads the schedule, which only names the class
+  }, [enrollments, pickups, groups, students, families, lang]) // eslint-disable-line react-hooks/exhaustive-deps -- classOf reads the schedule, which only names the class
 
   const only = groups.length === 1 ? classOf(groups[0]) : null
   const others = only ? (only.yearGroups || []).filter((g) => g !== groups[0]) : []
@@ -94,7 +101,7 @@ export default function PrintClassLists() {
 
   return (
     <PrintShell T={T} lang={lang} setLang={setLang} orientation={ORIENT} back="/students" by={displayName}
-      loading={loading || !enrollments} sheets={sheets} error={error && `${t('errorLoad')} (${t('enrollmentForms')}) ${error}`}
+      loading={loading || !enrollments} sheets={sheets} error={error && `${t('errorLoad')} (${t('enrollmentForms')}, ${t('puNav')}) ${error}`}
       docTitle={`${T('classList')} - ${groupLabel}`}
       running={<><span className="font-bold text-pra-navy">{T('classList')}</span>  ·  {groupLabel}</>}
       footLeft={() => <span className="font-semibold text-slate-600">{T('confidentialNote')}</span>}
@@ -183,6 +190,12 @@ function StudentRow({ r, T, lang }) {
     </div>
   )
   const lines = [
+    ...(r.banned.length ? [
+      <div key="banned" className="truncate font-bold text-red-700" style={{ height: mm(MM.line), lineHeight: mm(MM.line) }}>
+        <span className="mr-[1mm] rounded-[0.5mm] bg-red-700 px-[0.8mm] text-[5.5pt] font-bold tracking-[0.04em] text-white">{T('puBannedLine')}</span>
+        {r.banned.map((c) => `${c.name}${c.relation ? ` (${c.relation})` : ''}`).join(', ')}
+      </div>,
+    ] : []),
     ...(r.parents.length ? r.parents.map((c, i) => person(c, i)) : [<div key="none" className="font-semibold text-amber-700" style={{ height: mm(MM.line), lineHeight: mm(MM.line) }}>{T('noContact')}</div>]),
     ...r.emergency.map((c, i) => person(c, i, T('emergencyLabel'))),
     ...(r.pickup.length ? [

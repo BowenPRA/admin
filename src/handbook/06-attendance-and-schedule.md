@@ -154,7 +154,7 @@ Teachers print their own year groups only.
 
 ### Class lists
 
-**Students** → **More** → **Class lists** (teachers have the button itself) prints one A4 page (portrait) per class: photo, birthday, allergies and health notes, who to call, and for office accounts the emergency contacts and pick-up list. Year groups taught as one class share a page. Each page is marked confidential.
+**Students** → **More** → **Class lists** (teachers have the button itself) prints one A4 page (portrait) per class: photo, birthday, allergies and health notes, who to call, and for office accounts the emergency contacts and the people on [Authorized pickups](#/pickups), with anyone who must not collect the child in red. Year groups taught as one class share a page. Each page is marked confidential.
 
 ### The timetable
 

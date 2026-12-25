@@ -57,6 +57,9 @@ const TABLES = {
   upperSecondary: 'adm_upper_secondary',
   // Incident reports, about students (any staff) or staff (office only)
   incidents: 'adm_incidents',
+  // Who may collect a student (supabase/updates-2026-12-25-pickups.sql); office accounts
+  pickups: 'adm_pickups',
+  pickupChecks: 'adm_pickup_checks',
   // Staff log (office) and cover for an absent teacher (supabase/updates-2026-12-16-staff-log.sql)
   staff: 'adm_staff',
   staffDays: 'adm_staff_days',
@@ -69,7 +72,7 @@ const TABLES = {
 
 // Rows that come straight from form inputs may hold '' where Postgres wants
 // null (date / numeric columns). Applied to the report tables and students.
-const CLEAN = new Set([TABLES.students, TABLES.teachers, TABLES.reports, TABLES.sections, TABLES.courseNotes, TABLES.attendance, TABLES.travel, TABLES.photoEvents, TABLES.eventPhotos, TABLES.eventPosts, TABLES.leads, TABLES.todos, TABLES.ecaTerms, TABLES.ecaActivities, TABLES.ecaMembers, TABLES.ecaAttendance, TABLES.upperSecondary, TABLES.incidents])
+const CLEAN = new Set([TABLES.students, TABLES.teachers, TABLES.reports, TABLES.sections, TABLES.courseNotes, TABLES.attendance, TABLES.travel, TABLES.photoEvents, TABLES.eventPhotos, TABLES.eventPosts, TABLES.leads, TABLES.todos, TABLES.ecaTerms, TABLES.ecaActivities, TABLES.ecaMembers, TABLES.ecaAttendance, TABLES.upperSecondary, TABLES.incidents, TABLES.pickups])
 // Invoices and payments keep their text as typed; only a date that was cleared needs to be null.
 const DATE_COLS = { [TABLES.invoices]: ['issue_date', 'due_date'], [TABLES.payments]: ['paid_on'] }
 const cleanRow = (table, row) => {
@@ -591,6 +594,15 @@ export const db = {
     list: (filter) => A.list(TABLES.upperSecondary, filter),
     save: (row, fields) => (row.id ? A.patch(TABLES.upperSecondary, row.id, fields)
       : A.upsertBy(TABLES.upperSecondary, [{ student_id: row.student_id, school_year: row.school_year, period_label: row.period_label, ...fields }], ['student_id', 'school_year', 'period_label']).then((r) => r[0])),
+  },
+  // Authorized pickups (supabase/updates-2026-12-25-pickups.sql). Nobody is deleted: a person taken
+  // off the list is saved with rule 'removed'.
+  pickups: {
+    list: () => A.list(TABLES.pickups),
+    add: (rows) => A.upsertMany(TABLES.pickups, rows), // one request: for brothers and sisters all are saved, or none
+    patch: (id, fields) => A.patch(TABLES.pickups, id, fields),
+    checks: () => A.list(TABLES.pickupChecks),
+    confirm: (studentId, day) => A.upsertBy(TABLES.pickupChecks, [{ student_id: studentId, confirmed_on: day }], ['student_id']).then((r) => r[0]),
   },
   // Incident reports (supabase/updates-2026-11-03-incidents.sql). The database numbers a new
   // one; offline that is done here. Only office accounts may delete.

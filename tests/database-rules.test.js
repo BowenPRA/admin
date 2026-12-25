@@ -132,7 +132,7 @@ describe.skipIf(!here)('database rules', () => {
   }, 240000)
 
   it('the newest files run twice', async () => {
-    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql', 'updates-2026-12-23-ey-reminder.sql', 'updates-2026-12-03-newsletter-claude.sql', 'updates-2026-12-24-menu.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
+    for (const f of ['updates-2026-12-22-review.sql', 'updates-2026-12-23-decisions.sql', 'updates-2026-12-23-ey-reminder.sql', 'updates-2026-12-03-newsletter-claude.sql', 'updates-2026-12-24-menu.sql', 'updates-2026-12-25-pickups.sql']) await db.exec(readFileSync(join(dir, f), 'utf8'))
     expect((await db.query(`select count(*)::int n from adm_mail_queue where kind = 'notice' or subject ~* 'zz'`)).rows[0].n).toBe(0)
     expect((await db.query(`select count(*)::int n from adm_students where full_name like 'Zz%'`)).rows[0].n).toBe(0)
   }, 60000)
@@ -186,6 +186,19 @@ describe.skipIf(!here)('database rules', () => {
     expect((await as('office', `update adm_students set nickname = 'T' where true returning 1`)).rows).toHaveLength(1)
     expect((await as('office', `update adm_teachers set role = 'head' where true returning 1`)).rows).toHaveLength(0)
     expect((await as('office', `update adm_reports set glance = 'x' where true returning 1`)).rows).toHaveLength(0)
+  })
+
+  it('who may collect a student is for the office, and nobody can delete a person from the list', async () => {
+    const add = `insert into adm_pickups (student_id, name, rule) values ('${id(2)}', 'Test Aunt', 'not_allowed') returning created_by`
+    expect((await as('teacher', add)).refused).toBeTruthy()
+    const kept = await as('office', add, [], true)
+    expect(kept.rows).toHaveLength(1)
+    expect(kept.rows[0].created_by).toBeTruthy()
+    expect([await count('office', 'adm_pickups'), await count('teacher', 'adm_pickups')]).toEqual([1, 0])
+    expect((await as('teacher', `update adm_pickups set rule = 'allowed' where true returning 1`)).rows || []).toHaveLength(0)
+    for (const who of ['office', 'teacher']) expect((await as(who, 'delete from adm_pickups where true returning 1')).refused).toBeTruthy()
+    expect((await as('office', `insert into adm_pickups (student_id, name) values ('${id(2)}', '  ')`)).refused).toBeTruthy()
+    await db.exec('delete from adm_pickups')
   })
 
   const report = (status) => [`insert into adm_reports (student_id, school_year, period_label, year_group, status) values ('${id(2)}', '2026-2027', 'Quarter 3', 'Year 5', $1) returning status`, [status]]

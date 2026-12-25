@@ -142,6 +142,14 @@ Since 23 December 2026 one box finds any student from any page.
 - **Homeroom teachers** have **Birthdays in (month)** on Home for their class: today's stands out, and in the last ten days of the month the next month follows. A birthday today is also on the greeting band of Home.
 - Staff birthdays show to office accounts, for people whose birthday is on the staff log (**Office** → **Staff log** → **People**, the pencil, **Birthday**), without an age.
 
+### Authorized pickups
+
+- **What it is for:** who may collect each enrolled student, and who must not. It is **Authorized pickups** in the menu, under Birthdays ([open it](#/pickups)).
+- **Who uses it:** office accounts only, like the emergency contacts.
+- **Main things you do:** find a child or a person by name, phone or class; **Add person**; change a person with the pencil; press **Family confirmed today** once the family has said the list is complete and right.
+- A person who must not collect a child is in red at the top of the child's card.
+- Deeper: [Students, families and enrollment](#/handbook/students), "Who may collect a child".
+
 ### ECAs
 
 - **What it is for:** the after-class activities (3:30 to 4:15 in Quarter 2): each quarter's term, its activities, who is on each list, and a register for each session. Added 21 October 2026, in place of keeping the lists from the Google Form by hand.
@@ -365,7 +373,7 @@ Each printout opens with a toolbar (invoices, receipts and progress reports in a
 | Attendance summary: an overview sheet, then one register per year group with its notes (A4 landscape) | **Attendance** → **Summary** → **Print summary** | Everyone; teachers their own year groups |
 | ECA register: one A4 page per activity with its students, allergies, a box per week (marks taken so far filled in) and the waiting list | **ECAs** → an activity → **Print register**, or **Print all registers** on the ECAs page | Everyone who can open ECAs |
 | One incident: Injury report or Incident report, laid out like the old Word form, with its pictures | **Incidents** → an incident → **Print** | Everyone who can open that incident |
-| Class lists: one A4 page per class with photo, birthday, allergies and health notes, who to call, emergency contacts and pick-up list | **Students** → **More** → **Class lists** (teachers: the **Class lists** button) | Everyone; teachers their own classes; emergency contacts and pick-up for office accounts only. Marked confidential |
+| Class lists: one A4 page per class with photo, birthday, allergies and health notes, who to call, emergency contacts and pick-up list, with anyone who must not collect the child in red | **Students** → **More** → **Class lists** (teachers: the **Class lists** button) | Everyone; teachers their own classes; emergency contacts and pick-up for office accounts only. Marked confidential |
 | Fees summary: money received, invoiced, still owed and how late, for a month or the year | **Invoices** → **Print summary** | Office accounts |
 | Admissions summary: enquiries, stages, sources, tours and calls, enrollment forms, follow-ups due | **Leads** → **Print summary** | Office accounts |
 | One invoice, full screen | An invoice → **Open PDF** | Office accounts |

@@ -480,6 +480,32 @@ The student list was first filled in September 2026 from the office's student wo
 
 > **Rule:** never delete a student who has attended. Deleting deletes every attendance mark and trip they ever had, and their progress reports and enrollment form lose the link to them. Delete only a record made by mistake.
 
+## Who may collect a child
+
+**Authorized pickups** in the menu ([open it](#/pickups)) has a card for every enrolled student, by year group. Office accounts only.
+
+- **Parents and guardians** come from the family record, or from the enrollment form when the record has none. They may always collect the child: that is the pick-up policy. The one exception is a parent listed under **Must not collect**, who then leaves this part of the card.
+- **Also allowed** are the other people the family has named. The ones on a website enrollment form show by themselves. The rest are added by the office, each with how we know (the enrollment form, an email, or told to the office), the date, and a link to the form or email when there is one.
+- **Must not collect** is in red at the top of the card. Add it only when a parent has said so, with the date and where it was said. When two parents disagree, ask the Head Teacher before changing it.
+
+The buttons at the top show one group at a time: **Nobody named** (parents only, so ask the family), **To confirm** (people are named, but the family has not said the list is complete), **Confirmed**, and **Must not collect**.
+
+### Adding or changing a person
+
+1. Press **Add person** on the child's card, or the pencil beside a person.
+2. Fill in the full name, the relationship and the phone number, and choose **May collect** or **Must not collect**.
+3. For an arrangement that ends, set **Until**. After that day the person moves to **Earlier**.
+4. When adding, tick a brother or sister under **Also for** to add the person to both.
+5. Press **Save**.
+
+**Take off the list** moves a person to **Earlier**, so it stays known who could collect the child and when. Nobody is deleted.
+
+Once the family has read the list and said it is right, press **Family confirmed today**.
+
+> **Rule:** someone comes who is not on the card? Call a parent before the child leaves. The pick-up policy is on the shared drive, in the HEALTH & SAFETY folder.
+
+People are matched by name, never by phone number: one number is sometimes on file for two people. Class lists print the same lists.
+
 ## Incident reports
 
 **Not switched on yet** (23 December 2026): until the database file for it has run, the page is not in the menu, and the Word reports are still used.
