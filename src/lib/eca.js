@@ -109,15 +109,29 @@ export function sessionState(date, marked, size, today = todayLocal()) {
 /** Whether a student on a list is due at a session: enrolled, their start date has come, and not past their expected end date. */
 export const dueOn = (s, date) => isEnrolled(s) && !notExpected(s, date)
 
+const hoiAnDay = (at) => (at ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at)) : '')
+
+/**
+ * The students who came onto an activity's list after it was made, with the day: { studentId: 'YYYY-MM-DD' }.
+ * The weeks before that day are not theirs (Bowen, 25 December 2026). A list is often typed in when the term
+ * has already begun, so everyone put on it on its first day counts from the first session.
+ */
+export function joinedLater(eca, activityId) {
+  const rows = (eca?.members || []).filter((m) => m.activity_id === activityId).map((m) => [m.student_id, hoiAnDay(m.created_at)]).filter(([, day]) => day)
+  const first = rows.map(([, day]) => day).sort()[0]
+  return Object.fromEntries(rows.filter(([, day]) => day > first))
+}
+
 /**
  * Where one session's register stands: { state, covered, size }. `marked(s)` says whether a student
  * has a mark, `away(s)` whether they were away from PRA that day. A student away needs no mark, so
  * they are covered, but they do not make the register taken: with no mark at all it is still
  * 'missing' (or 'today'), unless everyone was away. Before the day, a trip covers nobody.
- * A student who has left PRA counts only at the sessions they were marked in.
+ * A student who has left PRA counts only at the sessions they were marked in, and so does one who joined
+ * after it: `later` is joinedLater's answer.
  */
-export function registerState(date, students, { marked, away }, today = todayLocal()) {
-  const due = students.filter((s) => marked(s) || dueOn(s, date))
+export function registerState(date, students, { marked, away, later = {} }, today = todayLocal()) {
+  const due = students.filter((s) => marked(s) || (dueOn(s, date) && !(later[s.id] > date)))
   const marks = due.filter(marked).length
   const covered = due.filter((s) => marked(s) || (date <= today && away(s))).length
   return { state: sessionState(date, marks || covered === due.length ? covered : 0, due.length, today), covered, size: due.length }

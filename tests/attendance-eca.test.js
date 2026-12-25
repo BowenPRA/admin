@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sessionDates, currentTerm, defaultSession, nextSession, weekNumber, termProgress, termCalendar, registerState, heldSessions, dueOn, awayFromPra, memberFlags, candidates, sessionsToday, yearGroupsText, timeText } from '../src/lib/eca.js'
+import { sessionDates, currentTerm, defaultSession, nextSession, weekNumber, termProgress, termCalendar, joinedLater, registerState, heldSessions, dueOn, awayFromPra, memberFlags, candidates, sessionsToday, yearGroupsText, timeText } from '../src/lib/eca.js'
 
 // Quarter 2: Mon 26 Oct to Wed 2 Dec 2026, closed on Tue 24 and Wed 25 Nov.
 const q2 = { id: 'q2', name: 'Quarter 2', from_date: '2026-10-26', to_date: '2026-12-02', start_time: '15:30', end_time: '16:15' }
@@ -55,6 +55,18 @@ describe('where a register stands', () => {
     expect(at('2026-11-02', [], ['cy'])).toBe('missing 1/3')
     expect(at('2026-11-09', [], ['cy'])).toBe('today 1/3')
     expect(at('2026-11-02', [], ['an', 'bo', 'cy'])).toBe('taken 3/3')
+  })
+  it('a student who joined during the term leaves the weeks before alone', () => {
+    const on = (student_id, created_at, activity_id = 'games') => ({ activity_id, student_id, created_at })
+    // The list was typed in on 3 November, after two sessions; Cy came on it on the 10th (Hội An time, the 9th in UTC).
+    const eca = { members: [on('an', '2026-11-03T02:00:00Z'), on('bo', '2026-11-03T09:00:00Z'), on('cy', '2026-11-09T20:00:00Z'), on('cy', '2026-10-01T02:00:00Z', 'chess')] }
+    const later = joinedLater(eca, 'games')
+    expect(later).toEqual({ cy: '2026-11-10' })
+    const stand = (date, marks) => { const r = registerState(date, kids, { marked: (s) => marks.includes(s.id), away: () => false, later }, '2026-11-30'); return `${r.state} ${r.covered}/${r.size}` }
+    expect([stand('2026-11-02', ['an', 'bo']), stand('2026-11-09', ['an', 'bo']), stand('2026-11-16', ['an', 'bo'])]).toEqual(['taken 2/2', 'taken 2/2', 'partial 2/3'])
+    expect(stand('2026-11-02', ['an', 'bo', 'cy'])).toBe('taken 3/3') // marked all the same: it counts
+    expect(stand('2026-11-02', [])).toBe('missing 0/2') // a register nobody took still shows
+    expect(joinedLater({ members: [on('an', null)] }, 'games')).toEqual({})
   })
   it('a trip ahead does not make a week to come look taken', () => {
     expect(at('2026-11-16', [], ['an', 'bo', 'cy'])).toBe('future 0/3')

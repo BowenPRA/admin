@@ -310,6 +310,8 @@ For Quarter 2 Claude matched the form's 16 responses to 18 students and wrote th
 
 **Students who have left PRA** show only in the weeks they were marked in, until someone takes them off the list. A student whose start date is still to come shows from that date (since 23 December 2026).
 
+**Students who join during the term** count from the day they were put on the list (since 25 December 2026). The weeks before are not theirs: those registers do not wait for them, the summary and the printout show a dash, and **Came** is out of the weeks since. If they did come before that day, open that week and click their name under the register to mark them. Everyone put on the list on its first day counts from the first week, because a list is often typed in after the term has begun. A student moved up from the waiting list counts from the day they were first put on it.
+
 **Students absent from the day.** A student marked absent on that day's PRA register, or away on a trip, shows "Absent from PRA this day" (or "Traveling this day") and is already counted **Absent** on the ECA register, in a paler red, without anyone tapping it. **Mark everyone else present** leaves them as they are. If they did come to the ECA (picked up from a doctor's visit and brought back, say), tap **Present** or **Late**: that mark is kept, and the line reads "came to the ECA". Nothing is written into either register for this: change the day's mark or the trip and the ECA register follows, and an ECA mark never changes the day's register.
 
 - The teacher who runs the activity and the office take its register. Other teachers can read it.

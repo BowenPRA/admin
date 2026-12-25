@@ -5,7 +5,7 @@ import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useT, tFor } from '../lib/i18n'
 import { many } from '../lib/printFormat'
-import { useOffDays, sessionDates, heldSessions, activitiesOf, membersOf, weekdayName, timeText, yearGroupsText, activityName, teacherName, todayLocal, awayFromPra } from '../lib/eca'
+import { useOffDays, sessionDates, heldSessions, joinedLater, activitiesOf, membersOf, weekdayName, timeText, yearGroupsText, activityName, teacherName, todayLocal, awayFromPra } from '../lib/eca'
 import { PrintShell, Masthead, layout, usePrintLang, H, mm, bodyWidth } from '../components/print/Sheets'
 
 // ECA registers on paper: one A4 portrait sheet per activity, its students down the side
@@ -66,7 +66,7 @@ export default function PrintEca() {
       const named = activities.length > 1
       // An empty list still prints, with a few lines to write names on.
       const lines = rows.length ? rows : [null, null, null]
-      blocks.push({ type: 'reg', a, rows: lines, sessions, waiting, named, keep: true, min: 2, row: ROW, newSheet: i > 0 ? 'always' : false,
+      blocks.push({ type: 'reg', a, rows: lines, sessions, waiting, later: joinedLater(eca, a.id), named, keep: true, min: 2, row: ROW, newSheet: i > 0 ? 'always' : false,
         head: (first) => (first && named ? HEAD : 0) + H.listHead, tail: (last) => (last && waiting.length ? 6 : 0) + H.gap })
     })
     return layout(blocks, ORIENT)
@@ -93,7 +93,7 @@ export default function PrintEca() {
 }
 
 function RegisterBlock({ b, T, lang, term, teachers, marks, away }) {
-  const { a, sessions } = b
+  const { a, sessions, later } = b
   const today = todayLocal()
   // Name, year group and allergies on the left; one box per session; the total on the right.
   const fixed = 7 + 44 + 20 + 12
@@ -136,10 +136,11 @@ function RegisterBlock({ b, T, lang, term, teachers, marks, away }) {
           {sessions.map((d) => {
             const st = s && markOf(s.id, d)
             // Absent from PRA that day and not marked here: a pale A.
-            const off = s && !st && away(s.id, d)
-            return <span key={d} className="flex justify-center"><span className={`flex h-[5mm] w-[5mm] items-center justify-center rounded-[0.8mm] border border-slate-300 text-[8pt] ${st ? tone[st] : off ? 'bg-red-50 text-red-400' : ''}`}>{st ? glyph[st] : off ? glyph.absent : ''}</span></span>
+            const before = s && !st && later[s.id] > d // not on the list yet
+            const off = s && !st && !before && away(s.id, d)
+            return <span key={d} className="flex justify-center"><span className={`flex h-[5mm] w-[5mm] items-center justify-center rounded-[0.8mm] border border-slate-300 text-[8pt] ${st ? tone[st] : off ? 'bg-red-50 text-red-400' : ''}`}>{st ? glyph[st] : off ? glyph.absent : before ? '–' : ''}</span></span>
           })}
-          <span className="text-right text-[8pt] font-bold tabular-nums text-slate-700">{s && held.length ? `${held.filter((d) => ['present', 'late'].includes(markOf(s.id, d))).length}/${held.length}` : ''}</span>
+          <span className="text-right text-[8pt] font-bold tabular-nums text-slate-700">{s && held.length ? `${held.filter((d) => ['present', 'late'].includes(markOf(s.id, d))).length}/${held.filter((d) => !(later[s.id] > d) || markOf(s.id, d)).length}` : ''}</span>
         </div>
       ))}
       {b.last && b.waiting.length > 0 && (

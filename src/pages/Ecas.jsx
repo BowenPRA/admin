@@ -15,7 +15,7 @@ import { LEVELS } from '../lib/fees'
 import { hasLogin } from '../data/staff'
 import {
   WEEKDAYS, weekdayName, weekdayShort, weekdayEvery, dayStyle, blankTerm, blankActivity, sortTerms, currentTerm, useOffDays, sessionDates,
-  defaultSession, nextSession, termCalendar, termProgress, weekNumber, registerState, heldSessions, dueOn, yearGroupsText, levelsBetween, startText, timeText, activityName,
+  defaultSession, nextSession, termCalendar, termProgress, weekNumber, joinedLater, registerState, heldSessions, dueOn, yearGroupsText, levelsBetween, startText, timeText, activityName,
   teacherName, sameEmail, activitiesOf, membersOf, memberFlags, otherActivities, candidates, todayLocal, awayFromPra,
 } from '../lib/eca'
 import { Avatar, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, Spinner, TextArea, TextInput } from '../components/ui'
@@ -173,7 +173,7 @@ function Overview() {
   const stateOf = (a, date) => {
     const joined = membersOf(eca, a.id, students).filter((x) => x.m.status === 'joined').map((x) => x.s)
     const marked = new Set((marks || []).filter((r) => r.activity_id === a.id && r.date === date).map((r) => r.student_id))
-    return registerState(date, joined, { marked: (s) => marked.has(s.id), away: (s) => awayFromPra(daily, trips, s.id, date) }, today)
+    return registerState(date, joined, { marked: (s) => marked.has(s.id), away: (s) => awayFromPra(daily, trips, s.id, date), later: joinedLater(eca, a.id) }, today)
   }
 
   return (
@@ -605,7 +605,9 @@ function ActivityView({ activity, startDate }) {
   const awayOn = (sid, date) => awayFromPra(date <= today ? daily : null, trips, sid, date)
   const ready = !!(sessions && rows && daily)
   const came = ready ? joined.reduce((n, { s }) => n + held.filter((d) => ['present', 'late'].includes(markOf(s.id, d)?.status)).length, 0) : 0
-  const possible = joined.length * held.length
+  // Out of the weeks each of them was on the list for.
+  const later = joinedLater(eca, activity.id)
+  const possible = ready ? joined.reduce((n, { s }) => n + held.filter((d) => !(later[s.id] > d) || markOf(s.id, d)).length, 0) : 0
 
   const tabs = [{ value: 'register', label: t('ecaRegister') }, { value: 'students', label: `${t('ecaStudents')} · ${joined.length}` }, { value: 'summary', label: t('ecaSummary') }]
   const stat = (icon, label, value, hint) => (
@@ -653,15 +655,15 @@ function ActivityView({ activity, startDate }) {
       <Segmented className="flex w-full sm:inline-flex sm:w-auto [&>button]:flex-1 [&>button]:whitespace-nowrap [&>button]:py-2 sm:[&>button]:py-1" value={tab} onChange={setTab} options={tabs} />
       {tab !== 'students' && (marks.failed || day.failed) ? <Card className="!p-0"><Unread onRetry={again} /></Card> : !ready ? <Spinner /> : tab === 'register'
         // A new day opens the register afresh: a tab left open since last week must not take this week's marks for it.
-        ? <Register key={today} activity={activity} term={term} joined={joined.map((x) => x.s)} sessions={sessions} marksOf={marks} awayOn={awayOn} canRun={canRun} teacher={teacher} startDate={today === opened ? startDate : null} />
+        ? <Register key={today} later={later} activity={activity} term={term} joined={joined.map((x) => x.s)} sessions={sessions} marksOf={marks} awayOn={awayOn} canRun={canRun} teacher={teacher} startDate={today === opened ? startDate : null} />
         : tab === 'students' ? <StudentList activity={activity} list={list} canRun={canRun} />
-        : <Summary term={term} joined={joined.map((x) => x.s)} sessions={sessions} rows={rows} awayOn={awayOn} />}
+        : <Summary later={later} term={term} joined={joined.map((x) => x.s)} sessions={sessions} rows={rows} awayOn={awayOn} />}
       {edit && <ActivityModal activity={activity} onClose={() => setEdit(false)} />}
     </div>
   )
 }
 
-function Register({ activity, term, joined, sessions, marksOf: { rows, setRows, queue, read }, awayOn, canRun, teacher, startDate }) {
+function Register({ activity, term, joined, later, sessions, marksOf: { rows, setRows, queue, read }, awayOn, canRun, teacher, startDate }) {
   const { t, lang } = useT()
   const toast = useToast()
   const { displayName } = useAuth()
@@ -670,17 +672,21 @@ function Register({ activity, term, joined, sessions, marksOf: { rows, setRows, 
   const [noteOpen, setNoteOpen] = useState({})
   const [noteDraft, setNoteDraft] = useState({})
   const [bulk, setBulk] = useState(false) // "Mark everyone else present" is at work
+  const [asked, setAsked] = useState([]) // students who joined after this session and are to be marked in it all the same
   // Notes belong to one session: a note typed for one week must not show, or be saved, on another.
   const setDay = (d) => {
     if (d === day) return
     setDayState(d)
-    setNoteOpen({}); setNoteDraft({})
+    setNoteOpen({}); setNoteDraft({}); setAsked([])
   }
 
   if (!sessions.length) return <Empty text={t('ecaNoSessions')} />
   const marks = Object.fromEntries(rows.filter((r) => r.date === day).map((r) => [r.student_id, r]))
   // A student who has left PRA stays on the list until someone takes them off, but is not waited for here.
-  const kids = joined.filter((s) => marks[s.id] || dueOn(s, day))
+  // Nor is one who joined later; they are named under the register, in case they were there after all.
+  const tooEarly = (s) => !marks[s.id] && !asked.includes(s.id) && later[s.id] > day
+  const kids = joined.filter((s) => marks[s.id] || (dueOn(s, day) && !tooEarly(s)))
+  const notYet = joined.filter((s) => dueOn(s, day) && tooEarly(s))
   const away = (s) => awayOn(s.id, day)
   // What a student counts as at this session: their mark, else absent when away from PRA.
   const stateOf = (s) => marks[s.id]?.status || (away(s) ? 'away' : null)
@@ -737,7 +743,7 @@ function Register({ activity, term, joined, sessions, marksOf: { rows, setRows, 
   const counts = { present: 0, late: 0, absent: 0 }
   kids.forEach((s) => { const st = stateOf(s); if (st) counts[st === 'away' ? 'absent' : st]++ })
   const unmarked = kids.filter((s) => !stateOf(s)).length
-  const sessionInfo = (d) => registerState(d, joined, { marked: (s) => rows.some((r) => r.date === d && r.student_id === s.id), away: (s) => awayOn(s.id, d) }, today).state
+  const sessionInfo = (d) => registerState(d, joined, { marked: (s) => rows.some((r) => r.date === d && r.student_id === s.id), away: (s) => awayOn(s.id, d), later }, today).state
 
   return (
     <div className="space-y-3 pb-24 sm:space-y-4 sm:pb-0">
@@ -816,6 +822,11 @@ function Register({ activity, term, joined, sessions, marksOf: { rows, setRows, 
           </ul>
         )}
       </Card>
+      {notYet.length > 0 && (
+        <p className="text-xs text-slate-500">{t('ecaJoinedLater')} {notYet.map((s, i) => <span key={s.id}>{i > 0 && ', '}{canRun
+          ? <button type="button" className="font-semibold text-pra-blue hover:underline" title={t('ecaJoinedLaterMark')} onClick={() => setAsked((l) => [...l, s.id])}>{nameOf(s)}</button>
+          : <span className="font-semibold">{nameOf(s)}</span>} ({shortDate(later[s.id], lang)})</span>)}</p>
+      )}
       <p className="text-xs text-slate-400">{t('ecaAwayExplain')}</p>
       {kids.some((s) => marks[s.id]?.taken_by) && (
         <p className="text-xs text-slate-400">{t('takenBy', { name: [...new Set(kids.map((s) => marks[s.id]?.taken_by).filter(Boolean))].join(', ') })}</p>
@@ -976,7 +987,7 @@ function AddStudents({ activity, onClose }) {
   )
 }
 
-function Summary({ term, joined: onList, sessions, rows, awayOn }) {
+function Summary({ term, later, joined: onList, sessions, rows, awayOn }) {
   const { t, lang } = useT()
   const { students } = useData()
   const today = todayLocal()
@@ -987,19 +998,21 @@ function Summary({ term, joined: onList, sessions, rows, awayOn }) {
   const glyph = { present: '✓', late: lang === 'vi' ? 'T' : 'L', absent: lang === 'vi' ? 'V' : 'A' }
   const line = (s, off) => {
     const came = held.filter((d) => ['present', 'late'].includes(markOf(s.id, d)?.status)).length
-    const pct = held.length ? came / held.length : 0
+    const mine = held.filter((d) => !(later[s.id] > d) || markOf(s.id, d)).length // the weeks they were on the list for
+    const pct = mine ? came / mine : 0
     return (
       <tr key={s.id} className="border-t border-slate-100">
         <td className="td pl-4"><div className="flex items-center gap-2"><Avatar src={photoSrc(s.photo)} name={s.full_name} size={26} /><span className={`font-semibold ${off ? 'text-slate-400' : 'text-slate-800'}`}>{nameOf(s)}</span><span className="text-xs text-slate-400">{off ? t('ecaOffList') : s.level}</span></div></td>
         {sessions.map((d) => {
           const m = markOf(s.id, d)
-          const away = !m && awayOn(s.id, d)
+          const before = !m && later[s.id] > d
+          const away = !m && !before && awayOn(s.id, d)
           const st = m?.status
           return (
             <td key={d} className="td text-center">
-              <span title={m?.note || (away ? t(away === TRAVEL ? 'ecaAwayTravel' : 'ecaAwayDay') : undefined)}
-                className={`mx-auto flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold ${st ? STATUS[st].cell : away ? AWAY.cell : d <= today ? 'bg-slate-50 text-slate-300' : ''}`}>
-                {st ? glyph[st] : away ? glyph.absent : d <= today ? '·' : ''}
+              <span title={m?.note || (before ? t('ecaBeforeJoining') : away ? t(away === TRAVEL ? 'ecaAwayTravel' : 'ecaAwayDay') : undefined)}
+                className={`mx-auto flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold ${st ? STATUS[st].cell : away ? AWAY.cell : before ? 'text-slate-300' : d <= today ? 'bg-slate-50 text-slate-300' : ''}`}>
+                {st ? glyph[st] : away ? glyph.absent : before ? '–' : d <= today ? '·' : ''}
               </span>
             </td>
           )
@@ -1007,7 +1020,7 @@ function Summary({ term, joined: onList, sessions, rows, awayOn }) {
         <td className="td pr-4">
           <div className="flex items-center justify-end gap-2">
             <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-slate-100 sm:block"><div className="h-full rounded-full bg-pra-green" style={{ width: `${pct * 100}%` }} /></div>
-            <span className="font-bold tabular-nums text-slate-700">{came}/{held.length}</span>
+            <span className="font-bold tabular-nums text-slate-700">{came}/{mine}</span>
           </div>
         </td>
       </tr>
