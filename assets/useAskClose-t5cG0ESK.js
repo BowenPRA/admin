@@ -1,0 +1,1 @@
+import{i as e}from"./rolldown-runtime-Dd_uD5pT.js";import{Ci as t}from"./vendor-OJYn43hJ.js";import{ha as n}from"./index-DTuxKowb.js";var r=e(t(),1);function i(e,t){let{t:i}=n(),a=JSON.stringify(e),[o]=(0,r.useState)(a);return()=>{(a===o||window.confirm(i(`closeUnsaved`)))&&t()}}export{i as t};
