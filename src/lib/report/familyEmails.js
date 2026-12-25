@@ -32,10 +32,10 @@ const yearText = (y) => String(y || '').replace('-', '–')
  * The families of a period's reports, each with its children, addresses, email language
  * and whatever stops a draft. `sends` are adm_report_send rows. With `settings` and `sections`
  * (every report's), an empty comment the report needs or a missing level stops it too; `teachers`
- * (the Teachers page) says who writes what on a Global Program report.
+ * (the Teachers page) says who writes what on a Global Program report. `notes` are the period's course descriptions.
  * Returns [{ key, name, family, kids: [{ report, student, send, name }], to, lang, problems, drafted, stale }]
  */
-export function familyPlan({ reports, students, families, sends, settings = null, sections = null, teachers = [] }) {
+export function familyPlan({ reports, students, families, sends, settings = null, sections = null, notes = null, teachers = [] }) {
   const studentOf = new Map(students.map((s) => [s.id, s]))
   const familyOf = new Map(families.map((f) => [f.id, f]))
   const sendOf = new Map((sends || []).map((x) => [x.report_id, x]))
@@ -62,8 +62,14 @@ export function familyPlan({ reports, students, families, sends, settings = null
     const drafted = ids.size === 1 && !ids.has('') ? {
       id: kids[0].send.draft_id, messageId: kids[0].send.draft_message_id, at: kids[0].send.drafted_at, by: kids[0].send.drafted_by,
     } : kids.find((k) => k.send?.draft_id) ? { partial: true, id: kids.find((k) => k.send?.draft_id).send.draft_id } : null
-    // A language chosen again after the draft was made: the draft has the old PDFs.
-    const stale = !!drafted?.at && kids.some((k) => k.send?.updated_at && k.send.updated_at > drafted.at)
+    // Anything the PDFs show, changed after the draft was made: the draft has the old PDFs. That is the language,
+    // a level or comment, a course description of the class, and the report itself (the homeroom comment, the
+    // learner skills, the date) until it is Sent: setting that status is a change of its own.
+    // Two seconds' grace: noting the draft is itself a save of the Send in row.
+    const after = (at) => !!at && new Date(at) - new Date(drafted.at) > 2000
+    const stale = !!drafted?.at && kids.some((k) => after(k.send?.updated_at) || (k.report.status !== 'sent' && after(k.report.updated_at))
+      || (sections || []).some((s) => s.report_id === k.report.id && after(s.updated_at))
+      || (notes || []).some((n) => n.year_group === k.report.year_group && after(n.updated_at)))
     return {
       key, family, kids, to, problems, drafted, stale,
       name: family?.name || kids[0].student.full_name || kids[0].report.student_name,

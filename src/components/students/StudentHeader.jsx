@@ -1,4 +1,4 @@
-import { Copy, Mail, Phone } from 'lucide-react'
+import { Ban, Copy, Mail, Phone } from 'lucide-react'
 import { ageOf, contactsOf, endDateOf, statusOf } from '../../lib/studentRecords'
 import { nearDay } from '../../lib/shortStay'
 import { isTrial, trialOf, trialShort } from '../../lib/trial'
@@ -12,8 +12,9 @@ const TONE = { active: 'bg-green-100 text-green-800', pending: 'bg-amber-100 tex
  * The top of the student window: the photo, who they are, and what people open the window for (age, class,
  * first and last day, homeroom, allergy, parents). Everything is a span: it sits in the window's heading.
  * `photo` replaces the picture (the office's, which can be changed), `links` stands after the parents.
+ * `banned` (office): the people who must not collect the child, from Authorized pickups; null when that could not be read.
  */
-export default function StudentHeader({ s, fam, kids, homeroom, photo, links, t, lang }) {
+export default function StudentHeader({ s, fam, kids, homeroom, photo, links, banned = [], t, lang }) {
   const toast = useToast()
   const status = statusOf(s)
   const age = ageOf(s.dob)
@@ -48,6 +49,10 @@ export default function StudentHeader({ s, fam, kids, homeroom, photo, links, t,
           {facts.map(([label, v]) => <span key={label} className={label === t('stHomeroom') ? 'hidden sm:block' : ''}><span className="block text-[11px] leading-4 text-slate-500">{label}</span><span className="block font-semibold leading-5 text-slate-800">{v}</span></span>)}
           {allergyText(s.allergies) && <span className="min-w-0 max-w-xs"><span className="block text-[11px] leading-4 text-slate-500">{t('stAllergy')}</span><span className="line-clamp-2 font-semibold leading-5 text-red-700" title={s.allergies}>{s.allergies}</span></span>}
         </span>
+        {!banned && <span className="mt-2 block text-[13px] font-semibold leading-5 text-red-700">{t('puUnread')}</span>}
+        {banned?.length > 0 && (
+          <span className="mt-2 flex items-start gap-1.5 text-[13px] font-semibold leading-5 text-red-700"><Ban size={14} className="mt-[3px] flex-none" /><span>{t('puBanned')}: {banned.map((p) => `${p.name}${p.relation ? ` (${p.relation})` : ''}`).join(', ')}</span></span>
+        )}
         <span className="mt-2 hidden flex-col gap-0.5 text-[13px] font-normal leading-5 sm:flex">
           {contacts.slice(0, 2).map((c, i) => (
             <span key={i} className="flex flex-wrap items-center gap-x-4">

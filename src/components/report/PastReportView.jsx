@@ -9,6 +9,7 @@ import { fmtDate } from '../../lib/report/utils'
 import { loadEarlierReports } from '../../lib/report/loaders'
 import { readReport, lastByArea, lastSkills, ownAreas, periodName } from '../../lib/report/past'
 import { Icon } from './icons'
+import { lockScroll } from '../../lib/scrollLock'
 
 // A student's earlier reports beside the one being written: the panel (or, on a narrow screen,
 // the sheet) and the one-line reminder at each box. Reading only: nothing here can save.
@@ -203,9 +204,8 @@ export function PastSheet({ onClose, ...panel }) {
     const before = document.activeElement
     const onKey = (e) => { if (e.key === 'Escape') close() }
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; before?.focus?.({ preventScroll: true }) }
+    const letGo = lockScroll()
+    return () => { window.removeEventListener('keydown', onKey); letGo(); before?.focus?.({ preventScroll: true }) }
   }, [])
   return (
     <div className="fixed inset-0 z-50 !m-0 flex justify-end bg-slate-900/40" onMouseDown={onClose}>

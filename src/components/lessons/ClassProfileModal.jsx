@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DEVICES, booksFor, className, useL } from '../../lib/lessons'
 import { useToast } from '../../lib/toast'
 import { Field, Modal, TextArea, TextInput } from '../ui'
+import { useAskClose } from '../../lib/useAskClose'
 
 /**
  * About this class: what the builder should know, filled once by the class's teachers
@@ -13,6 +14,7 @@ export default function ClassProfileModal({ classKey, value, sources, canEdit, o
   const [before] = useState(value?.profile || {})
   const [p, setP] = useState(before)
   const [busy, setBusy] = useState(false)
+  const askClose = useAskClose(p, onClose)
   const set = (k) => (v) => setP((cur) => ({ ...cur, [k]: v }))
   const books = booksFor(classKey, sources)
   const ids = p.book_ids || []
@@ -29,7 +31,7 @@ export default function ClassProfileModal({ classKey, value, sources, canEdit, o
 
   const yesNo = (v) => setP((cur) => ({ ...cur, vietnamese_support: cur.vietnamese_support === v ? undefined : v }))
   return (
-    <Modal open onClose={onClose} title={L('About this class', 'Về lớp này')} subtitle={className(classKey, lang)}
+    <Modal open onClose={askClose} title={L('About this class', 'Về lớp này')} subtitle={className(classKey, lang)}
       footer={<>
         <button type="button" className="btn-secondary" onClick={onClose}>{canEdit ? L('Cancel', 'Hủy') : L('Close', 'Đóng')}</button>
         {canEdit && <button type="submit" form="class-profile" className="btn-primary" disabled={busy}>{busy ? L('Saving…', 'Đang lưu…') : L('Save', 'Lưu')}</button>}

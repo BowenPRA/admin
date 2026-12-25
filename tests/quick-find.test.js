@@ -10,7 +10,7 @@ const students = [
   { id: 'linh', full_name: 'Đỗ Mẫu', nickname: 'Dodo', first_name: 'Annika', level: 'Year 7', status: 'active', student_code: 'S0200', parents_email: 'sample.dad@example.com', parent_phone: '+84 912 000 111 | 0903 222 333' },
 ]
 const families = [{ id: 'f1', name: 'Nhi & Bống’s family', contacts: [{ name: 'Test Mother Hoa', email: 'hoa@example.com', phone: '0905 111 222' }] }]
-const pages = [{ to: '/invoices', names: ['Invoices', 'Hoá đơn'] }, { to: '/students', names: ['Students', 'Học viên'] }]
+const pages = [{ to: '/invoices', names: ['Invoices', 'Hóa đơn'] }, { to: '/students', names: ['Students', 'Học viên'] }]
 const index = buildIndex({ students, families })
 const find = (q, i = index) => quickFind(i, pages, q)
 const ids = (q, group = 'students', i = index) => (find(q, i).find((g) => g.id === group)?.items || []).map((x) => x.e.id)

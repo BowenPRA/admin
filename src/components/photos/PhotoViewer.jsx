@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, Globe, PencilLine, ShieldAlert, Star, X } from 'lucide-react'
 import { useT } from '../../lib/i18n'
 import { LOOKS, canPublish, fileKey, fileUrl, looksOf, onWebsite } from '../../lib/eventPhotos'
+import { lockScroll } from '../../lib/scrollLock'
 
 // Keys for the looks: N (or O) for none, then A, B, C; 1 to 4 also work.
 const KEYS = { n: 'original', o: 'original', a: 'A', b: 'B', c: 'C', 1: 'original', 2: 'A', 3: 'B', 4: 'C' }
@@ -29,15 +30,14 @@ export default function PhotoViewer({ photo, index, total, onClose, onPrev, onNe
   const flags = photo.privacy_flags || []
 
   useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const letGo = lockScroll()
     const root = document.documentElement
     let full = false
     const onChange = () => { if (full && !document.fullscreenElement && !asking.current) close.current(); full = !!document.fullscreenElement }
     document.addEventListener('fullscreenchange', onChange)
     if (!document.fullscreenElement) root.requestFullscreen?.().catch(() => {})
     return () => {
-      document.body.style.overflow = prev
+      letGo()
       document.removeEventListener('fullscreenchange', onChange)
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
     }

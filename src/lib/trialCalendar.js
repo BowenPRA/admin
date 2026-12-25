@@ -7,6 +7,7 @@
 import { isTrial, trialOf, trialDay, trialNote, trialOutcome } from './trial'
 import { isEnrolled, isPending } from './studentRecords'
 import { classForYearGroup } from './schedule'
+import { dayKey } from './printFormat'
 
 const pad = (n) => String(n).padStart(2, '0')
 const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -95,6 +96,8 @@ export function calendarEntries(students, { from, to, today, closed = new Set(),
     const trialOver = !!tr && tr.to < today && start > tr.to
     if (starts && (!isTrial(s) || trialOver) && (isPending(s) || isEnrolled(s))) {
       if (!start || start < from || start > to) continue
+      // Add student fills in today: for a Pending child that is the day they were typed in, not a first day anyone chose (as on Home).
+      if (isPending(s) && start === dayKey(s.created_at)) continue
       if (isEnrolled(s) && start < today) continue
       if (tr && records && start >= tr.from && start <= tr.to) continue // already there as a trial day
       add(start, { s, kind: 'start', cls: classOf(schedule, s.level), day: null, note: '' })

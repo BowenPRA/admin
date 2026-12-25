@@ -454,7 +454,7 @@ export default function Students() {
         )}
         {canEdit && <input ref={rosterInput} type="file" accept=".json,application/json" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadRoster(f) }} />}
-        {canEdit && <button className="btn-secondary" title={t('addTrialStudentHint')} onClick={() => setEditing({ ...blankStudent(students), trial_from: nextSchoolDay(), trial_to: nextSchoolDay() })}><Footprints size={16} /> {t('addTrialStudent')}</button>}
+        {canEdit && <button className="btn-secondary" title={t('addTrialStudentHint')} onClick={() => setEditing({ ...blankStudent(students), start_date: '', trial_from: nextSchoolDay(), trial_to: nextSchoolDay() })}><Footprints size={16} /> {t('addTrialStudent')}</button>}
         {canEdit && <button className="btn-primary" onClick={() => setEditing(blankStudent(students))}><UserPlus size={16} /> {t('addStudent')}</button>}
       </PageHeader>
 

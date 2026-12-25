@@ -1,6 +1,6 @@
 import { Fragment, startTransition, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { FileText, Users, Settings, LogOut, Home, Database, ClipboardList, GraduationCap, CalendarCheck, CalendarDays, KeyRound, ChevronsUpDown, Eye, Images, Sprout, FileSignature, FileCheck, BookMarked, ListTodo, Newspaper, Utensils, Shapes, Menu, X, ChevronsLeft, ChevronsRight, Mail, Signature, ChartColumn, ShieldAlert, Presentation, Footprints, Shuffle, UserCheck, Search, Cake, DoorOpen } from 'lucide-react'
+import { LogOut, Database, KeyRound, ChevronDown, ChevronsUpDown, Ellipsis, Eye, Menu, X, ChevronsLeft, ChevronsRight, Search } from 'lucide-react'
 import { tFor, useT } from '../lib/i18n'
 import { auth, dbMode } from '../lib/db'
 import { useData } from '../lib/DataContext'
@@ -10,6 +10,10 @@ import { academicCalendar } from '../lib/newsletter/calendarFeed'
 import { runsEca } from '../lib/eca'
 import { inLessonsPilot } from '../lib/lessons'
 import { isOutdated } from '../lib/lazyPage'
+import { lockScroll } from '../lib/scrollLock'
+import { askToLeave, mayLeave } from '../lib/useLeaveGuard'
+import { reportsUnsaved, savesSettled } from '../lib/report/autosave'
+import { canFold, isFolded, navFor, rowsOf, under } from '../lib/navPages'
 import { QUICK_FIND_EVENT, forgetRecentStudents } from '../lib/quickFind'
 import { preloadPage } from '../pages'
 import { ACCESS_ROLES, hasLogin } from '../data/staff'
@@ -17,74 +21,19 @@ import { Avatar, Chip, Field, Modal, TextInput } from './ui'
 import PageError from './PageError'
 import QuickFind from './search/QuickFind'
 
-// The menu down the left. The first pages stand alone; the rest sit under a heading
-// (Teaching for everyone, Office and Outreach for office accounts, Setup at the foot),
-// so every page you can open is always in view. A section with no page you can see is
-// left out. A new page (the newsletter, say) goes into a section's `pages`.
+// The menu down the left: its pages and groups are in lib/navPages.js. Each heading folds its group away,
+// and the choice is kept on each device; a folded group still shows the page you are on.
 // On a phone or a tablet the same menu slides in from the menu button at the top.
-const NAV = [
-  { id: 'main', pages: [
-    { to: '/', icon: Home, label: 'homeNav', end: true },
-    { to: '/students', icon: Users, label: 'students' },
-    { to: '/attendance', icon: CalendarCheck, label: 'attendance' },
-    // Trial days and new students' first days, for everyone on staff (pages/TrialCalendar.jsx).
-    { to: '/trials', icon: Footprints, label: 'tcNav' },
-    // Upcoming birthdays, for everyone on staff (pages/Birthdays.jsx).
-    { to: '/birthdays', icon: Cake, label: 'bdNav' },
-    // Who may collect each student, and who must not (pages/Pickups.jsx).
-    { to: '/pickups', icon: DoorOpen, label: 'puNav', who: 'office' },
-    // ECAs: the office, and teachers who run an ECA this term.
-    { to: '/eca', icon: Shapes, label: 'ecaNav', who: 'eca' },
-    // Incident reports: everyone on staff for students; the office also for staff. Off the menu until
-    // supabase/updates-2026-11-03-incidents.sql has run: then change `off` to 'staff'.
-    { to: '/incidents', icon: ShieldAlert, label: 'incNav', who: 'off' },
-    { to: '/todo', icon: ListTodo, label: 'todoNav', who: 'office' },
-  ] },
-  { id: 'teaching', label: 'navTeaching', pages: [
-    { to: '/reports', icon: ClipboardList, label: 'reportsNav' },
-    { to: '/schedule', icon: CalendarDays, label: 'schedule' },
-    // Cover for an absent teacher: everyone on staff sees it; the office and the head make it (pages/Cover.jsx).
-    { to: '/cover', icon: Shuffle, label: 'coverNav', who: 'staff' },
-    { to: '/assessments', icon: FileCheck, label: 'asNav' },
-    // Lesson requests: only the Lessons pilot for now (LESSONS_PILOT in lib/lessons.js).
-    { to: '/lessons', icon: Presentation, label: 'lessonsNav', who: 'lessons' },
-    // Teachers write their class corner here; the office has the Newsletter under Outreach.
-    { to: '/newsletter', icon: Newspaper, label: 'nlNav', who: 'teacher' },
-  ] },
-  { id: 'office', label: 'navOffice', pages: [
-    { to: '/invoices', icon: FileText, label: 'invoices', who: 'office' },
-    { to: '/leads', icon: Sprout, label: 'leadsNav', who: 'office' },
-    { to: '/enrollments', icon: FileSignature, label: 'enrollNav', who: 'office' },
-    // What The Current emails by itself: the outbox, the thank-you wording, the office alerts.
-    { to: '/emails', icon: Mail, label: 'emailsNav', who: 'office' },
-    // The staff log: who is in or away each day, Ms. Hien's timesheet (pages/StaffLog.jsx).
-    { to: '/staff', icon: UserCheck, label: 'staffNav', who: 'office' },
-  ] },
-  { id: 'outreach', label: 'navOutreach', pages: [
-    { to: '/photos', icon: Images, label: 'photos', who: 'office' },
-    { to: '/newsletter', icon: Newspaper, label: 'nlNav', who: 'office' },
-    // The week's lunch menu: Claude reads the kitchen's PDF, the office sends it (pages/WeeklyMenu.jsx).
-    { to: '/menu', icon: Utensils, label: 'menuNav', who: 'office' },
-    // Visitors to pra.edu.vn, from Cloudflare Web Analytics (supabase/functions/web-stats).
-    { to: '/website', icon: ChartColumn, label: 'webNav', who: 'office' },
-  ] },
-  { id: 'setup', label: 'navSetup', foot: true, pages: [
-    { to: '/settings', icon: Settings, label: 'settings', who: 'office' },
-    // Everyone's signatures for office accounts and head teachers; a teacher signs their own.
-    { to: '/signatures', icon: Signature, label: 'sigNav', who: 'staff' },
-    { to: '/teachers', icon: GraduationCap, label: 'teachers', who: 'head' },
-    { to: '/handbook', icon: BookMarked, label: 'handbookNav', who: 'office' },
-  ] },
-]
 const FIND_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ K' : 'Ctrl K'
 // A window open on the page (a student, a lead), but not the quick find box itself.
 const openWindow = () => [...document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([data-quick-find])')].at(-1) || null
-const under = (pathname, to) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`))
 
 // On a laptop the menu can shrink to a strip of icons. Each device remembers the choice;
 // until one is made, the menu starts narrow on screens under 1100 pixels.
 const NARROW_KEY = 'pra-admin-nav-narrow'
 const readNarrow = () => { try { const v = localStorage.getItem(NARROW_KEY); return v === null ? null : v === '1' } catch { return null } }
+const FOLDED_KEY = 'pra-admin-nav-folded'
+const readFolded = () => { try { return JSON.parse(localStorage.getItem(FOLDED_KEY)) || {} } catch { return {} } }
 const ROOMY = '(min-width: 1100px)'
 const WIDE_NAV = '240px'
 const NARROW_NAV = '72px'
@@ -124,6 +73,7 @@ export default function Layout() {
   const [fresh, setFresh] = useState(0) // goes up when quick find opens something on the page you are already on
   const [outdated, setOutdated] = useState(false)
   const [narrowPref, setNarrowPref] = useState(readNarrow)
+  const [folded, setFolded] = useState(readFolded) // group id -> true or false, for the groups somebody has pressed
   const [roomy, setRoomy] = useState(() => typeof window === 'undefined' || window.matchMedia(ROOMY).matches)
   const { pathname } = useLocation()
   const headerRef = useRef(null)
@@ -131,7 +81,7 @@ export default function Layout() {
   const openRef = useRef(null)
 
   const can = { all: true, office: isOffice, head: isHead, teacher: !isOffice, eca: isOffice || isHead || runsEca(data.eca, me?.email), staff: isOffice || isHead || !!me?.linked, lessons: inLessonsPilot(me?.email) }
-  const nav = NAV.map((s) => ({ ...s, pages: s.pages.filter((p) => can[p.who || 'all']) })).filter((s) => s.pages.length)
+  const nav = navFor(can)
   // The same pages for quick find, by their name in either language.
   const findPages = nav.flatMap((s) => s.pages).map((p) => ({ to: p.to, icon: p.icon, label: t(p.label), names: [tFor('en')(p.label), tFor('vi')(p.label)] }))
   const current = nav.flatMap((s) => s.pages).find((p) => under(pathname, p.to))
@@ -174,7 +124,10 @@ export default function Layout() {
   const goFind = (to) => {
     const win = openWindow()
     // The window typed in may have another on top of it (a document, the photo framing): it still counts.
-    if (touched.current?.isConnected && !window.confirm(t('qfLeave'))) return false
+    // On "no" quick find goes, so that what is not saved is in front of them again.
+    // One question is enough: a window over a page with unsaved work goes with it.
+    const page = askToLeave()
+    if (!page.ok || (!page.asked && touched.current?.isConnected && !window.confirm(t('qfLeave')))) { setFinding(false); return false }
     // Pages read their address when they open: something on the same page needs the page opened afresh.
     // Students reads it all the time, so there the list keeps its place unless a window is in the way.
     const top = (path) => path.split(/[/?]/)[1] || ''
@@ -186,12 +139,33 @@ export default function Layout() {
     return true
   }
 
+  const signOut = async () => {
+    if (!mayLeave()) return
+    // Report comments save by themselves a moment after typing; one that could not be saved needs a word first.
+    await savesSettled(3000)
+    if (reportsUnsaved() && !window.confirm(t('logoutUnsaved'))) return
+    await auth.signOut()
+    forgetRecentStudents()
+    navigate('/login')
+  }
+
   const toggleNarrow = () => {
     const v = !narrow
     setNarrowPref(v)
     setTip(null)
     setMenu(false)
     try { localStorage.setItem(NARROW_KEY, v ? '1' : '0') } catch { /* ignore */ }
+  }
+
+  const toggleFold = (s, box) => {
+    const shut = !isFolded(s, folded)
+    // What this device had chosen is read again: another tab may have folded something since.
+    const next = { ...readFolded(), [s.id]: shut }
+    try { localStorage.setItem(FOLDED_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+    setFolded((old) => ({ ...old, ...next }))
+    setTip(null)
+    // Opened at the foot of a full menu, its pages would be out of sight.
+    if (!shut) requestAnimationFrame(() => box?.scrollIntoView({ block: 'nearest' }))
   }
 
   // A new page closes the phone menu, the account menu and any label left showing.
@@ -219,7 +193,7 @@ export default function Layout() {
       if (!a) return
       const r = a.getBoundingClientRect()
       const n = list.getBoundingClientRect()
-      if (r.top < n.top || r.bottom > n.bottom) list.scrollTop += r.top - n.top - (n.height - r.height) / 2
+      if (r.top < n.top || r.bottom > n.bottom - 20) list.scrollTop += r.top - n.top - (n.height - r.height) / 2
     })
   }, [pathname, narrow, drawer, isOffice, isHead])
 
@@ -236,10 +210,9 @@ export default function Layout() {
     closeRef.current?.focus()
     const opener = openRef.current
     const onKey = (e) => { if (e.key === 'Escape') setDrawer(false) }
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const letGo = lockScroll()
     window.addEventListener('keydown', onKey)
-    return () => { document.body.style.overflow = overflow; window.removeEventListener('keydown', onKey); opener?.focus() }
+    return () => { letGo(); window.removeEventListener('keydown', onKey); opener?.focus() }
   }, [drawer])
 
   // In the narrow menu each icon names itself when pointed at or tabbed to.
@@ -259,15 +232,15 @@ export default function Layout() {
     </span>
   )
 
-  const link = (p, rail) => {
+  const link = (p, rail, inDrawer) => {
     // Attendance during the register hour: amber and pulsing until you open it, then the
     // usual blue with the "by 9:00" tag still showing.
     const due = registerHour && p.to === '/attendance'
     const label = due ? `${t(p.label)} · ${t('navRegisterBy')}` : t(p.label)
     const ready = () => preloadPage(p.to)
     return (
-      <NavLink to={p.to} end={p.end} {...tipFor(rail, label, ready)} onTouchStart={ready} title={due && !rail ? t('navRegisterTip') : undefined}
-        className={({ isActive }) => `group relative flex h-9 items-center gap-3 rounded-lg text-sm font-semibold transition-colors ${rail ? 'justify-center' : 'px-3'} ${isActive ? 'bg-pra-blue/10 text-pra-navy' : due ? 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-300 hover:bg-amber-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+      <NavLink to={p.to} end={p.end} {...tipFor(rail, label, ready)} onTouchStart={ready} onClick={() => setDrawer(false)} title={due && !rail ? t('navRegisterTip') : undefined}
+        className={({ isActive }) => `group relative flex ${inDrawer ? 'h-10' : 'h-8'} items-center gap-3 rounded-lg text-sm font-semibold transition-colors ${rail ? 'justify-center' : 'px-3'} ${isActive ? 'bg-pra-blue/10 text-pra-navy' : due ? 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-300 hover:bg-amber-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
         {({ isActive }) => (<>
           {isActive && <span className={`absolute inset-y-1.5 w-[3px] rounded-r-full bg-pra-blue ${rail ? '-left-2' : '-left-3'}`} />}
           {due && !isActive && <span className="nav-nudge pointer-events-none absolute inset-0 rounded-lg" />}
@@ -277,6 +250,25 @@ export default function Layout() {
           {due && rail && !isActive && ping('right-2.5 top-1.5')}
         </>)}
       </NavLink>
+    )
+  }
+
+  // A group's heading folds it away and opens it again; in the narrow menu it is the line between the groups.
+  const heading = (s, rail, inDrawer) => {
+    const shut = isFolded(s, folded)
+    const name = t(s.label)
+    if (!canFold(s)) return rail ? <div className="mx-auto my-2 h-px w-6 bg-slate-200" /> : <div className="mb-0.5 flex h-6 items-center px-3 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">{name}</div>
+    const label = shut ? `${name}: ${s.pages.map((p) => t(p.label)).join(', ')}` : name
+    return rail ? (
+      <button type="button" aria-expanded={!shut} onClick={(e) => toggleFold(s, e.currentTarget.parentElement)} {...tipFor(true, label)} className="group flex h-5 w-full items-center justify-center rounded text-slate-400 hover:text-pra-blue">
+        {shut ? <Ellipsis size={18} /> : <span className="h-px w-6 bg-slate-200 transition-colors group-hover:bg-pra-blue group-focus-visible:bg-pra-blue" />}
+      </button>
+    ) : (
+      <button type="button" aria-expanded={!shut} onClick={(e) => toggleFold(s, e.currentTarget.parentElement)} title={shut ? label : undefined}
+        className={`group mb-0.5 flex w-full items-center rounded-md px-3 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500 transition-colors hover:text-slate-800 ${inDrawer ? 'h-9' : 'h-6'}`}>
+        <span className="truncate">{name}</span>
+        <ChevronDown size={14} className={`ml-auto flex-none transition ${shut ? '-rotate-90' : inDrawer ? '' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`} />
+      </button>
     )
   }
 
@@ -314,7 +306,7 @@ export default function Layout() {
             <p className="mt-1.5 text-xs text-slate-500">{role.summary}</p>
           </div>
           {auth.enabled && <button role="menuitem" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-50" onClick={() => { setMenu(false); setPwOpen(true) }}><KeyRound size={16} className="text-slate-500" /> {t('changePassword')}</button>}
-          {auth.enabled && <button role="menuitem" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50" onClick={async () => { await auth.signOut(); forgetRecentStudents(); navigate('/login') }}><LogOut size={16} /> {t('logout')}</button>}
+          {auth.enabled && <button role="menuitem" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50" onClick={signOut}><LogOut size={16} /> {t('logout')}</button>}
           {dbMode === 'local' && <ViewAsPicker teachers={data?.teachers || []} viewAs={viewAs} setViewAs={(v) => { setViewAs(v); setMenu(false); navigate('/') }} />}
         </div>
       )}
@@ -326,7 +318,7 @@ export default function Layout() {
     <div className="flex h-full flex-col">
       <div className="h-[3px] flex-none bg-gradient-to-r from-pra-green via-pra-lime to-pra-sky" />
       <div className={`flex h-16 flex-none items-center ${rail ? 'justify-center' : 'gap-2 pl-4 pr-3'}`}>
-        <Link to="/" className="flex min-w-0 items-center gap-2.5 rounded-lg" {...tipFor(rail, t('homeNav'))}>
+        <Link to="/" onClick={() => setDrawer(false)} className="flex min-w-0 items-center gap-2.5 rounded-lg" {...tipFor(rail, t('homeNav'))}>
           <Mark size={34} />
           {!rail && (
             <span className="min-w-0 leading-tight">
@@ -348,11 +340,9 @@ export default function Layout() {
       </div>
       <nav data-side-nav aria-label={t('navMain')} className={`nav-scroll flex flex-1 flex-col overflow-y-auto pb-3 ${rail ? 'px-2' : 'px-3'}`}>
         {nav.map((s, i) => (
-          <div key={s.id} className={`${s.foot ? 'mt-auto' : ''} ${!i ? 'pt-1' : rail ? 'pt-2' : 'pt-3.5'}`}>
-            {s.label && (rail
-              ? <div className="mx-auto mb-2 h-px w-6 bg-slate-200" />
-              : <div className="mb-1 px-3 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">{t(s.label)}</div>)}
-            <ul className="space-y-0.5">{s.pages.map((p) => <li key={p.to}>{link(p, rail)}</li>)}</ul>
+          <div key={s.id} className={`${s.foot ? 'mt-auto' : ''} ${!i ? 'pt-1' : rail ? '' : 'pt-2.5'}`}>
+            {s.label && heading(s, rail, inDrawer)}
+            <ul className="space-y-px">{rowsOf(s, folded, pathname).map((p) => <li key={p.to}>{link(p, rail, inDrawer)}</li>)}</ul>
           </div>
         ))}
       </nav>

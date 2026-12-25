@@ -140,7 +140,7 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
         {onToggle && <button type="button" onClick={onToggle} className="-ml-1 grid h-7 w-7 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-expanded={open} aria-label={open ? L('Fold this part', 'Thu gọn phần này') : L('Open this part', 'Mở phần này')}>{open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}</button>}
         {['story', 'photos'].includes(part.type) && !disabled ? (
           <div className="relative">
-            <button type="button" onClick={() => setIconOpen((v) => !v)} className="grid h-9 w-9 place-items-center rounded-lg border border-sky-100 bg-sky-50 text-pra-blue hover:border-pra-blue" title={L('Change the icon', 'Đổi biểu tượng')}><NlIcon name={d.icon || T.icon} /></button>
+            <button type="button" onClick={() => { if (!open) onToggle?.(); setIconOpen((v) => !v || !open) }} className="grid h-9 w-9 place-items-center rounded-lg border border-sky-100 bg-sky-50 text-pra-blue hover:border-pra-blue" title={L('Change the icon', 'Đổi biểu tượng')}><NlIcon name={d.icon || T.icon} /></button>
             {iconOpen && <IconGrid value={d.icon} onPick={(n) => { edit(part.id, [['icon'], n], { now: true }); setIconOpen(false) }} onClose={() => setIconOpen(false)} L={L} />}
           </div>
         ) : part.type === 'class' ? (
@@ -166,7 +166,7 @@ export default function PartEditor({ part, issue, edit, me, L, office, canEdit, 
           <span className="flex">
             <button type="button" className="btn-ghost !px-2" disabled={first} onClick={() => onMove(-1)} aria-label={L('Move up', 'Lên')}><ArrowUp size={16} /></button>
             <button type="button" className="btn-ghost !px-2" disabled={last} onClick={() => onMove(1)} aria-label={L('Move down', 'Xuống')}><ArrowDown size={16} /></button>
-            <button type="button" className="btn-ghost !px-2 hover:!text-red-600" onClick={onRemove} aria-label={L('Remove', 'Xoá')}><Trash2 size={16} /></button>
+            <button type="button" className="btn-ghost !px-2 hover:!text-red-600" onClick={onRemove} aria-label={L('Remove', 'Xóa')}><Trash2 size={16} /></button>
           </span>
         )}
       </div>
@@ -236,7 +236,7 @@ function WordList({ part, edit, disabled, L }) {
         <div key={w.id} className="flex items-center gap-2">
           <input className="input !py-1.5 font-semibold" value={w.en || ''} onChange={(e) => setWord(w, 'en', e.target.value)} placeholder={L('English word', 'Từ tiếng Anh')} disabled={disabled} lang="en" />
           <input className={`input !py-1.5 ${w.en && !w.vi ? '!border-amber-300 !bg-amber-50/60' : ''}`} value={w.vi || ''} onChange={(e) => setWord(w, 'vi', e.target.value)} placeholder={L('Vietnamese meaning', 'Nghĩa tiếng Việt')} disabled={disabled} lang="vi" />
-          {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['words', w.id], null, true], { now: true })} aria-label={L('Remove word', 'Xoá từ')}><X size={15} /></button>}
+          {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['words', w.id], null, true], { now: true })} aria-label={L('Remove word', 'Xóa từ')}><X size={15} /></button>}
         </div>
       ))}
       {!disabled && words.length < max && (
@@ -257,7 +257,7 @@ function NameList({ part, edit, disabled, L }) {
         <div key={i} className="flex items-center gap-2">
           <input className="input !py-1.5" value={n.name || ''} onChange={(e) => set(names.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder={L('First name', 'Tên gọi')} disabled={disabled} />
           <input className="input !py-1.5" value={n.class || ''} onChange={(e) => set(names.map((x, j) => (j === i ? { ...x, class: e.target.value } : x)))} placeholder={L('Class', 'Lớp')} disabled={disabled} />
-          {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['names'], names.filter((_, j) => j !== i)], { now: true })} aria-label={L('Remove', 'Xoá')}><X size={15} /></button>}
+          {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['names'], names.filter((_, j) => j !== i)], { now: true })} aria-label={L('Remove', 'Xóa')}><X size={15} /></button>}
         </div>
       ))}
       {!disabled && <button type="button" className="btn-secondary !py-1.5 text-xs" onClick={() => edit(part.id, [['names'], [...names, { name: '', class: '' }]], { now: true })}><Users size={14} />{L('Add a name', 'Thêm tên')}</button>}

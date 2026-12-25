@@ -8,9 +8,9 @@ import { EDITIONS, HIDDEN_PARTS, TONES } from '../../lib/newsletter/constants'
 import { issueChecks, statusOf, sortParts } from '../../lib/newsletter/payload'
 import { plain } from '../../lib/newsletter/text'
 import { listIssues, listParts, listViews, sumViews, createIssue } from '../../lib/newsletter/data'
-import { issueLabel, longDay, todayHoiAn, enDay, fridayOf } from '../../lib/newsletter/dates'
+import { issueLabel, longDay, todayHoiAn, enDay } from '../../lib/newsletter/dates'
 import { academicCalendar } from '../../lib/newsletter/calendarFeed'
-import { newIssue, nextFreeFriday } from '../../lib/newsletter/newIssue'
+import { newIssue, nextFreeFriday, openFriday } from '../../lib/newsletter/newIssue'
 import { Empty, Modal, PageHeader, Segmented, Spinner } from '../../components/ui'
 import { useL } from '../../components/newsletter/bits'
 import { StatusChips, ownsCorner } from '../../components/newsletter/status'
@@ -76,7 +76,7 @@ function OfficeList() {
   const thisWeek = nextFriday ? upcoming.filter((i) => i.issue_date === nextFriday) : []
   const toApprove = isApprover(me) ? state.issues.filter((i) => state.jobs?.[i.id]?.status === 'waiting') : []
   // The coming Friday: each newsletter not started for it yet gets a card that starts it in one click.
-  const friday = fridayOf(today)
+  const friday = openFriday(calendar, today) // past the weeks PRA is closed
   const notStarted = Object.values(EDITIONS).filter((ed) => !state.issues.some((i) => i.edition === ed.id && String(i.issue_date).slice(0, 10) === friday))
   const start = async (opts) => {
     try {
@@ -124,7 +124,7 @@ function OfficeList() {
               <p className="text-sm text-slate-600">{HIDDEN_PARTS.includes('class') ? L('It starts with an opening, one section and the closing, as in the Google Doc. Add a section for each heading.', 'Số mới gồm phần mở đầu, một mục và lời kết, như trong Google Doc. Thêm một mục cho mỗi tiêu đề.') : L('Starting it now gives every class an empty corner, so teachers can write theirs during the week. Reminders and dates come from last week and the calendar.', 'Bắt đầu ngay để mỗi lớp có một góc lớp trống, giáo viên viết trong tuần. Ghi nhớ và ngày tháng lấy từ tuần trước và lịch năm học.')}</p>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn-primary" disabled={!!starting} onClick={() => startNow(ed)}><Plus size={16} />{starting === ed.id ? L('Starting…', 'Đang tạo…') : L(`Start ${enDay(friday)}`, `Bắt đầu số ${longDay(friday, 'vi')}`)}</button>
-                <button type="button" className="btn-ghost text-sm" disabled={!!starting} onClick={() => setCreating(true)}>{L('Other options…', 'Tuỳ chọn khác…')}</button>
+                <button type="button" className="btn-ghost text-sm" disabled={!!starting} onClick={() => setCreating(true)}>{L('Other options…', 'Tùy chọn khác…')}</button>
               </div>
             </div>
           ))}
@@ -136,7 +136,7 @@ function OfficeList() {
           <Segmented value={filter} onChange={setFilter} options={[{ value: 'all', label: L('All', 'Tất cả') }, { value: 'post', label: 'Palm River Post' }, { value: 'ey', label: 'Early Years' }]} />
           <span className="ml-auto text-xs text-slate-400">{L(`${issues.length} issues`, `${issues.length} số`)}</span>
         </div>
-        {!issues.length ? <div className="p-4"><Empty text={L('No issues yet. "New issue" starts next Friday\'s.', 'Chưa có số nào. Bấm "Số mới" để bắt đầu số thứ Sáu tới.')} /></div> : byQuarter.map((g) => (
+        {!issues.length ? <div className="p-4"><Empty text={L('No issues yet. "New issue" starts the next one.', 'Chưa có số nào. Bấm "Số mới" để bắt đầu số tiếp theo.')} /></div> : byQuarter.map((g) => (
           <section key={g.k}>
             <h2 className="border-b border-slate-100 bg-slate-50/70 px-4 py-2 text-xs font-bold uppercase tracking-wider text-slate-500">{g.k}</h2>
             <ul>
@@ -209,20 +209,21 @@ function WeekCard({ issue, parts, job, L, lang, ey }) {
 }
 
 function NewIssueModal({ issues, onClose, onCreate, L }) {
+  const { calendar } = useData()
   const [edition, setEdition] = useState('post')
-  const [date, setDate] = useState(() => nextFreeFriday(issues, 'post'))
+  const [date, setDate] = useState(() => nextFreeFriday(issues, 'post', undefined, calendar))
   const [from, setFrom] = useState('last')
   const [busy, setBusy] = useState(false)
   const taken = issues.some((i) => i.edition === edition && String(i.issue_date).slice(0, 10) === date)
   const friday = new Date(`${date}T00:00:00`).getDay() === 5
   return (
     <Modal open onClose={busy ? () => {} : onClose} title={L('New issue', 'Số mới')}
-      footer={<><button className="btn-secondary" onClick={onClose} disabled={busy}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" disabled={busy || taken || !date} onClick={async () => { setBusy(true); await onCreate({ edition, date, from }); setBusy(false) }}><Plus size={16} />{busy ? '…' : L('Start the issue', 'Bắt đầu')}</button></>}>
+      footer={<><button className="btn-secondary" onClick={onClose} disabled={busy}>{L('Cancel', 'Hủy')}</button><button className="btn-primary" disabled={busy || taken || !date} onClick={async () => { setBusy(true); await onCreate({ edition, date, from }); setBusy(false) }}><Plus size={16} />{busy ? '…' : L('Start the issue', 'Bắt đầu')}</button></>}>
       <div className="space-y-4 text-sm">
         <div className="grid gap-2">
           {Object.values(EDITIONS).map((ed) => (
             <label key={ed.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${edition === ed.id ? 'border-pra-blue bg-sky-50' : 'border-slate-200'}`}>
-              <input type="radio" name="ed" className="mt-1" checked={edition === ed.id} onChange={() => { setEdition(ed.id); setDate(nextFreeFriday(issues, ed.id)) }} />
+              <input type="radio" name="ed" className="mt-1" checked={edition === ed.id} onChange={() => { setEdition(ed.id); setDate(nextFreeFriday(issues, ed.id, undefined, calendar)) }} />
               <span><b className="block text-slate-800">{L(ed.name.en, ed.name.vi)}</b><span className="text-xs text-slate-500">{L(ed.readers.en, ed.readers.vi)} · {ed.groups[0]}</span></span>
             </label>
           ))}

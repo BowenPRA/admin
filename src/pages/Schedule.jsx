@@ -5,6 +5,7 @@ import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { isClassDay, isMakeupDay } from '../lib/studentDates'
 import { DAYS, DAYS_VI, DEFAULT_SCHEDULE } from '../data/schedule'
 import {
   bookingTime, cellOf, classesWithoutRoom, classForYearGroup, cleanTime, inRoomAt, isNow, KIND_TONE, kindOfName, mergeSchedule, minutesNow, parseTime, renameRoom, roomClashes, roomOf,
@@ -14,6 +15,7 @@ import {
   addDays, blankBooking, bookingError, bookingProblem, bookingsMissing, canChangeBooking, dayDate, isoDate, mondayOf, shortDate, startingMonday, timeInput, weekDates,
 } from '../lib/roomBookings'
 import { Card, Empty, Field, Modal, PageHeader, Segmented, Select, Spinner, TextInput } from '../components/ui'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
 
 // The weekly timetable: by class, by teacher, by room, and the duty roster.
 // Office accounts can edit it; everyone else reads it.
@@ -38,19 +40,19 @@ const sameCell = (a, b) => (a.key !== undefined || b.key !== undefined
 const store = (k, v) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
 const stored = (k) => { try { return localStorage.getItem(k) || '' } catch { return '' } }
 
-/** Re-renders once a minute so the "now" marker keeps up. */
-function useMinute() {
+/** Re-renders once a minute so the "now" marker keeps up. On a day PRA is closed there is no "today" to mark (`day` -1); a make-up day may be in use, so it has one. */
+function useMinute(calendar) {
   const [, setTick] = useState(0)
   useEffect(() => { const id = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(id) }, [])
-  return { day: todayIndex(), now: minutesNow() }
+  return { day: isClassDay(calendar, isoDate()) || isMakeupDay(calendar, isoDate()) ? todayIndex() : -1, now: minutesNow() }
 }
 
 export default function Schedule() {
   const { t, lang } = useT()
-  const { loading, schedule: saved, refresh } = useData()
+  const { loading, schedule: saved, calendar, refresh } = useData()
   const { isOffice, me } = useAuth()
   const toast = useToast()
-  const clock = useMinute()
+  const clock = useMinute(calendar)
   const [view, setView] = useState('class')
   const [draft, setDraft] = useState(null)
   const [base, setBase] = useState(null) // the schedule the edit started from
@@ -61,6 +63,8 @@ export default function Schedule() {
   const [day, setDay] = useState(() => Math.max(0, todayIndex()))
   const [rowEdit, setRowEdit] = useState(null) // { index } or { index: -1 } for a new row
   const [classEdit, setClassEdit] = useState(false)
+
+  useLeaveGuard(!!draft && !sameContent(draft, base), t('leaveUnsaved'))
 
   const schedule = draft || saved
   const editing = !!draft

@@ -1,3 +1,4 @@
+import { periodText } from './invoiceStatus'
 import { rowTotal } from './pricing'
 import { statusOf } from './studentRecords'
 import { LEVELS } from './fees'
@@ -14,7 +15,7 @@ async function invoiceWorkbook({ invoices, payments, students, families, calenda
   const famName = (id) => families.find((f) => f.id === id)?.name || ''
 
   const inv = invoices.map((i) => ({
-    Number: i.number, Status: i.status, Language: i.lang, 'Academic year': i.school_year, Period: i.period_label,
+    Number: i.number, Status: i.status, Language: i.lang, 'Academic year': i.school_year, Period: periodText(i),
     Students: i.student_names, Family: i.family_name || famName(i.family_id),
     'Issue date': i.issue_date, 'Due date': i.due_date,
     Total: Number(i.total) || 0, Paid: Number(i.paid) || 0, Balance: (Number(i.total) || 0) - (Number(i.paid) || 0),

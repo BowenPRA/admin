@@ -4,6 +4,7 @@ import { BookOpenCheck, Check, ChevronLeft, CircleDot, ClipboardCopy, ListChecks
 import { useAuth } from '../../lib/AuthContext'
 import { useData } from '../../lib/DataContext'
 import { useToast } from '../../lib/toast'
+import { useLeaveGuard } from '../../lib/useLeaveGuard'
 import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, EY_FORMS, answered, answersText, areaName, areaText, holderOf, progress, questionKey, quarterWeeks, weekRange, writersOf } from '../../lib/newsletter/eyQuestions'
 import { answerId, answerWeek, listAnswers, newestAnswers, saveAnswer } from '../../lib/newsletter/eyAnswers'
 import { todayHoiAn } from '../../lib/newsletter/dates'
@@ -71,7 +72,9 @@ function useAnswers(school_year, quarter, toast) {
     window.addEventListener('focus', onFocus)
     return () => { on = false; window.removeEventListener('focus', onFocus) }
   }, [fetchRows])
-  // Leaving with something not saved yet asks first.
+  // An answer that could not be saved: a link in The Current and quick find ask first.
+  useLeaveGuard(failed.length > 0, 'An answer here is not saved yet. Leave this page and lose it?', { tab: false })
+  // Closing the tab with something not saved yet asks first.
   useEffect(() => {
     const warn = (e) => { if (Object.keys(draftsRef.current).length) { e.preventDefault(); e.returnValue = '' } }
     window.addEventListener('beforeunload', warn)

@@ -11,7 +11,7 @@ This chapter follows a child from the first enquiry to a complete student record
 
 ## Leads
 
-**Office** → **Leads** holds every family who has asked about joining, one row per family. It replaced the Inquiries Tracker spreadsheet on 30 September 2026; the old spreadsheet's 88 families were imported the same day.
+**Admissions** → **Leads** holds every family who has asked about joining, one row per family. It replaced the Inquiries Tracker spreadsheet on 30 September 2026; the old spreadsheet's 88 families were imported the same day.
 
 ### Where leads come from
 
@@ -56,7 +56,7 @@ The children start as Pending, in a family, linked to this lead. A lead marked T
 
 ## Enrollment forms
 
-**Office** → **Enrollments** lists the forms parents sent from the website. The form replaced Jotform on 30 September 2026. Each one saves straight into The Current; the website has no account and cannot read anything back.
+**Admissions** → **Enrollments** lists the forms parents sent from the website. The form replaced Jotform on 30 September 2026. Each one saves straight into The Current; the website has no account and cannot read anything back.
 
 ### What the form asks
 
@@ -220,7 +220,7 @@ To take a trial off, the easiest way is the [Trial calendar](#/trials): click th
 What the trial days change:
 
 - **Register:** on each trial day the student is at the top of their year group, with a teal **Trial** tag and a line such as "Trial day 2 of 3 · until Wed 28 Oct". They are marked like everyone else, and **Mark everyone else present** includes them. On other days they are not on the register.
-- **Home:** the teachers of that year group see **Trial days and new students**, by day: who is on trial today and who starts later, with the time or note, allergies and partial-day times. Office accounts see every trial, and also trials that ended in the last two weeks and are still Pending. The greeting band says "On trial today:" with the names.
+- **Home:** the teachers of that year group see **Trial days and new students**, by day: who is on trial today and who starts later, with the time or note, allergies and partial-day times. Office accounts see every trial, and also trials that ended in the last 30 days and are still Pending. The greeting band says "On trial today:" with the names.
 - **Students:** the days in the Dates column, such as "Trial 26–28 Oct", and a **Trial students** filter (under **Filters**), which opens the Pending tab.
 - **Trial calendar:** the child is on each trial day of the calendar (next section).
 - **Leads:** when the child came from a family on Leads that is still at New, Contacted or Tour/call, saving the trial days moves the family to **Trial**. A family already at Trial, Enrolled or Lost is left as it is. Setting the child to **Enrolled** later moves the family to **Enrolled**.
@@ -228,7 +228,7 @@ What the trial days change:
 
 When the trial ends:
 
-- The family joins: press **Set to Enrolled** on the child's row on Home (it is there on the last trial day and for two weeks after), or open the student and set **Status** to **Enrolled**. Either way the family on Leads moves to **Enrolled**.
+- The family joins: press **Set to Enrolled** on the child's row on Home (it is there on the last trial day and for 30 days after), or open the student and set **Status** to **Enrolled**. Either way the family on Leads moves to **Enrolled**.
 - The family does not join: press **Didn't join** on Home, or set **Status** to **Past**. The family on Leads is left as it is.
 - Both ask before they save, and change only the status.
 
@@ -244,7 +244,7 @@ Trial days need a database update: the file in `supabase/` dated 2026-10-26 with
 
 ### The trial calendar
 
-Built on 24 November 2026 for Bowen. [Trial calendar](#/trials) is in the menu under Attendance, for everyone on staff, and **Trial days and new students** on Home links to it with **Calendar**.
+Built on 24 November 2026 for Bowen. [Trial calendar](#/trials) is in the menu under **Admissions** (for teachers under **Day to day**), for everyone on staff, and **Trial days and new students** on Home links to it with **Calendar**.
 
 - **The month:** Monday to Friday, one box per day, with the arrows to go back or forward a month and **Today** to come back. Today has a blue outline. Days PRA is closed (the calendar under Settings) are grey, with the holiday's name.
 - **On each day:** every child on trial that day, with footprints, in their class's colour (the classes of the timetable: Year 4 and Year 6 children are in the Year 5 class's colour). A trial of several days shows "2/3" on its second day. Trials that have ended stay on the calendar (since 30 November 2026): a child who has since enrolled keeps their class's colour with a tick; a child who did not join, or has left since, is grey. A child on **New students' first days** (ticked to start with) has a flag and a dashed outline: a Pending student who is not on trial, on their **Start date** (after a trial has ended, a start date later than it: 23 December 2026), or an Enrolled student whose start date is still to come. A teacher's own classes have a blue ring.
@@ -283,7 +283,7 @@ Built on 18 November 2026 for Yvonne. Each family with a trial booked gets one e
 
 ## The student window
 
-Click a student's row on **Students**. The top shows the photo, the name, the ID, the status and what people look up most: class, age, first and last day, homeroom teacher, allergy, and the parents. Click a parent's email or phone to use it, or the small icon beside it to copy it. Office accounts also have links there to the child's enrollment form (amber while it is not checked) and invoices.
+Click a student's row on **Students**. The top shows the photo, the name, the ID, the status and what people look up most: class, age, first and last day, homeroom teacher, allergy, and the parents. Click a parent's email or phone to use it, or the small icon beside it to copy it. Office accounts also have links there to the child's enrollment form (amber while it is not checked), invoices and pickup list, and anyone who must not collect the child stands in red under the name.
 
 Below are the parts, listed on the left (along the top on a phone):
 
@@ -329,7 +329,7 @@ The year group and class are under **Overview**; the rest is under **Dates and t
   - A stay that began before this school year's calendar keeps the Program saved on it unless it is under 60% of a quarter long (26 weekdays or fewer). So a 2025-2026 Global stay of 3 March to 8 October 2026 stays Global as saved (Bowen, 11 December 2026).
   - The dates change nothing saved: the record keeps the Program as it was chosen (website enrollment forms always save Regular). The Students list (the program under the class when it is not Regular, the filter and the sort; pointing at it shows the count), this window, Create reports, the invoice builder and the Excel exports work it out each time.
 - **Class / homeroom**: the class name when it differs from the year group, for example when two year groups are taught together.
-- **Start date**: a student added by hand starts with today's date. Change it to the real first day. The attendance summary does not expect a student before it. The window warns when it is still to come for an Enrolled student, before the form was sent, more than nine months from today, after the end date, or when the day and month look swapped.
+- **Start date**: a student added by hand starts with today's date (one added with **Trial student** starts with none). Change it to the real first day. The attendance summary does not expect a student before it. The window warns when it is still to come for an Enrolled student, before the form was sent, more than nine months from today, after the end date, or when the day and month look swapped.
 - **Expected end date**: only for a student who will leave. After it the register lists them last and stops expecting them, the summaries stop counting their missing marks, invoices for later quarters leave them out, and the parent mailing lists drop them. **End of quarter** buttons fill in a quarter's last day. Home and Students show who is finishing this quarter.
 - **Partial day: joins after the morning lessons** with **Arrives at** (11:35 by default): for a student who comes only in the afternoon. Their progress reports have no academic areas, and the register does not mark them present in bulk before that time. See [Attendance and the schedule](#/handbook/attendance).
 
@@ -510,7 +510,7 @@ People are matched by name, never by phone number: one number is sometimes on fi
 
 **Not switched on yet** (23 December 2026): until the database file for it has run, the page is not in the menu, and the Word reports are still used.
 
-The **Incidents** page (above To-Do in the menu, once it is switched on) holds injury and incident reports. It takes over from the Word reports in the shared drive (Palm River Administration Drive → HEALTH & SAFETY → NURSE'S ROOM → INJURY REPORT, one folder per year), written from the template in HEALTH PROCEDURES → Injury Report Procedures. Those folders stay as the record of the years before. Added 3 November 2026, the day after Hien emailed the office an injury report.
+The **Incidents** page (under **Day to day** in the menu, once it is switched on) holds injury and incident reports. It takes over from the Word reports in the shared drive (Palm River Administration Drive → HEALTH & SAFETY → NURSE'S ROOM → INJURY REPORT, one folder per year), written from the template in HEALTH PROCEDURES → Injury Report Procedures. Those folders stay as the record of the years before. Added 3 November 2026, the day after Hien emailed the office an injury report.
 
 ### Two kinds
 

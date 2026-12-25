@@ -3,12 +3,14 @@ import { Plus, Trash2, X } from 'lucide-react'
 import { Field, TextInput, Select, Modal } from '../ui'
 import { blankFamily, contactsOf } from '../../lib/studentRecords'
 import EmailSlip from '../EmailSlip'
+import { useAskClose } from '../../lib/useAskClose'
 
 const blankContact = () => ({ name: '', relation: '', email: '', phone: '' })
 
 export default function FamilyModal({ value, onClose, onSave, onDelete, kids = [], t }) {
   const [f, setF] = useState(() => ({ ...blankFamily(), ...value, contacts: contactsOf(value, kids).length ? contactsOf(value, kids) : [blankContact()] }))
   const [busy, setBusy] = useState(false)
+  const askClose = useAskClose(f, onClose)
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }))
   const setContact = (i, k) => (v) => setF((cur) => ({ ...cur, contacts: cur.contacts.map((c, j) => (j === i ? { ...c, [k]: v } : c)) }))
   // Stored in English whatever the screen language; unknown old values stay selectable.
@@ -29,7 +31,7 @@ export default function FamilyModal({ value, onClose, onSave, onDelete, kids = [
   }
 
   return (
-    <Modal open onClose={onClose} wide title={f.id ? f.name : t('addFamily')} subtitle={kids.length ? kids.map((k) => k.nickname || k.full_name).join(', ') : null}
+    <Modal open onClose={askClose} wide title={f.id ? f.name : t('addFamily')} subtitle={kids.length ? kids.map((k) => k.nickname || k.full_name).join(', ') : null}
       footer={(<>
         {f.id && onDelete && <button type="button" className="btn-ghost mr-auto text-red-600 hover:bg-red-50" onClick={() => onDelete(f)}><Trash2 size={16} /> {t('delete')}</button>}
         <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>

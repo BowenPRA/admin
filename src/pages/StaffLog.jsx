@@ -492,7 +492,15 @@ function PersonModal({ person, keeps = false, birthdays = false, photos = false,
   const save = async () => {
     if (!String(f.name || '').trim()) { toast.error(L('Type the name.', 'Hãy nhập họ tên.')); return }
     setBusy(true)
-    try { await db.staff.save(cleanPerson(f)); toast(L('Saved.', 'Đã lưu.')); onSaved() } catch (e) { toast.error(staffError(e, L)); setBusy(false) }
+    try {
+      // Someone already on the list: only what was changed here, so a photo or birthday a colleague added meanwhile stays.
+      const next = cleanPerson(f)
+      const before = cleanPerson({ ...blankPerson(), ...person, usual_in: timeValue(person.usual_in), usual_out: timeValue(person.usual_out) })
+      const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => k !== 'id' && JSON.stringify(v ?? null) !== JSON.stringify(before[k] ?? null)))
+      if (!person.id) await db.staff.save(next)
+      else if (Object.keys(changed).length) await db.staff.patch(person.id, changed)
+      toast(L('Saved.', 'Đã lưu.')); onSaved()
+    } catch (e) { toast.error(staffError(e, L)); setBusy(false) }
   }
   const remove = async () => {
     if (!confirm(L(`Delete ${staffName(f)} and every day marked for them? To keep their days, untick "Still working here" instead.`, `Xóa ${staffName(f)} và mọi ngày đã chấm của người này? Muốn giữ lại các ngày đã chấm, hãy bỏ chọn "Vẫn đang làm việc" thay vì xóa.`))) return

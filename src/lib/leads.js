@@ -277,6 +277,13 @@ export const changedMeanwhile = (opened, now, changed) => Object.keys(changed).f
 /** Text as a search box compares it: lower case, no accents ("nguyen" finds "Nguyễn"), single spaces. */
 export const searchText = (s) => foldName(String(s ?? '').replace(/\s+/g, ' '))
 
+/** Whether the digits typed (four or more) are in a phone number, however either is spaced; +84 counts as 0. */
+export function phoneHas(phone, typed) {
+  const digits = (v) => String(v || '').replace(/\D/g, '').replace(/^84(?=\d{9})/, '0')
+  const d = digits(typed)
+  return d.length >= 4 && !/[^\d\s+().-]/.test(String(typed).trim()) && digits(phone).includes(d)
+}
+
 /** Waiting messages first (oldest at the top: it has waited longest), then the ones already dealt with, newest first. */
 export function byWaiting(a, b) {
   if (!a.done_at !== !b.done_at) return a.done_at ? 1 : -1

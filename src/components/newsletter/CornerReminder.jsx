@@ -7,7 +7,8 @@ import { listIssues, listParts } from '../../lib/newsletter/data'
 import { answerWeek, listAnswers } from '../../lib/newsletter/eyAnswers'
 import { ANSWER_BY, EY_CLASSES, EY_CLASS_KEYS, classAnswers, progress, quarterWeeks } from '../../lib/newsletter/eyQuestions'
 import { EDITIONS, HIDDEN_PARTS } from '../../lib/newsletter/constants'
-import { enDay, todayHoiAn } from '../../lib/newsletter/dates'
+import { addDays, enDay, fridayOf, todayHoiAn } from '../../lib/newsletter/dates'
+import { classDaysBetween } from '../../lib/studentDates'
 import { plain } from '../../lib/newsletter/text'
 import { ownsCorner } from './status'
 import { useL } from './bits'
@@ -39,7 +40,9 @@ function EyReminder({ groups }) {
     listAnswers({ school_year: calendar.schoolYear || '2026-2027', quarter: now.quarter }).then((r) => { if (on) setRows(r) }).catch(() => {})
     return () => { on = false }
   }, [calendar, now.quarter])
-  if (!rows || !weeks.length) return null
+  // Nothing to ask in a week PRA is closed (the break, Tết).
+  const friday = fridayOf(todayHoiAn())
+  if (!rows || !weeks.length || !classDaysBetween(calendar, addDays(friday, -4), friday)) return null
   const classes = EY_CLASS_KEYS.filter((k) => groups.includes(EY_CLASSES[k].yearGroup))
   const answers = new Map(rows.filter((r) => Number(r.week) === week).map((r) => [`${r.class_key}|${r.question}`, r.answer]))
   const list = classes.map((k) => ({ k, ...progress(k, classAnswers(k, (c, q) => answers.get(`${c}|${q}`))) }))

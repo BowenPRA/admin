@@ -4,6 +4,15 @@
 
 html, body, #root { min-height: 100%; }
 
+/* A grid that names columns only for wider screens has one column on a phone. Without this it is as wide
+   as its longest line of text, and boxes stick out of their card (Today on Home, 25 December 2026). */
+:where(.grid) { grid-auto-columns: minmax(0, 1fr); }
+
+/* The student list goes by its own width, not the window's: with the wide menu on a small laptop the family
+   column took the room of the names, and the class was printed over the photo. */
+.roster { container-type: inline-size; }
+@container (max-width: 800px) { .roster .roster-family { display: none; } }
+
 body {
   margin: 0;
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -38,7 +47,15 @@ body {
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 /* The side menu: a thin scrollbar that shows only while the pointer is over it. */
-.nav-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+/* The menu: a soft shadow at the top or the foot while there are more pages that way. */
+.nav-scroll {
+  scrollbar-width: thin; scrollbar-color: transparent transparent;
+  background:
+    linear-gradient(#fff 40%, rgba(255, 255, 255, 0)) top / 100% 40px local no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0), #fff 60%) bottom / 100% 40px local no-repeat,
+    linear-gradient(rgba(15, 23, 42, .10), rgba(15, 23, 42, 0)) left top / calc(100% - 14px) 12px scroll no-repeat,
+    linear-gradient(rgba(15, 23, 42, 0), rgba(15, 23, 42, .10)) left bottom / calc(100% - 14px) 12px scroll no-repeat;
+}
 .nav-scroll:hover { scrollbar-color: #cbd5e1 transparent; }
 
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

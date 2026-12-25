@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { X, Undo2, Eraser, Check, ArrowRight, PenLine } from 'lucide-react'
 import { useT } from '../../lib/i18n'
 import { SignaturePad, strokesToPng, tooSmall } from '../../lib/signature'
+import { lockScroll } from '../../lib/scrollLock'
 
 // The whole screen given over to signing, for the touch-screen laptop passed round the
 // staff room: the person's name, a large pad with a line to sign on, Undo, Clear and Save.
@@ -32,9 +33,8 @@ export default function SignSheet({ person, replacing, onSave, onClose, next, on
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onEscape() }
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+    const letGo = lockScroll()
+    return () => { window.removeEventListener('keydown', onKey); letGo() }
   }, [])
 
   const save = async () => {

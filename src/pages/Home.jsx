@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail, MapPin, CalendarPlus, Globe, Search, Cake } from 'lucide-react'
+import { PlusCircle, Users, CalendarCheck, CalendarDays, CalendarX, CalendarOff, ClipboardList, ClipboardCheck, ArrowRight, Check, Sun, Sprout, FileSignature, ListTodo, Plane, Shapes, ShieldCheck, MailWarning, Footprints, Mail, MapPin, CalendarPlus, Globe, Search, Cake, DoorOpen, Receipt, Presentation } from 'lucide-react'
 import { db } from '../lib/db'
 import { useT } from '../lib/i18n'
 import { useData } from '../lib/DataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { fmt, fmtDate } from '../lib/money'
+import { owed, periodText } from '../lib/invoiceStatus'
 import { LEVELS } from '../lib/fees'
 import { splitSubjectKey } from '../data/staff'
 import { isEnrolled, notExpected } from '../lib/studentRecords'
@@ -17,7 +18,7 @@ import TrialDays from '../components/home/TrialDays'
 import WaitingCard from '../components/home/WaitingCard'
 import HomeBirthdays from '../components/home/HomeBirthdays'
 import { birthdaysBetween } from '../lib/birthdays'
-import { finishingThisQuarter, isClassDay } from '../lib/studentDates'
+import { finishingThisQuarter, isClassDay, isMakeupDay, nextClassDay } from '../lib/studentDates'
 import { withOpenSteps } from '../lib/onboarding'
 import { summarize } from '../lib/leads'
 import { summarizeTodos } from '../lib/todos'
@@ -25,16 +26,19 @@ import { listNewsletterJobs, mailerStatus, withAge, isApprover, MAILER_LATE_MINU
 import { tripOn, statusOn, travelingOn, tripLine, TRAVEL } from '../lib/travel'
 import { useOffDays, sessionsToday, sameEmail, activityName, timeText, currentTerm } from '../lib/eca'
 import { teacherDay, teacherDayOn, todayIndex, isNow, subjectTone, splitWho, sameTeacher } from '../lib/schedule'
-import { isoDate } from '../lib/roomBookings'
+import { formOf, pickupList } from '../lib/pickups'
 import { currentPeriod, reportWork, studentSections, HOMEROOM_PART, WRITING } from '../lib/report/utils'
 import { Card, StatusChip, Empty, Spinner } from '../components/ui'
 import { WritingTags, WRITING_PARTS } from '../components/report/WritingTags'
 import CornerReminder from '../components/newsletter/CornerReminder'
 import HomeLessonsCard from '../components/lessons/HomeLessonsCard'
+import { useLessonCounts } from '../components/lessons/useLessonCounts'
 import HomeCoverCard from '../components/cover/HomeCoverCard'
 import HomeFormsCard from '../components/enrollments/HomeFormsCard'
 import BackupLine from '../components/BackupLine'
 import { useToday } from '../components/attendance/useToday'
+import { dayWords } from '../components/birthdays/words'
+import { ACCESS_ROLES } from '../data/staff'
 import { savesSettled } from '../lib/report/autosave'
 
 // The home page. A teacher sees, in this order: today's lessons, then
@@ -58,7 +62,8 @@ const DescriptionIcon = WRITING_PARTS[1].Icon
  * Read again when the page is looked at again: the registers fill in during the morning, and a tab
  * left open overnight must not show yesterday's as today's.
  * `off`: no classes today (a weekend, or closed on the academic calendar), so nothing to register,
- * unless someone has been marked: a make-up day that is used.
+ * unless someone has been marked. `makeup`: a make-up day nobody has marked yet. PRA may be open, so the day's
+ * lessons and the register stay on the page, without a word that they are due.
  */
 function useTodayAttendance(students, trips, calendar) {
   const day = useToday()
@@ -75,15 +80,21 @@ function useTodayAttendance(students, trips, calendar) {
   }, [day])
   const marks = read.day === day ? read.marks : null
   const failed = read.day === day && !read.marks
-  const off = !isClassDay(calendar, day) && !marks?.size
-  return (groups) => groups.map((g) => {
+  const quiet = !isClassDay(calendar, day) && !marks?.size
+  const makeup = quiet && isMakeupDay(calendar, day)
+  const off = quiet && !makeup
+  const rows = (groups) => groups.map((g) => {
     const markOf = (k) => marks?.get(k.id)
     // Before a start date or after an expected end date a student is not expected, unless someone marked them (as on the register).
     const kids = students.filter((s) => (isEnrolled(s) || onTrial(s, day)) && s.level === g && (!notExpected(s, day) || markOf(s)))
     const states = kids.map((k) => statusOn(markOf(k), tripOn(trips, k.id, day))).filter(Boolean)
     return { g, total: kids.length, marked: states.length, absent: states.filter((st) => st === 'absent' || st === TRAVEL).length, travel: states.filter((st) => st === TRAVEL).length, loaded: !!marks, failed, off }
   })
+  return { rows, off, makeup, day }
 }
+
+/** 'No classes today · next class day Tue 5 Jan' for the greeting band, at a weekend or on a closed day. */
+const closedFact = (next, t, lang) => ({ icon: CalendarOff, text: next ? t('hmClosed', { date: dayWords(next, lang) }) : t('noClassesToday') })
 
 /** 'Traveling: Helios (Australia · until Fri 30 Oct)' for the greeting band, or nothing when nobody is away today. */
 function travelFact(trips, students, t, lang) {
@@ -102,17 +113,17 @@ function trialFact(trials, t) {
   return { icon: Footprints, to: '/attendance', text: t('trialHomeToday', { names: trials.today.length > 4 ? `${names} +${trials.today.length - 4}` : names }) }
 }
 
-/**
- * 'ECA today: Table Games 3:30–4:15 pm' when an ECA meets today: a teacher's own, or every one
- * for the office. In the week before a term starts the office sees when it starts.
- */
 /** "Birthday today: Mia" on the greeting band, of the children given. */
 function birthdayFact(students, t) {
   const today = todayIso()
   const names = birthdaysBetween(students, today, today).map((b) => b.s.nickname || b.s.full_name)
-  return names.length > 0 && { icon: Cake, text: t(names.length === 1 ? 'bdFactOne' : 'bdFact', { names: names.join(', ') }) }
+  return names.length > 0 && { icon: Cake, to: '/birthdays', text: t(names.length === 1 ? 'bdFactOne' : 'bdFact', { names: names.join(', ') }) }
 }
 
+/**
+ * 'ECA today: Table Games 3:30–4:15 pm' when an ECA meets today: a teacher's own, or every one
+ * for the office. In the week before a term starts the office sees when it starts.
+ */
 function ecaFact(eca, offDays, { email, office }, t, lang) {
   if (!offDays) return null
   const { term, list } = sessionsToday(eca, offDays)
@@ -226,25 +237,31 @@ function Bar({ value, total, tone = 'bg-pra-green', className = '' }) {
   return <div className={`h-2 overflow-hidden rounded-full bg-slate-100 ${className}`}><div className={`h-full rounded-full transition-all ${tone}`} style={{ width: `${pct}%` }} /></div>
 }
 
-/** What this person teaches (and their duties) today, from the schedule. Hidden for people who are not on it. */
-function TodayCard({ items, onSchedule }) {
-  const { t } = useT()
+/**
+ * What this person teaches (and their duties) today, from the schedule. With no classes today it is the next
+ * class day's, and says so (`date`). Hidden for people who are not on the schedule.
+ */
+function TodayCard({ items, onSchedule, date, closed }) {
+  const { t, lang } = useT()
+  // Drawn again each minute, so the green ring moves on with the lessons.
+  const [, tick] = useState(0)
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(id) }, [])
   if (!onSchedule) return null
   return (
-    <Section icon={Sun} tone="bg-sky-100 text-sky-700" title={t('today')} action={<Link to="/schedule" className="btn-ghost text-xs">{t('fullSchedule')} <ArrowRight size={14} /></Link>}>
-      {!items.length ? <p className="text-sm text-slate-500">{t('noLessonsToday')}</p> : (
+    <Section icon={Sun} tone="bg-sky-100 text-sky-700" title={closed ? t('hmNextDay', { date: dayWords(date, lang) }) : t('today')} action={<Link to="/schedule" className="btn-ghost flex-none whitespace-nowrap text-xs">{t('fullSchedule')} <ArrowRight size={14} /></Link>}>
+      {!items.length ? <p className="text-sm text-slate-500">{t(closed ? 'noLessonsThen' : 'noLessonsToday')}</p> : (
         <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map((x, i) => (
-            <li key={i} className={`flex items-center gap-3 rounded-lg border px-3 py-1.5 text-sm ${x.kind === 'homeroom' ? 'border-slate-200 bg-slate-50 text-slate-600' : subjectTone(x.s)} ${isNow(x.time) ? 'ring-2 ring-pra-green' : ''}`}>
+            <li key={i} className={`flex items-center gap-3 rounded-lg border px-3 py-1.5 text-sm ${x.kind === 'homeroom' ? 'border-slate-200 bg-slate-50 text-slate-600' : subjectTone(x.s)} ${!closed && isNow(x.time) ? 'ring-2 ring-pra-green' : ''}`}>
               <span className="w-[5.5rem] flex-none text-xs font-semibold tabular-nums opacity-70">{x.time}</span>
               <span className="min-w-0">
                 <span className="flex min-w-0 items-center gap-1">
-                  <span className="truncate font-semibold">{x.s || (x.booking ? t('roomBooked') : '')}</span>
+                  <span className="line-clamp-3 font-semibold leading-snug">{x.s || (x.booking ? t('roomBooked') : '')}</span>
                   {(x.moved || x.booking) && <span className="flex-none rounded bg-amber-200 p-0.5 text-amber-900" title={x.moved ? t('roomMovedShort') : t('roomBooked')} aria-label={x.moved ? t('roomMovedShort') : t('roomBooked')}>{x.moved ? <MapPin size={11} /> : <CalendarPlus size={11} />}</span>}
                 </span>
                 {/* A changed room comes first, in bold, so it is not the part cut off. */}
                 {(x.classes.length > 0 || x.booking) && (
-                  <span className="block truncate text-[11px] opacity-75">
+                  <span className="line-clamp-2 text-[11px] leading-snug opacity-75">
                     {x.moved ? (<><b className="font-bold">{x.room}</b>{x.classes.length > 0 && ` · ${x.classes.join(', ')}`}</>) : [x.classes.join(', '), x.room].filter(Boolean).join(' · ')}
                   </span>
                 )}
@@ -257,13 +274,12 @@ function TodayCard({ items, onSchedule }) {
   )
 }
 
-/** Today's register, one row per class: how many are marked, who is absent, and whether it is done. One line on a day with no classes. */
+/** Today's register, one row per class: how many are marked, who is absent, and whether it is done. Not shown on a day with no classes. */
 function AttendanceCard({ rows: all, homerooms = [] }) {
   const { t } = useT()
   // Only classes with someone to register; a year group with no enrolled students is left out.
   const rows = all.filter((r) => r.total > 0)
   const loaded = all[0]?.loaded
-  const off = !!all[0]?.off
   const marked = rows.reduce((n, r) => n + r.marked, 0)
   const total = rows.reduce((n, r) => n + r.total, 0)
   const status = (r) => {
@@ -272,26 +288,27 @@ function AttendanceCard({ rows: all, homerooms = [] }) {
     if (r.marked > 0) return { label: t('registerInProgress'), tone: 'bg-amber-100 text-amber-800' }
     return { label: t('registerNotTaken'), tone: 'bg-slate-100 text-slate-600' }
   }
+  const count = (r) => `${r.marked}/${r.total} ${t('students').toLowerCase()}${r.absent ? ` · ${t('nAbsent', { n: r.absent })}` : ''}`
   return (
     <Section icon={CalendarCheck} tone="bg-amber-100 text-amber-700" title={t('attendanceToday')}
-      subtitle={loaded && !off ? t('markedOf', { done: marked, total }) : undefined}
-      action={<Link to="/attendance" className="btn-ghost text-xs">{t('takeAttendance')} <ArrowRight size={14} /></Link>}>
-      {all[0]?.failed ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !loaded ? <Spinner /> : off ? <p className="text-sm text-slate-500">{t('noClassesToday')}</p> : !rows.length ? <p className="text-sm text-slate-500">{t('noStudentsYet')}</p> : (
+      subtitle={loaded ? t('markedOf', { done: marked, total }) : undefined}
+      action={<Link to="/attendance" className="btn-ghost flex-none whitespace-nowrap text-xs">{t('takeAttendance')} <ArrowRight size={14} /></Link>}>
+      {all[0]?.failed ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !loaded ? <Spinner /> : !rows.length ? <p className="text-sm text-slate-500">{t('noStudentsYet')}</p> : (
         <ul className="divide-y divide-slate-100">
           {rows.map((r) => {
             const s = status(r)
             return (
               <li key={r.g}>
-                <Link to="/attendance" className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-slate-50">
-                  <span className="w-28 flex-none">
+                <Link to={`/attendance?group=${encodeURIComponent(r.g)}`} className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-slate-50">
+                  <span className="min-w-0 flex-1 sm:w-28 sm:flex-none">
                     <span className="block font-semibold text-slate-800">{r.g}</span>
-                    {homerooms.includes(r.g) && <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">{t('homeroomTeacher')}</span>}
+                    {homerooms.includes(r.g) && <span className="block text-[11px] font-semibold uppercase tracking-wide text-amber-700">{t('homeroomTeacher')}</span>}
+                    <span className="block text-xs tabular-nums text-slate-500 sm:hidden">{count(r)}</span>
                   </span>
-                  <span className="min-w-0 flex-1">
+                  {/* No room for a bar on a phone: the numbers are under the class there. */}
+                  <span className="hidden min-w-0 flex-1 sm:block">
                     <Bar value={r.marked} total={r.total} tone={s.done ? 'bg-pra-green' : 'bg-amber-400'} />
-                    <span className="mt-1 block text-xs tabular-nums text-slate-500">
-                      {r.marked}/{r.total} {t('students').toLowerCase()}{r.absent ? ` · ${t('nAbsent', { n: r.absent })}` : ''}
-                    </span>
+                    <span className="mt-1 block text-xs tabular-nums text-slate-500">{count(r)}</span>
                   </span>
                   <span className={`chip flex-none ${s.tone}`}>{s.done && <Check size={12} className="mr-1" />}{s.label}</span>
                   <ArrowRight size={14} className="flex-none text-slate-300 group-hover:text-pra-blue" />
@@ -304,6 +321,9 @@ function AttendanceCard({ rows: all, homerooms = [] }) {
     </Section>
   )
 }
+
+// A report period by its name: "Quarter 2" is "Quý 2" in Vietnamese, as on the invoices.
+const quarterWord = (label, lang) => (lang === 'vi' ? String(label).replace(/^Quarter (?=\d$)/, 'Quý ') : label)
 
 const finished = (a) => a.done === a.total && (!a.description || a.description.done)
 
@@ -318,10 +338,10 @@ function AreaRow({ area: a, t }) {
       <td className="py-1.5 pr-3 text-sm text-slate-800">
         <span className="inline-flex items-center gap-1.5">{homeroom ? t('homeroomComment') : a.name}{!homeroom && <WritingTags writing={writing} compact size={11} />}</span>
       </td>
-      <td className="py-1.5 pr-3 text-right text-sm tabular-nums">
+      <td className="whitespace-nowrap py-1.5 pr-3 text-right text-sm tabular-nums">
         {a.total === 0 ? <span className="text-slate-300">—</span> : studentsDone
           ? <span className="font-semibold text-green-700"><Check size={13} className="mr-0.5 inline" />{a.done}/{a.total}</span>
-          : <span className="font-semibold text-amber-700">{a.done}/{a.total} <span className="font-normal text-slate-400">{unit}</span></span>}
+          : <span className="font-semibold text-amber-700">{a.done}/{a.total} <span className="hidden font-normal text-slate-500 sm:inline">{unit}</span></span>}
       </td>
       <td className="py-1.5 text-right text-sm">
         {!a.description ? <span className="text-slate-300">—</span> : a.description.done
@@ -337,14 +357,14 @@ function ReportWorkCard({ period, work }) {
   const { t, lang } = useT()
   const days = daysUntil(period.end)
   const end = new Date(`${period.end}T00:00:00`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: 'numeric', month: 'short' })
-  const subtitle = `${period.label} · ${days > 1 ? t('periodEndsIn', { date: end, days }) : days >= 0 ? t('periodEndsSoon', { date: end }) : t('periodEnded', { date: end })}`
+  const subtitle = `${quarterWord(period.label, lang)} · ${days > 1 ? t('periodEndsIn', { date: end, days }) : days >= 0 ? t('periodEndsSoon', { date: end }) : t('periodEnded', { date: end })}`
   const left = work ? work.total - work.done : 0
   const pct = work?.total ? Math.round((work.done / work.total) * 100) : 0
   return (
     <Section icon={ClipboardList} tone="bg-indigo-100 text-indigo-700" title={t('yourReports')} subtitle={subtitle}
-      action={<Link to="/reports" className="btn-ghost text-xs">{t('openReports')} <ArrowRight size={14} /></Link>}>
+      action={<Link to="/reports" className="btn-ghost flex-none whitespace-nowrap text-xs">{t('openReports')} <ArrowRight size={14} /></Link>}>
       {!work ? <Spinner /> : work.error ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !work.total ? (
-        <p className="text-sm text-slate-500">{t('reportsNotCreated', { period: period.label })}</p>
+        <p className="text-sm text-slate-500">{t('reportsNotCreated', { period: quarterWord(period.label, lang) })}</p>
       ) : (
         <>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -358,8 +378,8 @@ function ReportWorkCard({ period, work }) {
             <thead>
               <tr className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <th className="pb-1 pr-3 text-left font-semibold">{t('learningArea')}</th>
-                <th className="pb-1 pr-3 text-right font-semibold"><span className="inline-flex items-center gap-1"><CommentIcon size={12} className="text-violet-600" />{t('eachStudent')}</span></th>
-                <th className="pb-1 text-right font-semibold"><span className="inline-flex items-center gap-1"><DescriptionIcon size={12} className="text-emerald-600" />{t('writingDescription')}</span></th>
+                <th className="pb-1 pr-3 text-right font-semibold"><CommentIcon size={12} className="mr-1 inline text-violet-600" />{t('eachStudent')}</th>
+                <th className="pb-1 text-right font-semibold"><DescriptionIcon size={12} className="mr-1 inline text-emerald-600" />{t('writingDescription')}</th>
               </tr>
             </thead>
             {[...work.groups].sort((a, b) => byLevel(a.yearGroup, b.yearGroup)).map((g) => {
@@ -384,6 +404,17 @@ function ReportWorkCard({ period, work }) {
         </>
       )}
     </Section>
+  )
+}
+
+/** Today's register and the report writing, side by side when both are there. */
+function WorkRow({ attendance, reports }) {
+  if (!attendance && reports.hidden) return null
+  return (
+    <div className={`grid items-start gap-6 ${attendance && !reports.hidden ? 'xl:grid-cols-2' : ''}`}>
+      {attendance}
+      {!reports.hidden && <ReportWorkCard period={reports.period} work={reports.work} />}
+    </div>
   )
 }
 
@@ -420,25 +451,25 @@ export default function Home() {
   return isOffice ? <OfficeHome /> : <TeacherHome />
 }
 
-/** The pages the office opens most, one line each. */
+/** The pages the office opens most: a row of four buttons, two by two on a phone. */
 function Shortcut({ to, icon: Icon, title }) {
   return (
-    <Link to={to} className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
-      <Icon size={18} className="flex-none text-pra-blue" /><span className="min-w-0 flex-1 truncate">{title}</span>
-      <ArrowRight size={15} className="flex-none text-slate-300 group-hover:text-pra-blue" />
+    <Link to={to} className="card flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold leading-snug text-slate-800 transition-colors hover:border-pra-blue hover:text-pra-navy">
+      <Icon size={18} className="flex-none text-pra-blue" /><span className="min-w-0">{title}</span>
     </Link>
   )
 }
 
 /**
- * Today's lessons for `me` from the schedule, and whether they appear on it at all this week.
- * Today's room bookings move a lesson's room, and the person's own bookings are added.
+ * Today's lessons for `me` from the schedule, or the next class day's when there are no classes today
+ * (`closed`), and whether they appear on it at all this week.
+ * That day's room bookings move a lesson's room, and the person's own bookings are added.
  */
-function useTodayLessons() {
-  const { schedule } = useData()
+function useTodayLessons({ off, day: today }) {
+  const { schedule, calendar } = useData()
   const { me } = useAuth()
-  const day = todayIndex()
-  const date = isoDate()
+  const date = off ? nextClassDay(calendar, today) : today
+  const day = date ? todayIndex(new Date(`${date}T00:00:00`)) : -1
   const [bookings, setBookings] = useState([])
   useEffect(() => {
     if (!me || day < 0) return undefined
@@ -450,7 +481,7 @@ function useTodayLessons() {
   const mine = (b) => (!!me?.email && (b.created_by || '').toLowerCase() === me.email.toLowerCase()) || splitWho(b.who).some((n) => sameTeacher(n, me?.name))
   const items = schedule && me?.name && day >= 0 ? teacherDayOn(schedule, me.name, day, { date, bookings, mine }) : []
   const onSchedule = !!(schedule && me?.name && day >= 0 && [0, 1, 2, 3, 4].some((d) => teacherDay(schedule, me.name, d).length))
-  return { items, onSchedule }
+  return { items, onSchedule, date, closed: off }
 }
 
 function OfficeHome() {
@@ -464,6 +495,7 @@ function OfficeHome() {
   const [webWaiting, setWebWaiting] = useState(0)
   const [forms, setForms] = useState(null)
   const [todos, setTodos] = useState(null)
+  const [pickups, setPickups] = useState(null) // { rows, checks } of the Authorized pickups page
   const [toApprove, setToApprove] = useState(0)
   const [mailer, setMailer] = useState(null)
   const [unread, setUnread] = useState([]) // what could not be read: said on the card, not taken for nothing to do
@@ -472,7 +504,8 @@ function OfficeHome() {
   const toast = useToast()
   const today = useTodayAttendance(data.students, data.travel, data.calendar)
   const reports = useReportWork()
-  const lessons = useTodayLessons()
+  const lessons = useTodayLessons(today)
+  const requests = useLessonCounts()
   // Set to Enrolled / Didn't join on the trial card: the status only, the trial days stay (lib/trial.js).
   // Enrolled moves the family's lead to Enrolled, as a save in the student window does (pages/Students.jsx);
   // the student is saved even when the lead cannot be read or changed, and that is said.
@@ -500,6 +533,7 @@ function OfficeHome() {
   useEffect(() => { db.leads.list().then(setLeadRows).catch(() => missed('leadsNav')) }, [])
   useEffect(() => { db.webMessages.list({ done_at: null }).then((ms) => setWebWaiting(ms.length)).catch(() => missed('hmWeb')) }, [])
   useEffect(() => { db.enrollments.list().then(setForms).catch(() => missed('enrollNav')) }, [])
+  useEffect(() => { Promise.all([db.pickups.list(), db.pickups.checks()]).then(([rows, checks]) => setPickups({ rows, checks })).catch(() => missed('puNav')) }, [])
   const leads = leadRows ? summarize(leadRows) : null
   const formsToCheck = (forms || []).filter((f) => !f.checked_at).length
 
@@ -518,11 +552,12 @@ function OfficeHome() {
   const invoiced = live.reduce((s, i) => s + (Number(i.total) || 0), 0)
   const collected = live.reduce((s, i) => s + (Number(i.paid) || 0), 0)
   const outstanding = invoiced - collected
+  const overdue = live.filter((i) => owed(i, today.day).late).length
   const recent = [...live].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).slice(0, 8)
   const enrolled = data.students.filter(isEnrolled)
   // A class with only a trial student in it today still has a register to take.
   const groups = [...new Set([...enrolled, ...data.students.filter((s) => onTrial(s, todayIso()))].map((s) => s.level).filter(Boolean))].sort(byLevel)
-  const att = today(groups)
+  const att = today.rows(groups)
   const trials = trialsFor(data.students)
   // Trial families whose trial-day email is due (lib/trialMail.js): counted here, written on the trial card.
   const trialMailDue = trialFamilies(data.students, data.families, { flagDays: flagDaysOf(trialTpl) }).filter((g) => g.urgent).length
@@ -532,55 +567,64 @@ function OfficeHome() {
   // New students with steps still open on their checklist: the line opens them on the Students page.
   const newSteps = !invoices && !noInvoices ? 0 : withOpenSteps(data.students, { families: data.families, invoices, enrollments: forms, leads: leadRows, schoolYear: data.fees?.schoolYear }).length
 
+  // Enrolled students with nobody named to collect them but their parents (lib/pickups.js); it needs the forms too.
+  const noPickup = !pickups || !forms ? 0 : enrolled.filter((s) => pickupList(s, {
+    family: data.families.find((f) => f.id === s.family_id), form: formOf(forms, s.id), rows: pickups.rows, check: pickups.checks.find((c) => c.student_id === s.id), today: today.day,
+  }).status === 'ask').length
+
   const stat = (label, value, cls = '') => (
     <div className="px-5 py-3 first:pt-4 last:pb-4 sm:py-4"><div className="text-xs font-semibold text-slate-500">{label}</div><div className={`mt-0.5 text-xl font-black tabular-nums ${cls}`}>{invoices ? fmt(value) : noInvoices ? '—' : '…'} <span className="text-sm font-semibold text-slate-400">VND</span></div></div>
   )
 
-  // What waits for a person, most pressing first.
+  // What waits for a person, most pressing first. Each label is given its number: "1 Lead", "2 Leads".
+  const words = (n, key) => t(key, { n })
   const waiting = [
-    mailStuck && { id: 'mailer', icon: MailWarning, to: '/emails', n: mailer.ready, label: t('hmMailStuck'), detail: t('hmMailStuckHint'), alert: true },
-    formsToCheck > 0 && { id: 'forms', icon: FileSignature, to: '/enrollments', n: formsToCheck, label: t('hmForms') },
-    trialMailDue > 0 && { id: 'trialmail', icon: Mail, onClick: () => document.getElementById('home-trials')?.scrollIntoView({ behavior: 'smooth' }), n: trialMailDue, label: t('hmTrialMail'), detail: t('hmTrialMailHint') },
-    leads && (leads.due || leads.new) > 0 && { id: 'leads', icon: Sprout, to: '/leads', n: leads.due || leads.new, label: t(leads.due ? 'hmLeadsDue' : 'hmLeadsNew'), detail: leads.due && leads.new ? t('ldNewShort', { n: leads.new }) : '' },
-    webWaiting > 0 && { id: 'web', icon: Globe, to: '/leads', n: webWaiting, label: t('hmWeb') },
-    newSteps > 0 && { id: 'steps', icon: ClipboardCheck, to: '/students?steps=1', n: newSteps, label: t('hmSteps') },
-    toApprove > 0 && { id: 'approve', icon: ShieldCheck, to: '/newsletter', n: toApprove, label: t('hmApprove') },
+    mailStuck && { id: 'mailer', icon: MailWarning, to: '/emails', n: mailer.ready, label: words(mailer.ready, 'hmMailStuck'), detail: t('hmMailStuckHint'), alert: true },
+    formsToCheck > 0 && { id: 'forms', icon: FileSignature, to: '/enrollments', n: formsToCheck, label: words(formsToCheck, 'hmForms') },
+    overdue > 0 && { id: 'overdue', icon: Receipt, to: '/invoices?status=overdue', n: overdue, label: words(overdue, 'hmOverdue') },
+    trialMailDue > 0 && { id: 'trialmail', icon: Mail, onClick: () => document.getElementById('home-trials')?.scrollIntoView({ behavior: 'smooth' }), n: trialMailDue, label: words(trialMailDue, 'hmTrialMail'), detail: t('hmTrialMailHint') },
+    leads && (leads.due || leads.new) > 0 && { id: 'leads', icon: Sprout, to: '/leads', n: leads.due || leads.new, label: words(leads.due || leads.new, leads.due ? 'hmLeadsDue' : 'hmLeadsNew'), detail: leads.due && leads.new ? t('ldNewShort', { n: leads.new }) : '' },
+    webWaiting > 0 && { id: 'web', icon: Globe, to: '/leads', n: webWaiting, label: words(webWaiting, 'hmWeb') },
+    newSteps > 0 && { id: 'steps', icon: ClipboardCheck, to: '/students?steps=1', n: newSteps, label: words(newSteps, 'hmSteps') },
+    noPickup > 0 && { id: 'pickups', icon: DoorOpen, to: '/pickups?show=ask', n: noPickup, label: t('hmPickups') },
+    toApprove > 0 && { id: 'approve', icon: ShieldCheck, to: '/newsletter', n: toApprove, label: words(toApprove, 'hmApprove') },
     todos && (todos.mine || todos.late || todos.check) > 0 && {
-      id: 'todo', icon: ListTodo, to: '/todo', n: todos.mine || todos.late || todos.check, label: t(todos.mine ? 'hmTodoMine' : todos.late ? 'hmTodoLate' : 'hmTodoCheck'),
+      id: 'todo', icon: ListTodo, to: '/todo', n: todos.mine || todos.late || todos.check, label: words(todos.mine || todos.late || todos.check, todos.mine ? 'hmTodoMine' : todos.late ? 'hmTodoLate' : 'hmTodoCheck'),
       detail: [todos.mine && todos.late && t('tdHomeLate', { n: todos.late }), (todos.mine || todos.late) && todos.check && t('tdHomeCheck', { n: todos.check })].filter(Boolean).join(' · '),
     },
-    finishing > 0 && { id: 'finishing', icon: CalendarX, to: '/students?ending=1', n: finishing, label: t('hmFinishing') },
+    requests?.questions > 0 && { id: 'lessonask', icon: Presentation, to: '/lessons', n: requests.questions, label: words(requests.questions, 'hmLessonsAsk') },
+    requests?.ready > 0 && { id: 'lessonready', icon: Presentation, to: '/lessons', n: requests.ready, label: words(requests.ready, 'hmLessonsReady') },
+    requests?.toBuild > 0 && { id: 'lessonqueue', icon: Presentation, to: '/lessons', n: requests.toBuild, label: words(requests.toBuild, 'hmLessonsQueue') },
+    finishing > 0 && { id: 'finishing', icon: CalendarX, to: '/students?ending=1', n: finishing, label: words(finishing, 'hmFinishing') },
   ].filter(Boolean)
-  const reading = [['leadsNav', leadRows], ['enrollNav', forms], ['todoNav', todos]].some(([key, v]) => !v && !unread.includes(key))
+  const reading = [['leadsNav', leadRows], ['enrollNav', forms], ['todoNav', todos], ['puNav', pickups]].some(([key, v]) => !v && !unread.includes(key))
 
   return (
     <div className="space-y-6">
-      <Hero name={me?.name} subtitle={`${data.fees?.schoolYear} · ${enrolled.length} ${t('students').toLowerCase()}${invoices ? ` · ${live.length} ${t('invoiceCount')}` : ''}`}
+      <Hero name={me?.name} subtitle={`${data.fees?.schoolYear} · ${t('studentsCount', { n: enrolled.length })}${invoices ? ` · ${t('nInvoices', { n: live.length })}` : ''}`}
         facts={[
-          att[0]?.loaded && !att[0].off && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
-          !reports.hidden && reports.work && !reports.work.error && reports.work.total > 0 && { icon: ClipboardList, text: `${reports.period.label}: ${reports.work.total - reports.work.done ? t('nLeft', { n: reports.work.total - reports.work.done }) : t('reportsAllDone')}` },
+          today.off && closedFact(nextClassDay(data.calendar, today.day), t, lang),
+          today.makeup && { icon: CalendarOff, text: t('hmMakeup') },
+          att[0]?.loaded && !today.off && !today.makeup && { icon: CalendarCheck, to: '/attendance', text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
+          !reports.hidden && reports.work && !reports.work.error && reports.work.total > 0 && { icon: ClipboardList, to: '/reports', text: `${quarterWord(reports.period.label, lang)}: ${reports.work.total - reports.work.done ? t('nLeft', { n: reports.work.total - reports.work.done }) : t('reportsAllDone')}` },
           birthdayFact(data.students, t),
-          trialFact(trials, t),
+          !today.off && trialFact(trials, t),
           travelFact(data.travel, data.students, t, lang),
           ecaFact(data.eca, offDays, { email: me?.email, office: true }, t, lang),
         ]} />
 
       <BackupLine />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <WaitingCard items={waiting} loading={reading} failed={unread} />
-        <nav aria-label={t('hmShortcuts')} className="card p-3 sm:p-4">
-          <h2 className="px-3 pb-1.5 pt-1 text-base font-bold text-slate-800">{t('hmShortcuts')}</h2>
-          <Shortcut to="/attendance" icon={CalendarCheck} title={t('takeAttendance')} />
-          <Shortcut to="/invoices/new" icon={PlusCircle} title={t('newInvoice')} />
-          <Shortcut to="/students" icon={Users} title={t('students')} />
-          <Shortcut to="/reports" icon={ClipboardList} title={t('reports')} />
-        </nav>
-      </div>
+      <nav aria-label={t('hmShortcuts')} className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
+        <Shortcut to="/attendance" icon={CalendarCheck} title={t('takeAttendance')} />
+        <Shortcut to="/invoices/new" icon={PlusCircle} title={t('newInvoice')} />
+        <Shortcut to="/students" icon={Users} title={t('students')} />
+        <Shortcut to="/reports" icon={ClipboardList} title={t('reports')} />
+      </nav>
 
-      <HomeLessonsCard queue />
+      <WaitingCard items={waiting} loading={reading} failed={unread} />
 
-      <TodayCard items={lessons.items} onSchedule={lessons.onSchedule} />
+      <TodayCard {...lessons} />
 
       <HomeCoverCard />
 
@@ -590,10 +634,7 @@ function OfficeHome() {
 
       <TrialDays students={data.students} office onOutcome={setTrialOutcome} mail={{ tpl: trialTpl, students: data.students, families: data.families, enrollments: forms, teachers: data.teachers, me, onSent: () => data.refresh(true) }} />
 
-      <div className={`grid items-start gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
-        {groups.length > 0 && <AttendanceCard rows={att} />}
-        {!reports.hidden && <ReportWorkCard period={reports.period} work={reports.work} />}
-      </div>
+      <WorkRow attendance={groups.length > 0 && !today.off && <AttendanceCard rows={att} />} reports={reports} />
 
       <div className="card grid divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {stat(t('invoicedTotal'), invoiced)}
@@ -601,7 +642,7 @@ function OfficeHome() {
         {stat(t('outstanding'), outstanding, outstanding > 0 ? 'text-amber-700' : '')}
       </div>
 
-      <Card title={t('recent')} actions={<Link to="/invoices" className="btn-ghost text-xs">{t('viewAll')} <ArrowRight size={14} /></Link>}>
+      <Card title={t('recent')} actions={<Link to="/invoices" className="btn-ghost flex-none whitespace-nowrap text-xs">{t('viewAll')} <ArrowRight size={14} /></Link>}>
         {noInvoices ? <p className="text-sm text-red-600">{t('errorLoad')}</p> : !invoices ? <Spinner /> : recent.length === 0 ? <Empty text={t('noData')} /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -611,7 +652,7 @@ function OfficeHome() {
                   <tr key={i.id} className="border-t border-slate-100 hover:bg-slate-50">
                     <td className="td whitespace-nowrap"><Link className="font-semibold text-pra-blue" to={`/invoices/${i.id}`}>{i.number}</Link></td>
                     <td className="td">{i.student_names}</td>
-                    <td className="td hidden sm:table-cell">{i.period_label}</td>
+                    <td className="td hidden sm:table-cell">{periodText(i, lang)}</td>
                     <td className="td hidden whitespace-nowrap md:table-cell">{fmtDate(i.issue_date, lang)}</td>
                     <td className="td text-right tabular-nums">{fmt(i.total)}</td>
                     <td className="td text-right tabular-nums">{fmt((i.total || 0) - (i.paid || 0))}</td>
@@ -634,7 +675,7 @@ function TeacherHome() {
   const offDays = useOffDays()
   const today = useTodayAttendance(data.students, data.travel, data.calendar)
   const reports = useReportWork()
-  const lessons = useTodayLessons()
+  const lessons = useTodayLessons(today)
   if (data.loading) return <Spinner />
 
   // year group -> subject keys, plus the homeroom groups with no subjects
@@ -643,7 +684,7 @@ function TeacherHome() {
   const homerooms = (me?.homeroom_groups || []).filter((g) => g !== '*')
   homerooms.forEach((g) => { byGroup[g] ||= [] })
   const groups = Object.keys(byGroup).sort(byLevel)
-  const att = today(groups)
+  const att = today.rows(groups)
   const toRegister = att.filter((x) => x.total && x.marked < x.total).length
   const work = reports.work && !reports.work.error ? reports.work : null
   const partsLeft = work ? work.total - work.done : null
@@ -653,20 +694,25 @@ function TeacherHome() {
   return (
     <div className="space-y-6">
       <Hero name={displayName}
-        subtitle={`${data.reportSettings?.schoolYear || ''}${isHead ? ' · Head teacher' : groups.length ? ` · ${groups.length} ${groups.length === 1 ? 'class' : 'classes'}` : ''}`}
+        subtitle={`${data.reportSettings?.schoolYear || ''}${isHead ? ` · ${lang === 'vi' ? ACCESS_ROLES.head.label_vi : ACCESS_ROLES.head.label}` : groups.length ? ` · ${t(groups.length === 1 ? 'hmClass' : 'hmClasses', { n: groups.length })}` : ''}`}
         facts={[
-          lessons.onSchedule && { icon: CalendarDays, text: lessons.items.length === 1 ? t('lessonToday') : lessons.items.length ? t('lessonsToday', { n: lessons.items.length }) : t('noLessonsToday') },
-          groups.length > 0 && att[0]?.loaded && !att[0].off && { icon: CalendarCheck, text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
+          today.off && closedFact(nextClassDay(data.calendar, today.day), t, lang),
+          today.makeup && { icon: CalendarOff, text: t('hmMakeup') },
+          !today.off && lessons.onSchedule && { icon: CalendarDays, to: '/schedule', text: lessons.items.length === 1 ? t('lessonToday') : lessons.items.length ? t('lessonsToday', { n: lessons.items.length }) : t('noLessonsToday') },
+          groups.length > 0 && att[0]?.loaded && !today.off && !today.makeup && { icon: CalendarCheck, to: '/attendance', text: toRegister ? t(toRegister === 1 ? 'classToRegister' : 'classesToRegister', { n: toRegister }) : t('allRegistered') },
           birthdayFact(data.students.filter((s) => groups.includes(s.level)), t),
-          trialFact(trials, t),
+          !today.off && trialFact(trials, t),
           travelFact(data.travel, data.students.filter((s) => groups.includes(s.level)), t, lang),
           ecaFact(data.eca, offDays, { email: me?.email, office: false }, t, lang),
-          !reports.hidden && work && { icon: ClipboardList, text: work.total ? `${reports.period.label}: ${partsLeft ? t('nLeft', { n: partsLeft }) : t('reportsAllDone')}` : t('noReportsYet') },
+          !reports.hidden && work && { icon: ClipboardList, to: '/reports', text: work.total ? `${quarterWord(reports.period.label, lang)}: ${partsLeft ? t('nLeft', { n: partsLeft }) : t('reportsAllDone')}` : t('noReportsYet') },
         ]} />
 
       <HomeLessonsCard queue={isHead} />
 
-      <TodayCard items={lessons.items} onSchedule={lessons.onSchedule} />
+      <TodayCard {...lessons} />
+
+      {/* The register is due by 8:45, so it comes before everything that can wait. */}
+      {groups.length > 0 && !today.off && <AttendanceCard rows={att} homerooms={homerooms} />}
 
       <HomeCoverCard />
 
@@ -678,10 +724,7 @@ function TeacherHome() {
 
       {!groups.length ? <Empty text={isHead ? '' : t('noClassesToTake')} /> : (
         <>
-          <div className={`grid items-start gap-6 ${reports.hidden ? '' : 'xl:grid-cols-2'}`}>
-            <AttendanceCard rows={att} homerooms={homerooms} />
-            {!reports.hidden && <ReportWorkCard period={reports.period} work={reports.work} />}
-          </div>
+          {!reports.hidden && <ReportWorkCard period={reports.period} work={reports.work} />}
           <ClassesCard byGroup={byGroup} homerooms={homerooms} settings={data.reportSettings} />
         </>
       )}

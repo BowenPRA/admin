@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Copy, ExternalLink, FolderOpen, Hourglass, ImageDown, ImagePlus, Maximize2, Plus, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2, UploadCloud } from 'lucide-react'
 import { useT } from '../../lib/i18n'
+import { fullDate } from '../../lib/printFormat'
 import { db } from '../../lib/db'
 import { useAuth } from '../../lib/AuthContext'
 import { useToast } from '../../lib/toast'
@@ -277,7 +278,7 @@ export default function PhotoEvent() {
     <div className="space-y-5">
       <Link to="/photos" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-pra-blue"><ArrowLeft size={15} /> {t('phBack')}</Link>
       <PageHeader title={event.name}
-        subtitle={`${event.event_date || ''} · ${t('phCountPhotos', { n: listed.length })}`}>
+        subtitle={[event.event_date && fullDate(String(event.event_date).slice(0, 10), lang), t('phCountPhotos', { n: listed.length })].filter(Boolean).join(' · ')}>
         <Segmented value={view} onChange={setView} options={[
           { value: 'photos', label: t('phViewPhotos') }, { value: 'event', label: t('phViewEvent') }, { value: 'facebook', label: t('phViewFacebook') }, { value: 'website', label: t('phViewWebsite') },
         ]} />

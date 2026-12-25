@@ -1,33 +1,18 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Presentation } from 'lucide-react'
-import { db } from '../../lib/db'
-import { useAuth } from '../../lib/AuthContext'
-import { inLessonsPilot, useL } from '../../lib/lessons'
+import { useL } from '../../lib/lessons'
+import { useLessonCounts } from './useLessonCounts'
 
-// Home: one line about lessons, linking to the Lessons page.
+// A teacher's Home: one line about lessons, linking to the Lessons page.
 //   a teacher       "Lessons: 1 ready to check · 1 question for you" (their own requests)
-//   office or head  "Lessons queue: 2 to build" (sent, or changes asked)
-// Nothing shows when there is nothing to do, or before the lessons SQL has run.
+//   the head        "Lessons queue: 2 to build" too (sent, or changes asked)
+// Nothing shows when there is nothing to do. On the office's Home these are lines of Waiting for someone.
 export default function HomeLessonsCard({ queue = false }) {
   const { L } = useL()
-  const { me } = useAuth()
-  const [rows, setRows] = useState(null)
-  const email = String(me?.email || '').toLowerCase()
-  const pilot = inLessonsPilot(email) // only the Lessons pilot sees the card
-
-  useEffect(() => {
-    if (!pilot) return undefined
-    let on = true
-    db.lessons.list().then((r) => on && setRows(r || [])).catch(() => on && setRows(null))
-    return () => { on = false }
-  }, [pilot])
-  if (!pilot || !rows) return null
-
-  const mine = rows.filter((x) => email && [x.teacher_email, x.created_by].some((e) => String(e || '').toLowerCase() === email))
-  const ready = mine.filter((x) => x.status === 'ready').length
-  const questions = mine.filter((x) => x.status === 'question').length
-  const toBuild = queue ? rows.filter((x) => ['sent', 'changes'].includes(x.status)).length : 0
+  const counts = useLessonCounts()
+  if (!counts) return null
+  const { ready, questions } = counts
+  const toBuild = queue ? counts.toBuild : 0
 
   const parts = [
     ready && L(`${ready} ready to check`, `${ready} bài sẵn sàng để xem`),

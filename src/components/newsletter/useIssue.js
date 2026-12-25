@@ -3,6 +3,7 @@ import * as data from '../../lib/newsletter/data'
 import { applyEdit } from '../../lib/newsletter/data'
 import { preparePhotoLinks } from '../../lib/newsletter/photos'
 import { shownParts, sortParts, stable } from '../../lib/newsletter/payload'
+import { useLeaveGuard } from '../../lib/useLeaveGuard'
 
 const POLL_MS = 15000
 const SAVE_MS = 700
@@ -185,20 +186,9 @@ export function useIssue(id, { onError = () => {} } = {}) {
     return () => { window.removeEventListener('online', back); window.removeEventListener('offline', gone) }
   }, [retryNow])
 
-  // Changes that could not be saved: a link inside The Current asks first too (as on the Upper Secondary page).
-  useEffect(() => {
-    if (save !== 'error' && save !== 'offline') return undefined
-    const leaving = (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      const a = e.target.closest?.('a[href]')
-      if (!a || a.target === '_blank' || !a.getAttribute('href').startsWith('#/') || a.getAttribute('href') === window.location.hash) return
-      if (confirm('Some changes are not saved yet. Leave this page and lose them?')) return
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    document.addEventListener('click', leaving, true)
-    return () => document.removeEventListener('click', leaving, true)
-  }, [save])
+  // Changes that could not be saved: a link inside The Current and quick find ask first too. Closing the
+  // tab asks for anything still on its way as well (below).
+  useLeaveGuard(save === 'error' || save === 'offline', 'Some changes are not saved yet. Leave this page and lose them?', { tab: false })
 
   // Leaving the page (closing the tab, reloading) with unsaved changes asks first.
   useEffect(() => {

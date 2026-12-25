@@ -49,9 +49,10 @@ export function TrialEmailModal({ group, ctx, me, onClose, onSent }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [view, setView] = useState('edit')
+  const [unread, setUnread] = useState('') // the office's own wording could not be read: what is shown is the built-in one, and it is not sent
 
   useEffect(() => {
-    listTemplates().catch(() => null).then((tpls) => {
+    listTemplates().catch((e) => { setUnread(e.message || String(e)); return null }).then((tpls) => {
       const tpl = trialTemplate(tpls)
       const d = draftTrialMail(group, tpl, { ...ctx, schedule, closed })
       setMail({ ...d, attach: !!d.guidebook, guidebook: d.guidebook || tpl.guidebook })
@@ -95,13 +96,14 @@ export function TrialEmailModal({ group, ctx, me, onClose, onSent }) {
       footer={(<>
         <Link to="/emails?tab=trial_family" className="btn-ghost mr-auto text-xs" onClick={onClose}><ExternalLink size={14} />{L('Change the wording for every family', 'Sửa nội dung chung')}</Link>
         <button type="button" className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-        <button type="button" className="btn-secondary" disabled={!mail || !!busy} onClick={() => send(true)}>
+        <button type="button" className="btn-secondary" disabled={!mail || !!busy || !!unread} onClick={() => send(true)}>
           {busy === 'test' ? <LoaderCircle size={16} className="animate-spin" /> : <FlaskConical size={16} />}{L('Send a test to me', 'Gửi thử cho tôi')}
         </button>
-        <button type="button" className="btn-primary" disabled={!mail || !!busy} onClick={() => send(false)}>
+        <button type="button" className="btn-primary" disabled={!mail || !!busy || !!unread} onClick={() => send(false)}>
           {busy === 'send' ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />}{sentKids.length ? L('Send again', 'Gửi lại') : L('Send to the family', 'Gửi cho gia đình')}
         </button>
       </>)}>
+      {unread && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{t('trialMailUnread')}</p>}
       {!mail ? <div className="flex justify-center py-10"><LoaderCircle className="animate-spin text-slate-400" /></div> : (
         <div className="space-y-3 text-sm">
           {lastRec && (

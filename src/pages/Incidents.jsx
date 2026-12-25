@@ -185,7 +185,7 @@ export default function Incidents() {
           <span className="ml-auto text-xs text-slate-400">{list.length === 1 ? t('incCountOne') : t('incCount', { n: list.length })}</span>
         </div>
 
-        {list.length === 0 ? (
+        {state.error && !state.rows?.length ? null : list.length === 0 ? (
           <div className="p-4">
             {filtersOn ? <Empty text={t('noMatches')} />
               : <Empty text={t(kind === 'staff' ? 'incNoneStaff' : 'incNone')}><p className="mt-1">{t(kind === 'staff' ? 'incNoneStaffHint' : 'incNoneHint')}</p></Empty>}

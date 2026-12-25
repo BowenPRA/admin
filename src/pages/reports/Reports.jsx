@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import { useToast } from '../../lib/toast'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Printer, Trash2, Settings, Languages, Check, CalendarDays, Mail, X, Ellipsis, FileText, PenLine, Circle, History } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
@@ -7,6 +8,7 @@ import { db } from '../../lib/db'
 import { LEVELS } from '../../lib/fees'
 import { loadPreviousSections } from '../../lib/report/loaders'
 import { savesSettled } from '../../lib/report/autosave'
+import { useListAddress } from '../../lib/listAddress'
 import { buildReport, buildSections, buildSection, completion, sectionDone, homeroomDone, descriptionTasks, missingAreas, studentSections, templateForYearGroup, templateForStudent, optionalPart, fmtDate, subjectByKey, nameParts, currentPeriod, scheduledHomeroom, isPublished, REPORT_STATUSES } from '../../lib/report/utils'
 import { photoSrc } from '../../lib/report/photo'
 import { previousOf, periodName } from '../../lib/report/past'
@@ -101,20 +103,23 @@ async function fetchPeriod(settings, period) {
 }
 
 function ReportsList({ settings }) {
+  const toast = useToast()
   const { students, teachers } = useData()
   const { me, isHead, isSuper, canSubject, canHomeroom, myYearGroups } = useAuth()
-  const [period, setPeriod] = useState(() => currentPeriod(settings)?.label || '')
   const [params] = useSearchParams()
+  const periodNow = currentPeriod(settings)?.label || ''
+  const [period, setPeriod] = useState(() => (settings.periods?.some((p) => p.label === params.get('quarter')) ? params.get('quarter') : periodNow))
   const [group, setGroup] = useState(() => params.get('group') || '') // the home page links straight to a class
   const navigate = useNavigate()
-  const [query, setQuery] = useState('') // a student's name; it stays when the quarter is changed
-  const [status, setStatus] = useState('') // one report status, or '' for all
+  const [query, setQuery] = useState(() => params.get('q') || '') // a student's name; it stays when the quarter is changed
+  const [status, setStatus] = useState(() => (REPORT_STATUSES.some(([v]) => v === params.get('status')) ? params.get('status') : '')) // one report status, or '' for all
   const [allLeft, setAllLeft] = useState(false) // every row of Still to write
   const [reading, setReading] = useState(null) // the report whose earlier ones are open
-  const [mineOnly, setMineOnly] = useState(true)
+  const [mineOnly, setMineOnly] = useState(() => params.get('all') !== '1')
   // Someone with no classes (an office account) sees every report from the start.
   const hasOwn = !isHead && !!myYearGroups?.length
   const scoped = hasOwn && mineOnly
+  const listState = useListAddress({ quarter: period === periodNow ? '' : period, q: query.trim(), group, status, all: hasOwn && !mineOnly ? '1' : '' })
   const [reports, setReports] = useState(null)
   const [sections, setSections] = useState([])
   const [notes, setNotes] = useState([]) // the period's course descriptions (adm_course_notes)
@@ -144,14 +149,17 @@ function ReportsList({ settings }) {
     const reportOf = new Map((reports || []).map((r) => [r.id, r]))
     return sections.filter((x) => studentSections(settings, [x], byId.get(reportOf.get(x.report_id)?.student_id)).length > 0)
   }, [sections, reports, students, settings])
+  // A comment or a level is saved on its own row, so the report's own date alone can be weeks old.
+  const newest = useMemo(() => sections.reduce((m, x) => (x.updated_at > (m.get(x.report_id) || '') ? m.set(x.report_id, x.updated_at) : m), new Map()), [sections])
+  const lastChanged = (r) => [r.updated_at || '', newest.get(r.id) || ''].sort().at(-1)
   useEffect(() => {
     let alive = true
     fetchPeriod(settings, period).then(({ rs, ss, ns, sends }) => {
       if (alive) { setReports(rs); setSections(ss); setNotes(ns); setSendOf(sends && Object.fromEntries(sends.map((x) => [x.report_id, x.lang]))); setFailed(false) }
     })
-      .catch((e) => { if (alive) setFailed(true); alert(e.message) })
+      .catch((e) => { if (alive) setFailed(true); toast.error(e.message) })
     return () => { alive = false }
-  }, [settings, period, reloadKey])
+  }, [settings, period, reloadKey, toast])
 
   // The report before each one on the list, read after the list itself so it never holds it up.
   useEffect(() => {
@@ -211,7 +219,7 @@ function ReportsList({ settings }) {
     try {
       await db.reports.remove(r.id)
       for (const s of sections.filter((x) => x.report_id === r.id)) await db.sections.remove(s.id).catch(() => {})
-    } catch (e) { alert(e.message) }
+    } catch (e) { toast.error(e.message) }
     load()
   }
   // Shown at once, put back if the database refuses it.
@@ -222,7 +230,7 @@ function ReportsList({ settings }) {
     try { await db.reportSend.set(r.id, lang) } catch (e) {
       setSendOf((m) => ({ ...m, [r.id]: before }))
       const msg = e.message || ''
-      alert(/row-level security/i.test(msg) ? 'Your account cannot change Send in. The Super Admin, the head teacher and the office accounts can.'
+      toast.error(/row-level security/i.test(msg) ? 'Your account cannot change Send in. The Super Admin, the head teacher and the office accounts can.'
         : /adm_report_send|schema cache|does not exist/i.test(msg) ? 'Send in is not set up yet: run supabase/updates-2026-10-23-report-send.sql in Supabase first.' : msg)
     } finally { setSending('') }
   }
@@ -252,7 +260,7 @@ function ReportsList({ settings }) {
   const addMissing = async (yg, gaps) => {
     setBusy(yg)
     try { await db.sections.saveMany(gaps.map(({ r, key }) => buildSection(r.id, key, settings, { yearGroup: r.year_group, teachers }))); load() }
-    catch (e) { alert(e.message) } finally { setBusy('') }
+    catch (e) { toast.error(e.message) } finally { setBusy('') }
   }
 
   const periods = settings.periods || []
@@ -338,7 +346,7 @@ function ReportsList({ settings }) {
         <div className="seg" role="group" aria-label="Quarter">
           {periods.map((p) => <button key={p.label} type="button" className="whitespace-nowrap !px-2.5 sm:!px-3" aria-pressed={p.label === period} title={`${shortDate(p.start)} – ${shortDate(p.end)}`} onClick={() => { setGroup(''); setStatus(''); if (p.label !== period) { setPeriod(p.label); setReports(null); setFailed(false); setPicked(new Set()) } }}><span className="sm:hidden">{String(p.label).replace(/^Quarter\s*/, 'Q')}</span><span className="hidden sm:inline">{p.label}</span></button>)}
         </div>
-        <SearchInput className="min-w-[12rem] flex-1 sm:max-w-xs" value={query} onChange={setQuery} placeholder="Find a student" aria-label="Find a student" onKeyDown={(e) => { if (e.key === 'Enter' && visible.length === 1) navigate(`/reports/${visible[0].id}`) }} />
+        <SearchInput className="min-w-[12rem] flex-1 sm:max-w-xs" value={query} onChange={setQuery} placeholder="Find a student" aria-label="Find a student" onKeyDown={(e) => { if (e.key === 'Enter' && visible.length === 1) navigate(`/reports/${visible[0].id}`, { state: listState }) }} />
         <select className="input !w-auto" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Year group">
           <option value="">All year groups</option>
           {[...new Set([...(reports || []).map((r) => r.year_group), group].filter(Boolean))].sort(byYearGroup).map((g) => <option key={g} value={g}>{g}</option>)}
@@ -368,7 +376,7 @@ function ReportsList({ settings }) {
                     <div className="line-clamp-2 text-xs text-slate-500 sm:line-clamp-1" title={x.about}>{x.about}</div>
                   </div>
                   {x.student !== undefined && <span className="hidden sm:block">{previousLink(x.report)}</span>}
-                  <Link to={`/reports/${x.report.id}?area=${x.area}`} className="btn-primary flex-none !px-3 !py-1.5 text-xs" aria-label={`Write: ${x.title}`}><PenLine size={14} /> Write</Link>
+                  <Link to={`/reports/${x.report.id}?area=${x.area}`} state={listState} className="btn-primary flex-none !px-3 !py-1.5 text-xs" aria-label={`Write: ${x.title}`}><PenLine size={14} /> Write</Link>
                 </li>
               ))}
             </ul>
@@ -454,7 +462,7 @@ function ReportsList({ settings }) {
                     const left = isPublished(r) ? null : leftOf.get(r.id)
                     const moved = student?.level && student.level !== r.year_group
                     const meta = [student?.nickname && `“${student.nickname}”`, age != null && `${age} yrs`, moved && `now ${student.level}`].filter(Boolean).join(' · ')
-                    const written = <span className="flex items-center gap-2" title={`Last changed ${fmtDate(r.updated_at)}`}><Bar pct={pct} className="w-14" /><span className={`text-xs tabular-nums ${pct === 100 ? 'font-semibold text-green-700' : 'text-slate-500'}`}>{pct}%</span></span>
+                    const written = <span className="flex items-center gap-2" title={`Last changed ${fmtDate(lastChanged(r))}`}><Bar pct={pct} className="w-14" /><span className={`text-xs tabular-nums ${pct === 100 ? 'font-semibold text-green-700' : 'text-slate-500'}`}>{pct}%</span></span>
                     const send = sendOf ? <SendMark value={sendOf[r.id]} hasVi={r.lang === 'bi'} due={isPublished(r)} onChange={canSend ? (lang) => setSend(r, lang) : null} disabled={sending === r.id} />
                       : <span className="text-xs text-slate-400" title="Run supabase/updates-2026-10-23-report-send.sql to set this up">{canSend ? 'not set up' : '—'}</span>
                     const yours = parts.length ? (
@@ -466,7 +474,7 @@ function ReportsList({ settings }) {
                       <tr key={r.id} className={picked.has(r.id) && isHead ? 'bg-sky-50' : 'hover:bg-slate-50/70'}>
                         {isHead && <td className="py-2 pl-4 align-top sm:pl-5 xl:align-middle"><Tick checked={picked.has(r.id)} onChange={(on) => pick([r.id], on)} label={`Tick ${student?.full_name || r.student_name}`} /></td>}
                         <td className={`py-2 pr-3 ${isHead ? 'pl-1' : 'pl-4 sm:pl-5'}`}>
-                          <Link to={`/reports/${r.id}`} className="group flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-pra-sky" title={student?.full_name || r.student_name}>
+                          <Link to={`/reports/${r.id}`} state={listState} className="group flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-pra-sky" title={student?.full_name || r.student_name}>
                             <Avatar src={photoSrc(student?.photo)} name={student?.full_name || r.student_name} size={34} />
                             <span className="min-w-0">
                               <span className="flex items-center gap-1.5"><span className="truncate font-semibold text-slate-800 group-hover:text-pra-blue">{student?.full_name || r.student_name}</span>{settings.templates?.[r.template]?.forProgram && <span className="chip flex-none bg-teal-50 text-[10px] text-teal-700">{settings.templates[r.template].name}</span>}</span>
@@ -482,7 +490,7 @@ function ReportsList({ settings }) {
                         {earlier?.size > 0 && <td className="hidden py-2 pr-3 xl:table-cell">{previousLink(r)}</td>}
                         <td className="whitespace-nowrap py-2 pr-3 text-right align-top xl:align-middle">
                           <span className="inline-flex items-center gap-0.5">
-                            {left ? <Link to={`/reports/${r.id}?area=${left[0].key}`} className="btn-secondary !px-3 !py-1 text-xs !text-pra-blue">Write</Link> : <Link to={`/reports/${r.id}`} className="btn-secondary !px-3 !py-1 text-xs">Open</Link>}
+                            {left ? <Link to={`/reports/${r.id}?area=${left[0].key}`} state={listState} className="btn-secondary !px-3 !py-1 text-xs !text-pra-blue">Write</Link> : <Link to={`/reports/${r.id}`} state={listState} className="btn-secondary !px-3 !py-1 text-xs">Open</Link>}
                             <RowMenu label={`More for ${student?.full_name || r.student_name}`} items={[
                               { label: 'Open the PDF', icon: FileText, onClick: () => window.open(`${window.location.href.split('#')[0]}#/print/report/${r.id}`, '_blank') },
                               isHead && { label: 'Delete this report', icon: Trash2, danger: true, onClick: () => remove(r) },
@@ -539,6 +547,7 @@ function ReportsList({ settings }) {
 // Super admin: one date for every report of the quarter. It prints under the year group in the
 // badge at the top right of the page, in English and Vietnamese. Published reports change too.
 function ReportDateForm({ reports, onClose, onDone }) {
+  const toast = useToast()
   const now = [...reports.reduce((m, r) => m.set(r.report_date || '', (m.get(r.report_date || '') || 0) + 1), new Map())]
     .sort(([a], [b]) => (a || '~').localeCompare(b || '~'))
   // Start from the date most reports already have, so the main button never clears by default.
@@ -549,7 +558,7 @@ function ReportDateForm({ reports, onClose, onDone }) {
   const save = async () => {
     setBusy(true)
     try { await Promise.all(changing.map((r) => db.reports.patch(r.id, { report_date: date || null }))) }
-    catch (e) { alert(e.message) }
+    catch (e) { toast.error(e.message) }
     finally { setBusy(false); onDone() }
   }
   return (
@@ -571,6 +580,7 @@ function ReportDateForm({ reports, onClose, onDone }) {
 
 // Mounted fresh each time the modal opens, so its state starts from the defaults.
 function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, onDone }) {
+  const toast = useToast()
   const { teachers, schedule, calendar } = useData()
   const templates = Object.values(settings.templates || {})
   // Start from the template of the year group being looked at, else the one used last time.
@@ -586,9 +596,9 @@ function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, 
   const [existing, setExisting] = useState(null)
   useEffect(() => {
     let alive = true
-    db.reports.list({ school_year: settings.schoolYear, period_label: periodLabel }).then((rs) => alive && setExisting({ period: periodLabel, rs })).catch((e) => alert(e.message))
+    db.reports.list({ school_year: settings.schoolYear, period_label: periodLabel }).then((rs) => alive && setExisting({ period: periodLabel, rs })).catch((e) => toast.error(e.message))
     return () => { alive = false }
-  }, [settings.schoolYear, periodLabel])
+  }, [settings.schoolYear, periodLabel, toast])
   const known = existing?.period === periodLabel ? existing.rs : null
   const [single, setSingle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -664,7 +674,7 @@ function CreateForm({ onClose, settings, students, defaultPeriod, defaultGroup, 
       await db.sections.saveMany(sections)
       try { localStorage.setItem(TEMPLATE_KEY, template.key) } catch { /* ignore */ }
       onDone()
-    } catch (e) { alert(e.message) } finally { setBusy(false) }
+    } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
   return (

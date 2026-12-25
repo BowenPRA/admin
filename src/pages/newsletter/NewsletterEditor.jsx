@@ -186,7 +186,7 @@ function IssueEditor({ id }) {
     || parts.some((q) => (q.data?.photos || []).some((ph) => ph.key === key && !(q.id === partId && (photoId == null || ph.id === photoId))))
   const remove = async (p) => {
     const T = PART_TYPES[p.type]
-    if (!confirm(L(`Remove this ${T.label.toLowerCase()}? What is written in it goes too.`, `Xoá phần "${VI_LABELS[p.type]}" này? Nội dung trong đó cũng bị xoá.`))) return
+    if (!confirm(L(`Remove this ${T.label.toLowerCase()}? What is written in it goes too.`, `Xóa phần "${VI_LABELS[p.type]}" này? Nội dung trong đó cũng bị xóa.`))) return
     if (await iss.removePart(p.id)) (p.data?.photos || []).filter((ph) => !keyInUse(ph.key, p.id)).forEach(dropPhotoFile)
   }
   /** Asks Claude to check this issue (everything typed is saved first), then starts the routine. */
@@ -237,10 +237,10 @@ function IssueEditor({ id }) {
     const live = isOffice ? await listNewsletterJobs([issue.id]).then((m) => m[issue.id] || null).catch(() => job) : job
     if (isLiveJob(live)) {
       setJob(live)
-      toast.error(L('This issue is scheduled to be emailed. Press "Cancel the schedule" first (under the Goes… button), then delete it.', 'Số này đang được hẹn giờ gửi email. Hãy bấm "Hủy lịch gửi" trước (trong nút Gửi…), rồi mới xoá.'))
+      toast.error(L('This issue is scheduled to be emailed. Press "Cancel the schedule" first (under the Goes… button), then delete it.', 'Số này đang được hẹn giờ gửi email. Hãy bấm "Hủy lịch gửi" trước (trong nút Gửi…), rồi mới xóa.'))
       return
     }
-    if (!confirm(L('Delete this issue and everything in it? This cannot be undone.', 'Xoá số này và toàn bộ nội dung? Không thể hoàn tác.'))) return
+    if (!confirm(L('Delete this issue and everything in it? This cannot be undone.', 'Xóa số này và toàn bộ nội dung? Không thể hoàn tác.'))) return
     // The photos go only once the issue has: a refused delete leaves them in place.
     const photos = allPhotos(issue, parts)
     try { await removeIssue(issue.id); [...photos, { key: mailCoverKey(issue.id) }].forEach(dropPhotoFile); navigate('/newsletter') } catch (e) { toast.error(e.message) }
@@ -267,7 +267,7 @@ function IssueEditor({ id }) {
             {freeClasses.map((cl) => <option key={cl.key} value={cl.key}>{cl.name}</option>)}
           </select>
         )}
-        <button type="button" className="btn-ghost ml-auto !py-1.5 text-sm" onClick={() => setAddAt(null)}><X size={15} />{L('Cancel', 'Huỷ')}</button>
+        <button type="button" className="btn-ghost ml-auto !py-1.5 text-sm" onClick={() => setAddAt(null)}><X size={15} />{L('Cancel', 'Hủy')}</button>
       </div>
     </div>
   ) : (
@@ -310,7 +310,7 @@ function IssueEditor({ id }) {
                   <button className="btn-secondary" onClick={() => { loadJob(); flushThen(() => setTesting(true)) }}><MailCheck size={16} />{L('Send a test…', 'Gửi thử…')}</button>
                   <button className="btn-primary" onClick={openPublish}><Send size={16} />{publishLabel}</button>
                   <Menu label="" icon={MoreHorizontal} items={[
-                    issue.status !== 'published' && { label: L('Delete this issue', 'Xoá số này'), icon: Trash2, onClick: delIssue },
+                    issue.status !== 'published' && { label: L('Delete this issue', 'Xóa số này'), icon: Trash2, onClick: delIssue },
                   ]} />
                 </div>
               )}
@@ -451,7 +451,7 @@ function EnglishDoneModal({ onClose, onDone, needVi, L }) {
   const byClaude = who === 'claude' && needVi > 0
   return (
     <Modal open onClose={onClose} title={L('English is done', 'Đã xong tiếng Anh')}
-      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" onClick={() => onDone(who, { check_en: checkEn, note })}>{byClaude ? <Sparkles size={16} /> : <CheckCheck size={16} />}{byClaude ? L('Ask Claude', 'Nhờ Claude') : needVi ? L('Send for Vietnamese', 'Gửi đi dịch') : L('Mark as done', 'Đánh dấu xong')}</button></>}>
+      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Hủy')}</button><button className="btn-primary" onClick={() => onDone(who, { check_en: checkEn, note })}>{byClaude ? <Sparkles size={16} /> : <CheckCheck size={16} />}{byClaude ? L('Ask Claude', 'Nhờ Claude') : needVi ? L('Send for Vietnamese', 'Gửi đi dịch') : L('Mark as done', 'Đánh dấu xong')}</button></>}>
       <div className="space-y-3 text-sm text-slate-700">
         <p>{!needVi ? L('Nothing needs Vietnamese: the issue is ready to publish.', 'Không có phần nào cần dịch: số này đã sẵn sàng để đăng.')
           : byClaude ? L(`${needVi} part${needVi > 1 ? 's' : ''} need${needVi > 1 ? '' : 's'} Vietnamese. Claude writes it, usually within ten minutes or so, and marks each part "Vietnamese by Claude" for someone to read before it goes out. No To-Do is made.`, `${needVi} phần cần dịch. Claude sẽ viết, thường trong khoảng mười phút, và đánh dấu mỗi phần "Tiếng Việt do Claude viết" để có người đọc lại trước khi gửi. Không tạo việc mới.`)

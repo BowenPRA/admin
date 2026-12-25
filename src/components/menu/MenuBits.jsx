@@ -56,9 +56,9 @@ export function ClaudePanel({ menu, started, locked, onCancel, onAsk, onSettle, 
         {failed ? <AlertTriangle size={17} className="flex-none" /> : <Hourglass size={17} className="flex-none text-indigo-600" />}
         <div className="min-w-0 flex-1"><b>{failed ? L('Claude could not be started', 'Chưa gọi được Claude') : L('Waiting for Claude', 'Đang chờ Claude')}</b> <span className="opacity-80">· {L('asked by', 'người nhờ')} {who(c.asked_by) || '?'}, {fmtWhen(c.asked_on, L)}</span>
           <div className="text-xs opacity-80">{failed
-            ? L('Cancel and ask again, or cancel and type the menu in. If it keeps happening, tell Bowen.', 'Bấm Huỷ rồi nhờ lại, hoặc Huỷ rồi tự nhập thực đơn. Nếu vẫn không được, hãy báo thầy Bowen.')
-            : L('It usually starts within a few minutes and takes about five. Nothing yet after fifteen? Cancel, then ask again or type the menu in.', 'Thường bắt đầu sau vài phút và mất khoảng năm phút. Nếu sau mười lăm phút chưa có gì, hãy bấm Huỷ rồi nhờ lại hoặc tự nhập.')}</div></div>
-        <button type="button" className="btn-secondary !py-1 text-xs" onClick={onCancel}>{L('Cancel', 'Huỷ')}</button>
+            ? L('Cancel and ask again, or cancel and type the menu in. If it keeps happening, tell Bowen.', 'Bấm Hủy rồi nhờ lại, hoặc Hủy rồi tự nhập thực đơn. Nếu vẫn không được, hãy báo thầy Bowen.')
+            : L('It usually starts within a few minutes and takes about five. Nothing yet after fifteen? Cancel, then ask again or type the menu in.', 'Thường bắt đầu sau vài phút và mất khoảng năm phút. Nếu sau mười lăm phút chưa có gì, hãy bấm Hủy rồi nhờ lại hoặc tự nhập.')}</div></div>
+        <button type="button" className="btn-secondary !py-1 text-xs" onClick={onCancel}>{L('Cancel', 'Hủy')}</button>
       </section>
     )
   }
@@ -126,13 +126,13 @@ export function JobCard({ job, me, onJob, onAgain, L, toast }) {
     <section className={`space-y-2 ${box} ${sent ? 'border-green-200 bg-green-50/60' : failed ? 'border-red-200 bg-red-50/70' : 'border-sky-200 bg-sky-50/70'}`}>
       <div className="flex items-center gap-2 font-semibold text-slate-800"><Icon size={17} className="flex-none" />
         {sent ? L(`Sent to families ${fmtWhen(job.sent_at, L)}`, `Đã gửi cho gia đình lúc ${fmtWhen(job.sent_at, L)}`) : failed ? L('The menu was not sent', 'Thực đơn chưa gửi được') : job.status === 'sending' ? L('Being sent now', 'Đang gửi') : L(`Goes to families ${fmtWhen(job.send_at, L)}`, `Gửi cho gia đình lúc ${fmtWhen(job.send_at, L)}`)}</div>
-      <p className="text-slate-600">{job.requested_by && L(`Scheduled by ${who(job.requested_by)}. `, `${who(job.requested_by)} hẹn giờ. `)}{failed ? job.error : sent ? L('A correction now goes from Gmail.', 'Nếu cần đính chính, hãy gửi từ Gmail.') : L('To change the menu, cancel the schedule first.', 'Muốn sửa thực đơn, hãy huỷ lịch gửi trước.')}</p>
+      <p className="text-slate-600">{job.requested_by && L(`Scheduled by ${who(job.requested_by)}. `, `${who(job.requested_by)} hẹn giờ. `)}{failed ? job.error : sent ? L('A correction now goes from Gmail.', 'Nếu cần đính chính, hãy gửi từ Gmail.') : L('To change the menu, cancel the schedule first.', 'Muốn sửa thực đơn, hãy hủy lịch gửi trước.')}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-secondary" onClick={() => openMail(job.id).catch((e) => toast.error(e.message))}><Eye size={16} />{L('See the email', 'Xem email')}</button>
         {sent && job.message_id && <a className="btn-ghost" href={gmailLink(job.message_id)} target="_blank" rel="noreferrer"><Mail size={16} />{L('Open in admin@ Sent', 'Mở trong Thư đã gửi')}</a>}
         {failed && <button type="button" className="btn-secondary" disabled={busy} onClick={() => { if (notTwice()) act(() => retryMail(job.id), L('It goes within five minutes.', 'Email sẽ đi trong vòng năm phút.')) }}><RotateCcw size={16} />{L('Send it again', 'Gửi lại')}</button>}
         {failed && <button type="button" className="btn-secondary" disabled={busy} onClick={() => { if (notTwice()) onAgain() }}><CalendarClock size={16} />{L('Schedule again', 'Hẹn giờ lại')}</button>}
-        {job.status === 'ready' && <button type="button" className="btn-ghost text-red-700" disabled={busy} onClick={() => { if (confirm(L('Cancel this schedule? Nothing is sent, and the menu can be changed again.', 'Huỷ lịch gửi này? Sẽ không gửi gì và có thể sửa lại thực đơn.'))) act(() => unscheduleMenu(job.id, me), L('The schedule is cancelled.', 'Đã huỷ lịch gửi.')) }}><Undo2 size={16} />{L('Cancel the schedule', 'Huỷ lịch gửi')}</button>}
+        {job.status === 'ready' && <button type="button" className="btn-ghost text-red-700" disabled={busy} onClick={() => { if (confirm(L('Cancel this schedule? Nothing is sent, and the menu can be changed again.', 'Hủy lịch gửi này? Sẽ không gửi gì và có thể sửa lại thực đơn.'))) act(() => unscheduleMenu(job.id, me), L('The schedule is cancelled.', 'Đã hủy lịch gửi.')) }}><Undo2 size={16} />{L('Cancel the schedule', 'Hủy lịch gửi')}</button>}
       </div>
     </section>
   )
@@ -199,7 +199,7 @@ export function ScheduleModal({ menu, checks, onSchedule, onClose, L }) {
         {over ? <p className="text-red-700">{L('That time is after the week of this menu.', 'Thời gian này đã qua tuần của thực đơn.')}</p>
           : at && at.getTime() < now + 60000 && <p className="text-amber-800">{L('It goes within five minutes.', 'Email sẽ đi trong vòng năm phút.')}</p>}
         <p className="flex gap-2"><Users size={16} className="mt-0.5 flex-none text-slate-400" />{L('From admin@ to the families with meals at PRA (parents_menu@) and all staff, in Bcc.', 'Từ admin@ đến các gia đình có con ăn tại PRA (parents_menu@) và toàn thể nhân viên, trong Bcc.')}</p>
-        <p className="flex gap-2"><Check size={16} className="mt-0.5 flex-none text-slate-400" />{L('It goes as the menu is now. To change it afterwards, cancel the schedule first.', 'Email gửi đúng thực đơn hiện tại. Muốn sửa sau đó, hãy huỷ lịch gửi trước.')}</p>
+        <p className="flex gap-2"><Check size={16} className="mt-0.5 flex-none text-slate-400" />{L('It goes as the menu is now. To change it afterwards, cancel the schedule first.', 'Email gửi đúng thực đơn hiện tại. Muốn sửa sau đó, hãy hủy lịch gửi trước.')}</p>
       </div>
     </Modal>
   )

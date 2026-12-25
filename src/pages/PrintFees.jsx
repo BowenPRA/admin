@@ -1,3 +1,4 @@
+import { periodText } from '../lib/invoiceStatus'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { db } from '../lib/db'
@@ -142,7 +143,7 @@ const owedCols = (T, lang) => [
   { label: T('colInvoice'), w: '26mm', className: 'tabular-nums text-slate-600', cell: (x) => x.number },
   { label: T('colFamily'), w: 'minmax(0,1fr)', cell: (x) => <b className="text-slate-800">{x.family || '—'}</b> },
   { label: T('colStudents'), w: 'minmax(0,1.1fr)', className: 'text-slate-600', cell: (x) => x.student_names },
-  { label: T('colPeriod'), w: '26mm', className: 'text-slate-600', cell: (x) => x.period_label },
+  { label: T('colPeriod'), w: '26mm', className: 'text-slate-600', cell: (x) => periodText(x, lang) },
   { label: T('colDue'), w: '17mm', className: 'tabular-nums text-slate-600', cell: (x) => (x.due ? shortDate(x.due, lang) : '—') },
   { label: T('colTotal'), w: '25mm', right: true, className: 'text-slate-600', cell: (x) => vnd(x.total) },
   { label: T('colPaid'), w: '25mm', right: true, className: 'text-slate-600', cell: (x) => (x.paidAsOf ? vnd(x.paidAsOf) : '—') },
@@ -155,7 +156,7 @@ const issuedCols = (T, lang) => [
   { label: T('colIssued'), w: '17mm', className: 'tabular-nums text-slate-600', cell: (i) => shortDate(i.day, lang) },
   { label: T('colFamily'), w: 'minmax(0,1fr)', cell: (i) => <b className="text-slate-800">{i.family || '—'}</b> },
   { label: T('colStudents'), w: 'minmax(0,1.2fr)', className: 'text-slate-600', cell: (i) => i.student_names },
-  { label: T('colPeriod'), w: '30mm', className: 'text-slate-600', cell: (i) => i.period_label },
+  { label: T('colPeriod'), w: '30mm', className: 'text-slate-600', cell: (i) => periodText(i, lang) },
   { label: T('colTotal'), w: '28mm', right: true, className: 'font-bold text-slate-800', cell: (i) => vnd(i.total) },
   { label: T('colStatus'), w: '30mm', right: true, cell: (i) => <span className={`font-semibold ${statusTone[i.status] || 'text-slate-600'}`}>{T(i.status)}</span> },
 ]

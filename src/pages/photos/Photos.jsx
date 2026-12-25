@@ -133,7 +133,7 @@ export default function Photos() {
                     {['asked', 'working'].includes(claudeState(event)) && <Chip tone="sky"><Sparkles size={12} className="mr-1" />{t('clChipOn')}</Chip>}
                     {readyToCheck(event, photos) && <Chip tone="green"><CheckCircle2 size={12} className="mr-1" />{t('clReady')}</Chip>}
                     {!!photos.length && <Chip tone={checked === photos.length ? 'green' : 'amber'}><ShieldCheck size={12} className="mr-1" />{t('phCountChecked', { n: checked, m: photos.length })}</Chip>}
-                    {!!posts.length && <Chip tone="sky">{t('phCountPosts', { n: posts.filter((p) => p.status === 'draft').length })}</Chip>}
+                    {posts.some((p) => p.status === 'draft') && <Chip tone="sky">{t('phCountPosts', { n: posts.filter((p) => p.status === 'draft').length })}</Chip>}
                     {best > 0 && <Chip><Star size={12} className="mr-1" />{best}</Chip>}
                   </div>
                 </div>

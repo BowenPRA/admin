@@ -202,7 +202,7 @@ function IncidentForm({ value: live, students, teachers, places, onClose, onCanc
 
   const title = isNew ? t(staff ? 'incNewStaff' : 'incNewStudent') : t('incEditTitle', { n: value.number })
   return (
-    <Modal open wide onClose={onClose} title={title} subtitle={isNew ? t(staff ? 'incNewStaffHint' : 'incNewStudentHint') : whoLine(value, students)}
+    <Modal open wide onClose={() => { if ((!Object.keys(changed).length && !filesChanged) || confirm(t('incDiscard'))) onClose() }} title={title} subtitle={isNew ? t(staff ? 'incNewStaffHint' : 'incNewStudentHint') : whoLine(value, students)}
       footer={<>
         <button type="button" className="btn-secondary" onClick={onCancel}>{t('cancel')}</button>
         <button type="submit" form="incident-form" className="btn-primary" disabled={busy}>{busy ? t('saving') : isNew ? t('incSaveNew') : t('save')}</button>

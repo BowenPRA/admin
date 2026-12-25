@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useToast } from '../../lib/toast'
 import { Mail, ExternalLink, AlertTriangle, Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Modal, Checkbox, TextInput, Spinner } from '../ui'
 import { useData } from '../../lib/DataContext'
@@ -27,10 +28,12 @@ export default function FamilyEmailsModal({ open, onClose, period, schoolYear })
 }
 
 function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
+  const toast = useToast()
   const { students, families, teachers, schedule, reportSettings: settings } = useData()
   const { me } = useAuth()
   const [reports, setReports] = useState([])
   const [sections, setSections] = useState([])
+  const [notes, setNotes] = useState([])
   const [sends, setSends] = useState(null)
   const [failed, setFailed] = useState('')
   const [picked, setPicked] = useState(null) // family keys; null until the plan is first made
@@ -43,9 +46,9 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
   // Returns the families' plan made from them.
   const reload = () => db.reports.list({ school_year: schoolYear, period_label: period }).then(async (now) => {
     const ids = now.map((r) => r.id)
-    const [rows, parts] = await Promise.all([db.reportSend.list(ids), ids.length ? db.sections.list({ report_id: ids }) : []])
-    setReports(now); setSections(parts); setSends(rows)
-    return familyPlan({ reports: now, students, families, sends: rows, settings, sections: parts, teachers })
+    const [rows, parts, texts] = await Promise.all([db.reportSend.list(ids), ids.length ? db.sections.list({ report_id: ids }) : [], db.courseNotes.list({ school_year: schoolYear, period_label: period })])
+    setReports(now); setSections(parts); setNotes(texts); setSends(rows)
+    return familyPlan({ reports: now, students, families, sends: rows, settings, sections: parts, notes: texts, teachers })
   })
   // The first time, every family that is ready and has no draft yet is ticked.
   useEffect(() => {
@@ -53,7 +56,7 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
     reload().then((plan) => setPicked(new Set(plan.filter((p) => !p.problems.length && !p.drafted).map((p) => p.key)))).catch((e) => setFailed(e.message || String(e)))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, when the window opens
 
-  const plans = useMemo(() => (sends ? familyPlan({ reports, students, families, sends, settings, sections, teachers }) : []), [sends, reports, students, families, settings, sections, teachers])
+  const plans = useMemo(() => (sends ? familyPlan({ reports, students, families, sends, settings, sections, notes, teachers }) : []), [sends, reports, students, families, settings, sections, notes, teachers])
   // The draft columns come with supabase/updates-2026-10-23-report-drafts.sql (offline, rows hold any field).
   const draftsReady = dbMode === 'local' || !sends?.length || 'draft_id' in sends[0]
 
@@ -66,7 +69,7 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
   const toggle = (key, on) => setPicked((s) => { const n = new Set(s); if (on) n.add(key); else n.delete(key); return n })
 
   const run = async (test) => {
-    if (!gmailConfigured) { alert('Google is not connected on this copy of The Current (VITE_GOOGLE_CLIENT_ID is missing).'); return }
+    if (!gmailConfigured) { toast.error('Google is not connected on this copy of The Current (VITE_GOOGLE_CLIENT_ID is missing).'); return }
     const list = test ? chosen.slice(0, 1) : chosen
     if (!list.length) return
     if (!test && !confirm(`Make ${list.length} draft${list.length === 1 ? '' : 's'} in ${SENDER}’s Drafts${cc.trim() ? `, with ${cc.trim()} in copy` : ''}? Nothing is sent.`)) return
@@ -76,7 +79,7 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
       await getToken()
       // Someone may have changed Send in or a report since this window opened: each family is made as it is now.
       plansNow = await reload()
-    } catch (e) { alert(e.message); setBusy(false); return }
+    } catch (e) { toast.error(e.message); setBusy(false); return }
     const out = []
     const notDone = new Set(list.map((p) => p.key))
     for (const [i, was] of list.entries()) {
@@ -154,7 +157,7 @@ function FamilyEmails({ period, schoolYear, onClose, busy, setBusy }) {
                         <span className={p.stale ? 'text-amber-700' : 'text-green-700'}>
                           Drafted {fmtDate(p.drafted.at, { day: 'numeric', month: 'short' })}{p.drafted.by ? ` (${p.drafted.by.split('@')[0]})` : ''}
                           {p.drafted.messageId && <> · <a className="font-semibold underline" href={draftLink(p.drafted.messageId)} target="_blank" rel="noreferrer">open</a></>}
-                          {p.stale && '. Send in changed since: make it again.'}
+                          {p.stale && '. The report, its status or Send in changed since: make it again.'}
                         </span>
                       ) : p.drafted?.partial ? <span className="text-amber-700">Only some of the children are in a draft: make it again.</span>
                         : <span className="text-slate-500">Ready</span>}

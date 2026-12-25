@@ -3,8 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, Eye, LoaderCircle, Mail, RefreshCw, RotateCcw, Save } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
 import { listTemplates, mergeWording, saveTemplate, listMail, mailerStatus, withAge, retryMail, mayHaveGone, MAY_HAVE_GONE, openMail, gmailLink, DEFAULT_TEMPLATES, MAIL_KINDS, MAIL_STATUS } from '../lib/mail'
-import { fmtMoment } from '../lib/leads'
+import { fmtMoment, searchText } from '../lib/leads'
 import { useL } from '../components/newsletter/bits'
 import { FamilyTab, OfficeTab, TrialTab, MailerLine } from '../components/mail/MailParts'
 import { trialTemplate } from '../lib/trialMail'
@@ -53,6 +54,7 @@ export default function Emails() {
     listTemplates().then((t) => { setTpls(t); setDraft(structuredClone(t)) }).catch((e) => setError(e.message))
   }, [])
   const dirty = tpls && draft && WORDING.some((k) => JSON.stringify(strip(draft[k])) !== JSON.stringify(strip(tpls[k])))
+  useLeaveGuard(!!dirty, L('Leave without saving the wording?', 'Rời đi mà không lưu nội dung?'))
   const setTab = (t) => {
     if (dirty && WORDING.includes(tab) && t !== tab && !confirm(L('Leave without saving the wording?', 'Rời đi mà không lưu nội dung?'))) return
     if (dirty && WORDING.includes(tab)) setDraft(structuredClone(tpls))
@@ -127,9 +129,9 @@ function Outbox({ L, lang, toast }) {
   if (!state) return <Spinner />
   const retry = async (r) => { if (mayHaveGone(r) && !confirm(L(MAY_HAVE_GONE.en, MAY_HAVE_GONE.vi))) return; try { await retryMail(r.id); toast(L('It goes within five minutes.', 'Email sẽ đi trong vòng năm phút.')); load() } catch (e) { toast.error(e.message) } }
   const see = async (r) => { try { await openMail(r.id) } catch (e) { toast.error(e.message) } }
-  const needle = q.trim().toLowerCase()
+  const needle = searchText(q).trim()
   const f = FILTERS.find((x) => x.id === filter) || FILTERS[0]
-  const rows = state.rows.filter((r) => f.test(r) && (!needle || [r.subject, r.to_addr, r.bcc_addr, r.error].some((v) => String(v || '').toLowerCase().includes(needle))))
+  const rows = state.rows.filter((r) => f.test(r) && (!needle || [r.subject, r.to_addr, r.bcc_addr, r.error].some((v) => searchText(v).includes(needle))))
   const count = (id) => state.rows.filter(FILTERS.find((x) => x.id === id).test).length
   const waiting = state.rows.filter((r) => ['ready', 'sending', 'waiting'].includes(r.status)).length
 

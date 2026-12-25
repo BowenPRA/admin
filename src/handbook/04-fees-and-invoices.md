@@ -220,7 +220,7 @@ The **Invoice language** switch on the invoice page rebuilds the whole document 
 
 ## The invoice list and statuses
 
-**Office** → **Invoices** lists every invoice with its number, students, family, period, issue and due dates, total, paid, balance and status. A ✉ after the number means it was marked sent; a pen icon means a Gmail draft exists. The pills at the top filter by status, with counts. Beside them a line adds up the invoices shown: their total, what is paid and the balance, with void invoices left out. An invoice that is Sent or Partly paid and past its due date has the date in red with the word **overdue**. Dates in the current year are written without the year.
+**Office** → **Invoices** lists every invoice with its number, students, family, period, issue and due dates, total, paid, balance and status. A ✉ after the number means it was marked sent; a pen icon means a Gmail draft exists. The pills at the top filter by status, with counts; **Overdue** shows while an invoice is past its due date, and is what the line on Home opens. The search finds a student by full name or nickname, with or without the accents. The search and the pill stay when you open an invoice and come back. Beside them a line adds up the invoices shown: their total, what is paid and the balance, with void invoices left out. An invoice that is Sent or Partly paid and past its due date has the date in red with the word **overdue**. Dates in the current year are written without the year. A period nobody named shows its dates, here and in the email and receipt the family gets.
 
 | Status | Meaning | How it is set |
 |---|---|---|
@@ -230,7 +230,8 @@ The **Invoice language** switch on the invoice page rebuilds the whole document 
 | Paid | Fully paid | By itself, when the payments reach the total |
 | Void | Cancelled; left out of every total | By hand |
 
-- The status picker on each row saves at once. Ticking rows opens a bar above the table with **Set status…**, **Gmail drafts (n)** and **Delete selected**; **Set status…** changes all of them at once.
+- On a phone the list is shorter: the student, the number and period, what is still owed and the status. Open the invoice to change it.
+- The status picker on each row saves at once. If a colleague has changed that invoice since you opened the list, it is shown again as it is now and you are asked to choose again. Ticking rows opens a bar above the table with **Set status…**, **Gmail drafts (n)** and **Delete selected**; **Set status…** changes all of them at once.
 - **Mark as sent** saves at once with the date and the addresses. Setting an invoice back to Draft clears them.
 - A status chosen by hand stays as long as nothing is paid; once payments exist, they decide between Partly paid and Paid.
 - **Delete selected** and the bulk actions act only on the rows the filter shows.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
-import { useParams, useSearchParams, Link } from 'react-router-dom'
+import { useToast } from '../../lib/toast'
+import { useLocation, useParams, useSearchParams, Link } from 'react-router-dom'
 import { ArrowLeft, Printer, Eye, EyeOff, Lock, ChevronDown, ChevronUp, Plus, Users, Copy, Check, Languages, AlertTriangle, PenLine, History } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
 import { photoSrc } from '../../lib/report/photo'
@@ -8,6 +9,7 @@ import { useAuth } from '../../lib/AuthContext'
 import { useT } from '../../lib/i18n'
 import { db, genId } from '../../lib/db'
 import { loadReportBundle } from '../../lib/report/loaders'
+import { backTo } from '../../lib/listAddress'
 import { createAutosave, savesSettled, takeUnsaved, skillField, withReportFields, reportFields, saveReportFields } from '../../lib/report/autosave'
 import { subjectByKey, completion, charCount, levelInfo, hasNum, sectionsByTier, missingAreas, buildSection, pctFromRaw, overHundred, isNA, teacherNameFor, sectionTeacher, hasReviewScores, scheduledHomeroom, reportHomeroom, isHomeroomSignature, templateOf, skillGroupsFor, textLimits, textMinimums, writingFor, fixedDescription, classScores, avg, isPublished, isProgramReport, stayLine, optionalPart, ownLayout, tierOf, teacherGroups } from '../../lib/report/utils'
 import { TIERS } from '../../lib/report/defaults'
@@ -194,6 +196,7 @@ export default function ReportEditor() {
 }
 
 function Editor({ id }) {
+  const toast = useToast()
   const { reportSettings: settings, teachers, schedule } = useData()
   const { me, isHead, canSubject, canHomeroom, displayName } = useAuth()
   const [bundle, setBundle] = useState(null)
@@ -251,6 +254,8 @@ function Editor({ id }) {
     e.preventDefault()
     const tab = window.open('', '_blank')
     await auto.flush()
+    // The PDF is made from what is saved: without the last words it would look finished and be wrong.
+    if (auto.unsaved()) { tab?.close(); toast.error('Your last changes are not saved yet, so the PDF would be missing them. Check the connection and try again.'); return }
     const url = `${window.location.href.split('#')[0]}#/print/report/${id}${lang ? `?lang=${lang}` : ''}`
     if (tab) tab.location = url; else window.location.assign(url)
   }
@@ -315,9 +320,15 @@ function Editor({ id }) {
 
   // Write on the reports list opens the report at that part (?area=english, ?area=homeroom).
   const [params] = useSearchParams()
+  const listTo = backTo('/reports', useLocation())
   const area = params.get('area')
   const loaded = !!bundle
-  useEffect(() => { if (loaded && area) document.getElementById(`sec-${area}`)?.scrollIntoView({ block: 'start' }) }, [loaded, area])
+  useEffect(() => {
+    if (!loaded || !area) return undefined
+    // A moment later: the bar at the top is measured first (two or three rows on a phone), and the part goes under it.
+    const timer = setTimeout(() => document.getElementById(`sec-${area}`)?.scrollIntoView({ block: 'start' }), 80)
+    return () => clearTimeout(timer)
+  }, [loaded, area])
 
   const [adding, setAdding] = useState('')
   const addArea = async (key) => {
@@ -328,7 +339,7 @@ function Editor({ id }) {
     try {
       await db.sections.save(sec)
       const list = [...latest.current.sections, sec]; latest.current.sections = list; setSections(list)
-    } catch (e) { alert(e.message) } finally { setAdding('') }
+    } catch (e) { toast.error(e.message) } finally { setAdding('') }
   }
 
   if (err) return <div className="p-8 text-red-600">{err}</div>
@@ -424,7 +435,7 @@ function Editor({ id }) {
     <div style={{ '--bar-h': `${barHeight}px` }}>
         <div ref={setBar} className="sticky top-[var(--header-h,0px)] z-30 -mx-4 border-b border-slate-200 bg-[#f5f7fa]/95 px-4 py-2 backdrop-blur">
           <div className="flex flex-wrap items-center gap-2">
-            <Link to="/reports" className="btn-ghost"><ArrowLeft size={16} /></Link>
+            <Link to={listTo} className="btn-ghost" title="Back to the reports" aria-label="Back to the reports"><ArrowLeft size={16} /></Link>
             {photoSrc(student?.photo) ? <img src={photoSrc(student.photo)} alt="" className="h-9 w-9 rounded-full object-cover" /> : null}
             <div className="mr-auto">
               <div className="font-bold leading-tight">{student?.full_name || report.student_name}</div>
@@ -485,7 +496,7 @@ function Editor({ id }) {
         )}
 
         {(homeroomOk || showHomeroom) && (
-          <div id="sec-homeroom" className="scroll-mt-28">
+          <div id="sec-homeroom" className="scroll-mt-[calc(var(--header-h,0px)+var(--bar-h,57px)+12px)]">
           <Card title="Overview" locked={!homeroomOk} subtitle="Report details and the comment printed at the top of the page. Homeroom teacher or head.">
             <div className="grid gap-3 sm:grid-cols-4">
               <Field label="Report date"><TextInput type="date" value={report.report_date || ''} onChange={(v) => patchReport({ report_date: v })} disabled={!homeroomOk} /></Field>
@@ -614,7 +625,7 @@ function TeacherCard({ group, settings, levels, bi, isHead, subjectOk, onPatch, 
   const earlier = group.sections.filter((s) => s.id !== lead.id && [s.comment, s.comment_vi, s.next_focus, s.next_focus_vi].some(filled))
   const who = group.teacher || 'No teacher linked'
   return (
-    <div id={`sec-${lead.subject_key}`} className="scroll-mt-28">
+    <div id={`sec-${lead.subject_key}`} className="scroll-mt-[calc(var(--header-h,0px)+var(--bar-h,57px)+12px)]">
       <Card className={`!p-4 ${editable ? '' : 'bg-slate-50/70'}`} locked={!editable}
         title={<span className="flex flex-wrap items-center gap-2"><Users size={18} className="text-pra-navy" /> {who}</span>}
         subtitle={`One comment and next steps for ${names.length > 1 ? `all ${names.length} classes` : 'the class'}: ${names.join(', ')}`}>
@@ -733,7 +744,7 @@ function SubjectCard({ tier, section: s, narrow, past, reviewScores, settings, l
   const last = past.last.get(s.subject_key)
 
   return (
-    <div id={`sec-${s.subject_key}`} className="scroll-mt-28">
+    <div id={`sec-${s.subject_key}`} className="scroll-mt-[calc(var(--header-h,0px)+var(--bar-h,57px)+12px)]">
       <Card className="!p-4" title={<span className="flex flex-wrap items-center gap-2"><Icon name={sub.icon} size={18} className="text-pra-navy" /> {sub.name} <WritingTags writing={writing} className="ml-1" /></span>}
         actions={!teacher && signName ? <button className="btn-ghost text-xs" onClick={() => onPatch({ teacher_name: signName })}>Sign as {signName}</button> : null}>
         <div className={`grid gap-4 ${narrow ? '' : 'lg:grid-cols-[auto_1fr]'}`}>

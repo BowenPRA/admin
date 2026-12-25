@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { pickupList, samePerson } from '../src/lib/pickups.js'
+import { bannedNow, pickupList, samePerson } from '../src/lib/pickups.js'
 import { db } from '../src/lib/db.js'
 import { StudentCard } from '../src/pages/Pickups.jsx'
 
@@ -44,6 +44,11 @@ describe('authorized pickups', () => {
     expect(names(listOf([row({ name: 'Olga Nanny', rule: 'removed' })], { form }).people)).toEqual([])
     expect(names(listOf([row({ name: 'Olga Nanny', rule: 'not_allowed' })], { form }).people)).toEqual([])
   })
+  it('a form person with only a phone number can be taken off', () => {
+    const f = { ...form, data: { parents: [], pickup: [{ name: '', phone: '0900 000 077' }] } }
+    expect(names(listOf([], { form: f }).people)).toEqual(['0900 000 077'])
+    expect(names(listOf([row({ name: '0900 000 077', rule: 'removed' })], { form: f }).people)).toEqual([])
+  })
   it('an arrangement ends after its last day', () => {
     const rows = [row({ name: 'Lan Vu', until: '2026-12-25' }), row({ name: 'Minh Vu', until: '2026-12-24' })]
     const x = listOf(rows)
@@ -57,6 +62,11 @@ describe('authorized pickups', () => {
     const f = { id: 'f1', contacts: [{ name: 'Mai Tran', email: 'mai@example.com' }] }
     const x = listOf([row({ name: 'Mai Thi Tran', relation: 'Mother', phone: '0900000007' })], { family: f })
     expect([x.parents, x.people]).toEqual([[{ name: 'Mai Tran', email: 'mai@example.com', relation: 'Mother', phone: '0900000007' }], []])
+  })
+  it('the student window names the ones who must not collect today, not the ones that ended', () => {
+    const rows = [row({ name: 'Paolo Rossi', rule: 'not_allowed' }), row({ name: 'Old Rule', rule: 'not_allowed', until: '2026-12-01' }), row({ name: 'Lan Vu' })]
+    expect(names(bannedNow(rows, today))).toEqual(['Paolo Rossi'])
+    expect(bannedNow(null, today)).toEqual([])
   })
   it('the card puts who must not collect above everyone else', () => {
     const x = listOf([row({ name: 'Paolo Rossi', rule: 'not_allowed' }), row({ name: 'Lan Vu', relation: 'aunt', phone: '0900000003' })])

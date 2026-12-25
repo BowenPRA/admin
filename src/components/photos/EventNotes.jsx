@@ -15,7 +15,8 @@ export default function EventNotes({ event, onSave }) {
     <div className="grid gap-5 lg:grid-cols-5">
       <Card className="lg:col-span-3" title={t('phDescription')} subtitle={t('phDescriptionHint')}
         actions={<button className="btn-primary" disabled={!changed} onClick={() => onSave({ description: text.trim() })}>{t('save')}</button>}>
-        <TextArea rows={18} value={text} onChange={setText} />
+        {/* Saved on leaving the box as well, like the titles and captions: looking at the photos and coming back used to lose it. */}
+        <TextArea rows={18} value={text} onChange={setText} onBlur={() => { if (changed) onSave({ description: text.trim() }) }} />
       </Card>
       <div className="space-y-5 lg:col-span-2">
         {!!n.to_confirm?.length && (

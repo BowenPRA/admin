@@ -70,7 +70,7 @@ function UploadTab({ onFiles, L }) {
       <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 px-4 py-8 text-center text-slate-600 hover:border-pra-blue hover:bg-sky-50/40">
         <Upload size={28} className="text-pra-blue" />
         <span className="font-semibold">{L('Choose photos from this phone or computer', 'Chọn ảnh từ điện thoại hoặc máy tính')}</span>
-        <span className="text-xs text-slate-500">{L('They are made smaller and the hidden camera data (including where they were taken) is removed before they are saved.', 'Ảnh được thu nhỏ và xoá thông tin ẩn của máy ảnh (kể cả nơi chụp) trước khi lưu.')}</span>
+        <span className="text-xs text-slate-500">{L('They are made smaller and the hidden camera data (including where they were taken) is removed before they are saved.', 'Ảnh được thu nhỏ và xóa thông tin ẩn của máy ảnh (kể cả nơi chụp) trước khi lưu.')}</span>
         <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => onFiles(e.target.files)} />
       </label>
       <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
@@ -96,6 +96,7 @@ function IssueTab({ photos, onPick, L }) {
 
 function AlbumTab({ onPick, max, L, issueDate, used }) {
   const [events, setEvents] = useState(null)
+  const [failed, setFailed] = useState('')
   const [eventId, setEventId] = useState('')
   const [loaded, setLoaded] = useState({ eventId: '', photos: null })
   const [chosen, setChosen] = useState([])
@@ -108,7 +109,7 @@ function AlbumTab({ onPick, max, L, issueDate, used }) {
       // The album of the issue's own week: the newest one that began by its Friday.
       const own = list.find((e) => issueDate && e.event_date && e.event_date <= issueDate) || list[0]
       if (own) setEventId(own.id)
-    }).catch(() => setEvents([]))
+    }).catch((e) => { setEvents([]); setFailed(e.message || String(e)) })
   }, [issueDate])
   useEffect(() => {
     if (!eventId) return
@@ -117,13 +118,14 @@ function AlbumTab({ onPick, max, L, issueDate, used }) {
       const list = ps.filter((p) => p.listed !== false).sort((a, b) => (a.seq || 999) - (b.seq || 999))
       if (on) setLoaded({ eventId, photos: list })
       if (await prepareFiles(list.map((p) => fileKey(p, p.look, true))).catch(() => false)) setTick((n) => n + 1)
-    }).catch(() => on && setLoaded({ eventId, photos: [] }))
+    }).catch((e) => { if (on) { setLoaded({ eventId, photos: [] }); setFailed(e.message || String(e)) } })
     return () => { on = false }
   }, [eventId])
   const photos = loaded.eventId === eventId ? loaded.photos : null
   const event = useMemo(() => events?.find((e) => e.id === eventId), [events, eventId])
 
   if (!events) return <Spinner />
+  if (failed) return <p role="alert" className="py-6 text-center text-sm font-semibold text-red-700">{L('The photos could not be read. Close this window and open it again.', 'Không đọc được ảnh. Hãy đóng cửa sổ này rồi mở lại.')}</p>
   if (!events.length) return <p className="py-6 text-center text-sm text-slate-500">{L('There are no albums in the Photos tab yet.', 'Chưa có album nào trong mục Ảnh.')}</p>
   const toggle = (p) => setChosen((c) => (c.includes(p.id) ? c.filter((x) => x !== p.id) : c.length < max ? [...c, p.id] : c))
   return (
@@ -151,7 +153,7 @@ function AlbumTab({ onPick, max, L, issueDate, used }) {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-slate-500">{L('Locked photos are not checked against the no-photo list yet. Check them in the Photos tab first.', 'Ảnh bị khoá chưa được đối chiếu danh sách không chụp ảnh. Hãy kiểm trong mục Ảnh trước.')}</span>
+        <span className="text-xs text-slate-500">{L('Locked photos are not checked against the no-photo list yet. Check them in the Photos tab first.', 'Ảnh bị khóa chưa được đối chiếu danh sách không chụp ảnh. Hãy kiểm trong mục Ảnh trước.')}</span>
         <button type="button" className="btn-primary ml-auto" disabled={!chosen.length} onClick={() => onPick(chosen.map((id) => ({ event, photo: photos.find((p) => p.id === id) })))}>
           <ImagePlus size={16} />{L(`Add ${chosen.length || ''} photo${chosen.length === 1 ? '' : 's'}`, `Thêm ${chosen.length || ''} ảnh`)}
         </button>

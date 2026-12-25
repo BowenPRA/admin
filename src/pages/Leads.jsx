@@ -10,7 +10,7 @@ import { OFFICE_ACCOUNTS } from '../data/staff'
 import {
   STAGES, LEAD_PROGRAMS, SOURCES, labelOf, stageOf, summarize, isDue, byFirstContact, blankLead,
   parseTracker, planImport, exportLeads, leadsError, personName, todayIso, fmtDay, leadForMessage, leadFromMessage, studentsOfLead,
-  changedMeanwhile, searchText,
+  changedMeanwhile, phoneHas, searchText,
 } from '../lib/leads'
 import { ChecklistSetupError } from '../lib/onboarding'
 import { Card, Checkbox, Empty, Menu, PageHeader, SearchInput, Segmented, Spinner } from '../components/ui'
@@ -124,7 +124,7 @@ export default function Leads() {
     && (!program || l.program === program)
     && (!owner || (owner === 'none' ? !l.owner : l.owner === owner))
     && (!dueOnly || isDue(l, today))
-    && (!needle || [l.family, l.email, l.phone, l.children, l.notes, l.next_step, l.timing].some((v) => searchText(v).includes(needle))))
+    && (!needle || [l.family, l.email, l.phone, l.children, l.notes, l.next_step, l.timing].some((v) => searchText(v).includes(needle)) || phoneHas(l.phone, q)))
   const rows = filtered(false).sort(byFirstContact)
   const stageCounts = filtered(true).reduce((m, l) => { m[l.stage] = (m[l.stage] || 0) + 1; return m }, {})
   const filtersOn = !!(stage || program || owner || dueOnly || q)
@@ -327,25 +327,25 @@ export default function Leads() {
                   // A step shared between people already names them ("Seth: … · Yvonne: …").
                   const who = l.owner && !String(l.next_step || '').includes(personName(l.owner)) ? personName(l.owner, lang) : ''
                   const next = (who || l.next_step) && (
-                    <span className="line-clamp-2 text-slate-700">{who && <span className="font-semibold text-slate-800">{who}: </span>}{l.next_step}</span>
+                    <span className="line-clamp-2 text-slate-700" title={l.next_step || undefined}>{who && <span className="font-semibold text-slate-800">{who}: </span>}{l.next_step}</span>
                   )
                   return (
                     <tr key={l.id} className="cursor-pointer border-t border-slate-100 align-top hover:bg-slate-50" onClick={() => setEditing(l)}>
                       <td className="td pl-4">
                         <div className="font-semibold text-slate-800">{l.family}</div>
-                        {l.email && <div className="max-w-[16rem] truncate text-xs text-slate-500">{l.email}</div>}
+                        {l.email && <div className="max-w-[16rem] truncate text-xs text-slate-500" title={l.email}>{l.email}</div>}
                         <div className="mt-1 space-y-1 text-xs md:hidden">
                           {next}
                           <FollowUp date={l.follow_up} due={due} lang={lang} />
                         </div>
                       </td>
                       <td className="td hidden max-w-[15rem] md:table-cell">
-                        <span className="line-clamp-2 text-slate-700">{l.children}</span>
+                        <span className="line-clamp-2 text-slate-700" title={l.children || undefined}>{l.children}</span>
                         {Number(l.kids) > 0 && <span className="text-xs text-slate-400">{t(Number(l.kids) === 1 ? 'ldChild' : 'ldChildren', { n: l.kids })}</span>}
                       </td>
                       <td className="td hidden max-w-[12rem] lg:table-cell">
                         <div className="text-slate-700">{programLabel(l.program)}</div>
-                        <div className="line-clamp-2 text-xs text-slate-500">{l.timing}</div>
+                        <div className="line-clamp-2 text-xs text-slate-500" title={l.timing || undefined}>{l.timing}</div>
                       </td>
                       <td className="td hidden whitespace-nowrap sm:table-cell">
                         <div className="text-slate-700">{fmtDay(l.first_contact, lang)}</div>

@@ -20,11 +20,13 @@ export default function RowMenu({ label, items }) {
       const all = [...(list.current?.querySelectorAll('button') || [])]
       all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
     }
-    window.addEventListener('click', close)
+    // A press outside closes it, another row's button included, so two menus are never open at once.
+    const outside = (e) => { if (!list.current?.contains(e.target) && !button.current?.contains(e.target)) close() }
+    window.addEventListener('pointerdown', outside)
     window.addEventListener('scroll', close, true)
     window.addEventListener('resize', close)
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', onKey) }
+    return () => { window.removeEventListener('pointerdown', outside); window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', onKey) }
   }, [at])
   const toggle = (e) => {
     e.stopPropagation()

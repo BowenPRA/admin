@@ -37,7 +37,7 @@ export default function Pickups() {
   const today = useToday()
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState(null)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => params.get('q') || '') // the student window opens the page on its student
   const [edit, setEdit] = useState(null) // { student, value }
 
   const load = async () => setData(await read())

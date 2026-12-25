@@ -4,6 +4,7 @@ import { Trash2, Plus, ChevronRight, ChevronLeft, RotateCcw, X } from 'lucide-re
 import { db, isDuplicate } from '../lib/db'
 import { useToast } from '../lib/toast'
 import { useT } from '../lib/i18n'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
 import { useData } from '../lib/DataContext'
 import { LEVELS, PROGRAMS, QUARTER_IDS, hasProgram, periodInfo, periodQuarters, periodForQuarters, mealRateFor, nextLevel, rangeText } from '../lib/fees'
 import { annualTuition, buildDocument, defaultStudentOptions, docTotals, PERIOD_OPTIONS, PLAN_OPTIONS, studentDisplayName, quarterDays, billedDays, withStudentChoice, onRoster, defaultQ4Full, orderedStudents, smartDueDate, quartersBeforeStart, defaultNewStudentFee, newStudentFeeForPlan } from '../lib/pricing'
@@ -17,9 +18,11 @@ import { invoiceQuarters, endOnInvoice, dayText, quartersOf } from '../lib/stude
 import { withDates, dateShares, quartersAfterDates, billingQuarter, customPeriod, mealDaysFor, dayEcho, dayEchoShort, addDays, datesOk } from '../lib/invoiceDates'
 import { CHANGED_ELSEWHERE, contentKey, statusWithPayments } from '../lib/invoiceStatus'
 import { copyInputs, deductionsOf, notesOf, periodKey, putBack } from '../lib/invoiceCopy'
+import { trialDaysShown } from '../lib/invoiceStatus'
 import { withProgram, programOf } from '../lib/program'
 import { Card, Field, TextInput, NumberInput, MoneyInput, Select, Checkbox, SearchInput, Spinner } from '../components/ui'
 import InvoiceCopyNote from '../components/InvoiceCopyNote'
+import { searchText } from '../lib/leads'
 
 const PLAN_PERIOD_DEFAULT = { earlyBird: 'year', standard: 'year', quarterly: 'q1', split: 'sem1', weekly: 'custom', trial: 'custom', staff: 'q1', none: 'q1' }
 
@@ -69,6 +72,7 @@ function Builder() {
   const [sourceNumber, setSourceNumber] = useState('') // the number of the invoice being changed or copied, for the page title
   const [copied, setCopied] = useState(null) // a copy: what was left behind ({ cleared, period }), for the note at the top
   const loadedKey = useRef('') // the invoice being changed as it was when it was read (contentKey)
+  const [startKey, setStartKey] = useState('') // the options of an invoice being changed or copied, as they were read
   const [prorateOpen, setProrateOpen] = useState(() => new Set()) // students whose Prorated quarters box was opened by hand
 
   // ?edit=<id> re-opens an existing invoice's options; ?copy=<id> duplicates.
@@ -83,6 +87,7 @@ function Builder() {
         if (!editing) {
           const copy = copyInputs(inv, next, fees, calendar)
           setInputs(copy.inputs)
+          setStartKey(JSON.stringify(copy.inputs))
           setCopied({ cleared: copy.cleared, period: periodKey(copy.inputs) })
           setSourceNumber(inv.number || '')
           setLoadedFrom(id)
@@ -99,6 +104,7 @@ function Builder() {
           next.flags = { ...next.flags, forceMajeure: inv.doc.flags?.forceMajeure ?? next.flags?.forceMajeure ?? true }
         }
         setInputs(next)
+        setStartKey(JSON.stringify(next))
       }
       if (editing && inv) { setEditId(id); setIssueDate(inv.issue_date || null); loadedKey.current = contentKey(inv) }
       if (inv) setSourceNumber(inv.number || '')
@@ -118,6 +124,9 @@ function Builder() {
     setStartedOn(true)
     if (!params.get('edit') && !params.get('copy') && nowQuarter !== 'q1') setInputs((s) => (s.students.length || s.plan !== 'quarterly' || s.periodId !== 'q1' ? s : { ...s, periodId: nowQuarter, billQuarters: [nowQuarter] }))
   }
+
+  // Somebody is on the invoice and it is not made yet: leaving asks first. One being changed or copied, once something on it is different.
+  useLeaveGuard(!busy && (startKey ? JSON.stringify(inputs) !== startKey : inputs.students.length > 0), t('leaveUnsaved'))
 
   const famById = useMemo(() => Object.fromEntries(families.map((f) => [f.id, f])), [families])
   const set = (patch) => setInputs((s) => ({ ...s, ...patch }))
@@ -360,8 +369,8 @@ function Builder() {
 
   if (loading || !fees || !calendar) return <Spinner />
 
-  const needle = q.trim().toLowerCase()
-  const visible = students.filter((s) => showInactive || isBillable(s)).filter((s) => !needle || `${s.full_name} ${s.nickname} ${famById[s.family_id]?.name || ''}`.toLowerCase().includes(needle))
+  const needle = searchText(q).trim()
+  const visible = students.filter((s) => showInactive || isBillable(s)).filter((s) => !needle || searchText(`${s.full_name} ${s.nickname} ${famById[s.family_id]?.name || ''}`).includes(needle))
     .sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || a.full_name.localeCompare(b.full_name))
 
   const quarterlyLike = inputs.plan === 'quarterly'
@@ -420,12 +429,12 @@ function Builder() {
           {(() => {
             const activeFamilies = families
               .filter((f) => students.some((s) => s.family_id === f.id && isBillable(s)))
-              .filter((f) => !needle || f.name.toLowerCase().includes(needle) || students.some((s) => s.family_id === f.id && `${s.full_name} ${s.nickname}`.toLowerCase().includes(needle)))
+              .filter((f) => !needle || searchText(f.name).includes(needle) || students.some((s) => s.family_id === f.id && searchText(`${s.full_name} ${s.nickname}`).includes(needle)))
               .sort((a, b) => a.name.localeCompare(b.name))
             const inactiveFamilies = showInactive ? families
               .filter((f) => !students.some((s) => s.family_id === f.id && isBillable(s)))
               .filter((f) => students.some((s) => s.family_id === f.id))
-              .filter((f) => !needle || f.name.toLowerCase().includes(needle) || students.some((s) => s.family_id === f.id && `${s.full_name} ${s.nickname}`.toLowerCase().includes(needle)))
+              .filter((f) => !needle || searchText(f.name).includes(needle) || students.some((s) => s.family_id === f.id && searchText(`${s.full_name} ${s.nickname}`).includes(needle)))
               .sort((a, b) => a.name.localeCompare(b.name)) : []
             // Children of the families being invoiced who finish before this invoice's quarters, and so are not on it:
             // the family picked last, those still on the invoice, and those a change of quarters took a child from
@@ -874,7 +883,7 @@ function Builder() {
                     <div className="space-y-2 rounded-lg bg-slate-50 p-3">
                       <div className="text-sm font-semibold text-slate-800">{t('ibOtherFees')}</div>
                       {inputs.plan !== 'staff' && <Checkbox checked={opts.newStudentFee} onChange={(v) => setOpts(s.id, { newStudentFee: v })} label={`${t('newStudentFee')} (${fmt(fees.newStudentFee)})`} />}
-                      <Field label={t('trialDays')} hint={t('ibPerDay', { amount: fmt(fees.trialDay) })}><NumberInput value={opts.trialDays} onChange={(v) => setOpts(s.id, { trialDays: v })} min={0} max={3} /></Field>
+                      <Field label={t('trialDays')} hint={t('ibPerDay', { amount: fmt(fees.trialDay) })}><NumberInput value={trialDaysShown(inputs.plan, opts.trialDays)} onChange={(v) => setOpts(s.id, { trialDays: v })} min={0} max={3} /></Field>
                     </div>
                   </div>
                   </div>

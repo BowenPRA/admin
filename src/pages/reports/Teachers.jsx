@@ -6,7 +6,7 @@ import { useToast } from '../../lib/toast'
 import { db, dbMode } from '../../lib/db'
 import { createLogin, loginSays } from '../../lib/staffLogin'
 import { LEVELS } from '../../lib/fees'
-import { isEnrolled } from '../../lib/studentRecords'
+import { changedFields, isEnrolled } from '../../lib/studentRecords'
 import { TEACHER_SCHEDULE, OFFICE_ACCOUNTS, ACCESS_ROLES, splitSubjectKey, hasLogin, isNoLogin, noLoginId } from '../../data/staff'
 import { sameTeacher } from '../../lib/schedule'
 import { scheduledHomeroom, templateForYearGroup, areasFor, writingFor } from '../../lib/report/utils'
@@ -23,10 +23,13 @@ const levelIndex = (l) => { const i = LEVELS.indexOf(l); return i < 0 ? 99 : i }
 
 // Head teacher only: which teacher edits which learning area in which year group.
 export default function Teachers() {
-  const { teachers, students, reportSettings: settings, schedule, loading, refresh } = useData()
+  const { teachers, students, reportSettings: settings, schedule, loading, refresh, unread } = useData()
   const { isHead, refreshMe, me, setViewAs } = useAuth()
   const toast = useToast()
   const [editing, setEditing] = useState(null)
+  const [opened, setOpened] = useState(null) // the teacher in the window as it was when it opened
+  const openTeacher = (row) => { setOpened(row); setEditing(row) }
+  const askClose = () => { if (JSON.stringify(editing) === JSON.stringify(opened) || confirm('What you changed here is not saved. Close without saving?')) setEditing(null) }
   const [busy, setBusy] = useState(false)
   const [showAccess, setShowAccess] = useState(false)
 
@@ -90,7 +93,11 @@ export default function Teachers() {
     setBusy(true)
     try {
       const noLogin = isNoLogin(t)
-      await db.teachers.save({ ...t, email: noLogin ? noLoginEmail(t) : t.email.trim().toLowerCase(), role: noLogin ? 'teacher' : t.role, subjects: [...new Set(t.subjects)].sort() })
+      const row = { ...t, email: noLogin ? noLoginEmail(t) : t.email.trim().toLowerCase(), role: noLogin ? 'teacher' : t.role, subjects: [...new Set(t.subjects)].sort() }
+      // Only what was changed here: a class another head added meanwhile stays.
+      const changed = t.id ? changedFields(row, { ...opened, subjects: [...new Set(opened?.subjects || [])].sort() }) : row
+      if (!t.id) await db.teachers.save(row)
+      else if (Object.keys(changed).length) await db.teachers.patch(t.id, changed)
       await refresh(); await refreshMe(); setEditing(null)
       toast(`Saved ${t.name}`)
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
@@ -102,7 +109,7 @@ export default function Teachers() {
   const addSchedule = async () => {
     if (!confirm(`Add ${missingFromSchedule.map((s) => s.name).join(', ')} with their 2026-2027 classes?`)) return
     setBusy(true)
-    try { await db.teachers.saveMany(missingFromSchedule.map((s) => ({ ...blank(), ...s }))); await refresh(); await refreshMe(); toast(`Added ${missingFromSchedule.length} teachers`) }
+    try { await db.teachers.saveMany(missingFromSchedule.map((s) => ({ ...blank(), ...s }))); await refresh(); await refreshMe(); toast(`Added ${missingFromSchedule.length} ${missingFromSchedule.length === 1 ? 'teacher' : 'teachers'}`) }
     catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
@@ -110,7 +117,7 @@ export default function Teachers() {
     const lines = newClasses.map(({ row, add }) => `${row.name}: ${add.map((k) => { const [s, g] = splitSubjectKey(k); return `${subjName(s)} (${shortLevel(g || '')})` }).join(', ')}`)
     if (!confirm(`Add these classes from the 2026-27 schedule?\n\n${lines.join('\n')}`)) return
     setBusy(true)
-    try { await db.teachers.saveMany(newClasses.map(({ row, add }) => ({ ...row, subjects: [...new Set([...(row.subjects || []), ...add])].sort() }))); await refresh(); await refreshMe(); toast('Classes added') }
+    try { const now = await db.teachers.list(); for (const { row, add } of newClasses) await db.teachers.patch(row.id, { subjects: [...new Set([...((now.find((x) => x.id === row.id) || row).subjects || []), ...add])].sort() }); await refresh(); await refreshMe(); toast('Classes added') }
     catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
@@ -118,17 +125,17 @@ export default function Teachers() {
     const lines = homeroomGaps.map(({ row, add }) => `${row.name}: ${add.join(', ')}`)
     if (!confirm(`Let these homeroom teachers from the Schedule write the homeroom parts of their reports?\n\n${lines.join('\n')}`)) return
     setBusy(true)
-    try { await db.teachers.saveMany(homeroomGaps.map(({ row, add }) => ({ ...row, homeroom_groups: [...new Set([...(row.homeroom_groups || []), ...add])] }))); await refresh(); await refreshMe(); toast('Homeroom access added') }
+    try { const now = await db.teachers.list(); for (const { row, add } of homeroomGaps) await db.teachers.patch(row.id, { homeroom_groups: [...new Set([...((now.find((x) => x.id === row.id) || row).homeroom_groups || []), ...add])] }); await refresh(); await refreshMe(); toast('Homeroom access added') }
     catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
 
   return (
     <div className="space-y-5">
       <PageHeader title="Teachers & classes" subtitle="Link each teacher to the learning areas and year groups they teach. They can edit only those parts of progress reports.">
-        {missingFromSchedule.length > 0 && <button className="btn-secondary" disabled={busy} onClick={addSchedule}><CalendarPlus size={16} /> Add {missingFromSchedule.length} from 2026-27 schedule</button>}
-        {newClasses.length > 0 && <button className="btn-secondary" disabled={busy} onClick={addNewClasses} title="Classes on the schedule that these teachers are not linked to yet"><CalendarPlus size={16} /> Add {newClasses.reduce((n, x) => n + x.add.length, 0)} new classes from the schedule</button>}
-        {homeroomGaps.length > 0 && <button className="btn-secondary" disabled={busy} onClick={addHomerooms} title="Homeroom teachers on the Schedule who cannot write the homeroom parts of those reports yet"><CalendarPlus size={16} /> Add {homeroomGaps.reduce((n, x) => n + x.add.length, 0)} homerooms from the schedule</button>}
-        <button className="btn-green" onClick={() => setEditing(blank())}><Plus size={16} /> Add teacher</button>
+        {!unread.includes('teachers') && missingFromSchedule.length > 0 && <button className="btn-secondary" disabled={busy} onClick={addSchedule}><CalendarPlus size={16} /> Add {missingFromSchedule.length} from 2026-27 schedule</button>}
+        {newClasses.length > 0 && <button className="btn-secondary" disabled={busy} onClick={addNewClasses} title="Classes on the schedule that these teachers are not linked to yet"><CalendarPlus size={16} /> Add {newClasses.reduce((n, x) => n + x.add.length, 0)} new {newClasses.reduce((n, x) => n + x.add.length, 0) === 1 ? 'class' : 'classes'} from the schedule</button>}
+        {homeroomGaps.length > 0 && <button className="btn-secondary" disabled={busy} onClick={addHomerooms} title="Homeroom teachers on the Schedule who cannot write the homeroom parts of those reports yet"><CalendarPlus size={16} /> Add {homeroomGaps.reduce((n, x) => n + x.add.length, 0)} {homeroomGaps.reduce((n, x) => n + x.add.length, 0) === 1 ? 'homeroom' : 'homerooms'} from the schedule</button>}
+        <button className="btn-green" onClick={() => openTeacher(blank())}><Plus size={16} /> Add teacher</button>
       </PageHeader>
 
       <Card className="!p-0">
@@ -160,7 +167,7 @@ export default function Teachers() {
         )}
       </Card>
 
-      {!teachers.length ? <Empty text="No teachers yet. " >{missingFromSchedule.length > 0 && <button className="font-semibold text-pra-blue" onClick={addSchedule}>Add the 2026-27 teachers →</button>}</Empty> : (
+      {unread.includes('teachers') ? <Empty text="The teachers could not be loaded. Check the internet connection. "><button className="font-semibold text-pra-blue" onClick={refresh}>Try again →</button></Empty> : !teachers.length ? <Empty text="No teachers yet. " >{missingFromSchedule.length > 0 && <button className="font-semibold text-pra-blue" onClick={addSchedule}>Add the 2026-27 teachers →</button>}</Empty> : (
         <Card className="!p-0 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-slate-100 bg-slate-50/60"><tr><th className="th pl-5">Teacher</th><th className="th"><span className="flex flex-wrap items-center gap-x-3">Teaches <WritingLegend className="font-normal normal-case tracking-normal" /></span></th><th className="th">Homeroom</th><th className="th" /></tr></thead>
@@ -200,7 +207,7 @@ export default function Teachers() {
                     <td className="td whitespace-nowrap">{(t.homeroom_groups || []).length ? <span className="text-xs font-semibold text-amber-800">{t.homeroom_groups.map((g) => (g === '*' ? 'All' : g)).join(', ')}</span> : <span className="text-xs text-slate-300">—</span>}</td>
                     <td className="td whitespace-nowrap pr-4 text-right">
                       {dbMode === 'local' && hasLogin(t) && <button className="btn-ghost px-2" title={`Preview the app as ${t.name}`} onClick={() => setViewAs(t.email)}><Eye size={16} /></button>}
-                      <button className="btn-ghost px-2" aria-label={`Edit ${t.name}`} onClick={() => setEditing({ ...blank(), ...t })}><Pencil size={16} /></button>
+                      <button className="btn-ghost px-2" aria-label={`Edit ${t.name}`} onClick={() => openTeacher({ ...blank(), ...t })}><Pencil size={16} /></button>
                     </td>
                   </tr>
                 )
@@ -242,7 +249,7 @@ export default function Teachers() {
       )}
 
       {editing && (
-        <Modal open onClose={() => setEditing(null)} title={editing.id ? `${editing.title} ${editing.name}` : 'Add teacher'} subtitle={isNoLogin(editing) ? 'No login' : editing.email} wide
+        <Modal open onClose={askClose} title={editing.id ? `${editing.title} ${editing.name}` : 'Add teacher'} subtitle={isNoLogin(editing) ? 'No login' : editing.email} wide
           footer={(<>
             {editing.id && <button type="button" className="btn-ghost mr-auto text-red-600 hover:bg-red-50" onClick={() => remove(editing)}><Trash2 size={16} /> Remove</button>}
             <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>

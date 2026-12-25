@@ -99,7 +99,9 @@ export default function Todos() {
   const sum = useMemo(() => summarizeTodos(todos || [], myEmail, today), [todos, myEmail, today])
   const people = useMemo(() => assignable(teachers), [teachers])
   // The page opens on your own tasks when you have any, otherwise on everyone's.
+  // Decided once, when the list first comes in: finishing your last task does not throw you onto everyone's.
   const view = pickedView || (sum.mine ? 'mine' : 'all')
+  if (todos && !pickedView) setView(view)
   // Each tab has its own colour; its count shows in that colour when there is something in it.
   const VIEWS = [
     { id: 'mine', label: t('tdViewMine'), n: sum.mine, on: 'border-pra-blue text-pra-blue', badge: 'bg-pra-blue text-white', soft: 'bg-sky-100 text-sky-800' },
@@ -197,7 +199,7 @@ export default function Todos() {
 
         {rows.length === 0 ? (
           <div className="p-4">
-            {filtersOn ? <Empty text={t('noMatches')} />
+            {error ? null : filtersOn ? <Empty text={t('noMatches')} />
               : emptyText ? <Empty text={emptyText} />
                 : <Empty text={t('tdNone')}><p className="mt-1">{t('tdNoneHint')}</p></Empty>}
           </div>

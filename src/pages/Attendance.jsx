@@ -8,7 +8,7 @@ import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { photoSrc } from '../lib/report/photo'
 import { isEnrolled, partialFrom, afterEnd, startsLater, notExpected, endDateOf } from '../lib/studentRecords'
-import { dayText } from '../lib/studentDates'
+import { dayText, isClassDay } from '../lib/studentDates'
 import { isTrial, onTrial, trialOf, trialDay, trialDayLabel } from '../lib/trial'
 import { iso, todayIso, parseIso as parse, levelIndex, asMarked, attendancePeriods, defaultPeriod, summarizeAttendance, summaryGroups, LOW_RATE } from '../lib/attendanceSummary'
 import { TRAVEL, tripOn, statusOn, tripLine, blankTrip } from '../lib/travel'
@@ -66,7 +66,7 @@ export default function Attendance() {
   const tabs = [{ value: 'take', label: t('takeAttendance') }, { value: 'summary', label: t('summary') }]
   return (
     <div className="space-y-4 sm:space-y-5">
-      <PageHeader title={t('attendance')} subtitle={scoped ? (myGroups.join(', ') || '—') : `${enrolled.length} ${t('students').toLowerCase()} · ${groups.length} ${t('yearGroup').toLowerCase()}`}>
+      <PageHeader title={t('attendance')} subtitle={scoped ? (myGroups.join(', ') || '—') : `${t('studentsCount', { n: enrolled.length })} · ${t(groups.length === 1 ? 'nYearGroup' : 'nYearGroups', { n: groups.length })}`}>
         <Segmented className="hidden sm:inline-flex" value={tab} onChange={setTab} options={tabs} />
       </PageHeader>
       {/* Phones: full-width tabs, easy to hit with a thumb. */}
@@ -83,11 +83,14 @@ function TakeAttendance({ students: register, groups }) {
   const { t, lang } = useT()
   const toast = useToast()
   const { displayName } = useAuth()
-  const { travel: trips } = useData()
+  const { travel: trips, calendar } = useData()
   const [date, setDateState] = useState(() => { const d = todayIso(); return isWeekend(d) ? shiftSchoolDay(d, -1) : d })
   // Remember the last year group on this device, so a teacher reopening the app lands on their class.
-  const [group, setGroupState] = useState(() => { try { return localStorage.getItem(GROUP_KEY) || groups[0] } catch { return groups[0] } })
-  const setGroup = (g) => { setGroupState(g); try { localStorage.setItem(GROUP_KEY, g) } catch { /* ignore */ } }
+  // A class clicked on Home comes in the address (?group=) and goes first.
+  const [params, setParams] = useSearchParams()
+  const [group, setGroupState] = useState(() => { if (groups.includes(params.get('group'))) return params.get('group'); try { return localStorage.getItem(GROUP_KEY) || groups[0] } catch { return groups[0] } })
+  // Once another class is picked the address lets go of it, or Summary and back would return to the first.
+  const setGroup = (g) => { setGroupState(g); if (params.has('group')) setParams((p) => { p.delete('group'); return p }, { replace: true }); try { localStorage.setItem(GROUP_KEY, g) } catch { /* ignore */ } }
   // Marks for the loaded date: student_id -> row. `null` while another date loads, or when it could not be read.
   const [loaded, setLoaded] = useState({ date: null, map: {} })
   const marks = loaded.date === date && !loaded.failed ? loaded.map : null
@@ -288,7 +291,7 @@ function TakeAttendance({ students: register, groups }) {
         })}
       </div>
 
-      {isWeekend(date) && <p className="text-sm text-amber-700">{t('noSchoolDay')}</p>}
+      {isWeekend(date) ? <p className="text-sm text-amber-700">{t('noSchoolDay')}</p> : !isClassDay(calendar, date) && <p className="text-sm text-amber-700">{t('closedDay')}</p>}
 
       <Card className="!p-0 overflow-hidden">
         <div className="space-y-2.5 border-b border-slate-100 px-3 py-3 sm:px-4">

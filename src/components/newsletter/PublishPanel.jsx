@@ -136,7 +136,7 @@ export default function PublishPanel({ open, onClose, issue, parts, onIssue, flu
     } catch (e) { toast.error(e.message || L('The browser did not allow copying.', 'Trình duyệt không cho sao chép.')) }
   }
   const doUnpublish = async () => {
-    if (!confirm(L('Take this issue off the website? Its page, photos and PDFs there are removed, so emails already sent with this issue lose their photos and PDF links. The issue stays here, and you can publish it again.', 'Gỡ số này khỏi trang web? Trang, ảnh và PDF trên web sẽ bị xoá, nên email đã gửi của số này sẽ mất ảnh và đường dẫn PDF. Số báo vẫn còn ở đây và có thể đăng lại.'))) return
+    if (!confirm(L('Take this issue off the website? Its page, photos and PDFs there are removed, so emails already sent with this issue lose their photos and PDF links. The issue stays here, and you can publish it again.', 'Gỡ số này khỏi trang web? Trang, ảnh và PDF trên web sẽ bị xóa, nên email đã gửi của số này sẽ mất ảnh và đường dẫn PDF. Số báo vẫn còn ở đây và có thể đăng lại.'))) return
     setBusy('unpublish')
     try {
       if (isLiveJob(await freshJob())) throw new Error(L('This issue is scheduled to be emailed. Cancel the schedule first, then take it off the website.', 'Số này đang được hẹn giờ gửi email. Hãy hủy lịch gửi trước, rồi mới gỡ khỏi trang web.'))

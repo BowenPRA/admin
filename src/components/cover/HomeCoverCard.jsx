@@ -5,7 +5,7 @@ import { db } from '../../lib/db'
 import { useAuth } from '../../lib/AuthContext'
 import { sameTeacher } from '../../lib/schedule'
 import { coversBy, coverCount, sortSlots, slotTitle, slotWhere } from '../../lib/cover'
-import { useW, today, addDays, shortDay } from '../../lib/staffLog'
+import { useW, today, addDays, shortDay, staffTablesMissing } from '../../lib/staffLog'
 import { Card } from '../ui'
 
 // Home: cover in the coming week (pages/Cover.jsx). What you cover, who covers
@@ -17,11 +17,18 @@ export default function HomeCoverCard() {
   const { L, lang } = useW()
   const { me, isOffice, isHead } = useAuth()
   const [covers, setCovers] = useState(null)
+  const [unread, setUnread] = useState(false)
   useEffect(() => {
     let alive = true
-    db.covers.between(today(), addDays(today(), 7)).then((list) => alive && setCovers(list || []), () => alive && setCovers([]))
-    return () => { alive = false }
+    // Read again when the page is looked at again: cover is often arranged at 7:30 for the same morning. A read that
+    // failed says so (a table that is not set up yet does not): "no cover" would send nobody to the class.
+    const look = () => db.covers.between(today(), addDays(today(), 7)).then((list) => { if (alive) { setCovers(list || []); setUnread(false) } }, (e) => { if (alive) { setCovers((cur) => cur || []); setUnread(!staffTablesMissing(e)) } })
+    look()
+    const onShow = () => { if (document.visibilityState === 'visible') look() }
+    document.addEventListener('visibilitychange', onShow)
+    return () => { alive = false; document.removeEventListener('visibilitychange', onShow) }
   }, [])
+  if (unread && !covers?.length) return <p role="alert" className="card px-5 py-3 text-sm font-semibold text-red-700">{L('Cover could not be read. Open the Cover page to see whether you cover a class.', 'Không đọc được lịch dạy thay. Hãy mở trang Dạy thay để xem bạn có dạy thay lớp nào không.')}</p>
   if (!covers?.length) return null
 
   const name = me?.name || ''

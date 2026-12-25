@@ -19,7 +19,7 @@ This chapter covers the daily register in The Current, the students it treats di
 ## Taking the register
 
 1. **Attendance** → **Take attendance**.
-2. Pick the day: the arrows move a day at a time (they skip weekends), the date opens a calendar, **Today** comes back to today. A weekend day shows "Weekend: there is usually no attendance to take."
+2. Pick the day: the arrows move a day at a time (they skip weekends), the date opens a calendar, **Today** comes back to today. A weekend day shows "Weekend: there is usually no attendance to take.", and a day PRA is closed says so too: mark the register then only if classes are held.
 3. Tap a year group. Each chip shows how many are marked ("12/15") or a tick when all are. The last year group you used is remembered on that device.
 4. Tap **Present**, **Late** or **Absent** for each student. Each tap saves at once.
 5. Or mark the ones who are away, then press **Mark everyone else present**. It reads the day again first, so marks made on another phone in the meantime stay. If the day cannot be read (no connection), nobody is marked and a message says so.
@@ -116,7 +116,7 @@ From the student window: **Travel** → **Add a trip**, with the same boxes.
 
 ## The Home page card
 
-**Attendance today** on Home has one row per year group with its bar, "n/n students" and how many are absent, and a status: **Done**, **In progress** or **Not taken yet**. A homeroom year group is labelled as yours. The card's link and each row open **Attendance**. Office accounts see every year group; teachers see their own. The greeting band at the top also counts the classes still to register. At a weekend and on a day the academic calendar closes, the card says "No classes today." and the band leaves the count out (since 23 December 2026). A make-up day that is used shows as usual once the first student is marked in **Attendance**.
+**Attendance today** on Home has one row per year group with its bar, "n/n students" and how many are absent, and a status: **Done**, **In progress** or **Not taken yet**. A homeroom year group is labelled as yours. The card's link opens **Attendance**, and each row opens that year group's register. Office accounts see every year group; teachers see their own. The greeting band at the top also counts the classes still to register. At a weekend and on a day the academic calendar closes, the card is left out and the band says "No classes today" with the next class day (since 25 December 2026). On a make-up day the band says so, and the day's lessons and the registers stay on the page in case PRA is open; the classes to register are counted once the first student is marked.
 
 A trial student on a trial day counts in their year group's numbers, and a year group whose only student that day is on trial gets a row too. Above it, **Trial days and new students** lists who is on trial today and who starts later in your year groups (every year group for the office).
 
@@ -162,7 +162,7 @@ Teachers print their own year groups only.
 
 ## The schedule
 
-**Teaching** → **Schedule** is the 2026-2027 timetable.
+**Day to day** → **Schedule** is the 2026-2027 timetable.
 
 ### What it shows
 

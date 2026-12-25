@@ -66,6 +66,7 @@ function Week({ monday, events, onWeek }) {
   const take = useCallback((m) => { row.current = m; setSaved(m) }, [])
   const read = useCallback(async () => { const m = await getMenu({ monday }); return [m, m ? await menuJob(m.id) : null] }, [monday])
   const show = useCallback(([m, j]) => {
+    setError('') // read at last: the message of an earlier failed read goes
     // An answer that was on its way while a box was being saved is older than what is on screen.
     if (!row.current || !m || m.updated_at >= row.current.updated_at) take(m)
     setJob(j)
@@ -115,8 +116,11 @@ function Week({ monday, events, onWeek }) {
   const flushQuietly = () => flush().catch(() => null)
   const leaving = useEffectEvent(() => { if (Object.keys(typedNow.current).length) flushQuietly() })
   useEffect(() => {
+    // A save begun while the tab closes is usually cut off, so the browser asks first when something is not saved.
+    const ask = (e) => { if (Object.keys(typedNow.current).length) { leaving(); e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', ask)
     window.addEventListener('pagehide', leaving)
-    return () => { window.removeEventListener('pagehide', leaving); leaving() }
+    return () => { window.removeEventListener('beforeunload', ask); window.removeEventListener('pagehide', leaving); leaving() }
   }, [])
 
   const text = (l, meal, day) => typed[boxKey(l, meal, day)] ?? dishesToText(menu[l][meal][day])

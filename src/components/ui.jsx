@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Lock, Search, X, CloudCheck, Inbox } from 'lucide-react'
 import { fmt, parseMoney } from '../lib/money'
+import { lockScroll } from '../lib/scrollLock'
 
 export function Field({ label, children, className = '', hint, right }) {
   return (
@@ -82,7 +83,7 @@ export function Card({ title, children, className = '', actions, locked, subtitl
     <section className={`card p-5 ${locked ? 'bg-slate-50/70' : ''} ${className}`}>
       {(title || actions) && (
         <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             {title && <h2 className="flex items-center gap-2 text-base font-bold text-slate-800">{title}{locked && <Lock size={14} className="text-slate-400" />}</h2>}
             {subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}
           </div>
@@ -128,12 +129,11 @@ export function Modal({ open, onClose, title, subtitle, children, wide = false, 
     openModals.push(me)
     const onKey = (e) => { if (e.key === 'Escape' && openModals[openModals.length - 1] === me) close() }
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const letGo = lockScroll()
     return () => {
       window.removeEventListener('keydown', onKey)
       openModals.splice(openModals.indexOf(me), 1)
-      document.body.style.overflow = prev
+      letGo()
     }
   }, [open])
   if (!open) return null
@@ -191,17 +191,20 @@ export function SearchInput({ value, onChange, placeholder, className = '', ...r
 /** Button that opens a small list of actions: items = [{ label, icon: Icon, onClick, disabled, hint }] */
 export function Menu({ label, icon: ButtonIcon, items, align = 'right' }) {
   const [open, setOpen] = useState(false)
+  const box = useRef(null)
   useEffect(() => {
     if (!open) return
     const close = () => setOpen(false)
+    // A press anywhere outside closes it, another menu's button included, so two are never open at once.
+    const outside = (e) => { if (!box.current?.contains(e.target)) close() }
     const onKey = (e) => { if (e.key === 'Escape') close() }
-    window.addEventListener('click', close)
+    window.addEventListener('pointerdown', outside)
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('click', close); window.removeEventListener('keydown', onKey) }
+    return () => { window.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', onKey) }
   }, [open])
   return (
-    <div className="relative">
-      <button type="button" className="btn-secondary" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}>
+    <div ref={box} className="relative">
+      <button type="button" className="btn-secondary" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {ButtonIcon && <ButtonIcon size={16} />} {label}
       </button>
       {open && (

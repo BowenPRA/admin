@@ -1,3 +1,4 @@
+import { periodName } from './invoiceStatus'
 import { fmt, fmtDate } from './money'
 import { docTotals } from './pricing'
 import { REFUND_NOTE } from './invoicePdfLayout'
@@ -26,7 +27,7 @@ export function emailTemplate(inv, fees) {
   const total = docTotals(inv.doc).total
   const paid = Math.max(0, Number(inv.paid) || 0)
   const settled = paid > 0 && paid >= total
-  const period = inv.period_label
+  const period = periodName(inv.period_label, inv.inputs, inv.lang)
   const due = fmtDate(inv.due_date, inv.lang)
   const b = fees.bank
   const cash = !!inv.inputs?.cashOnly && !inv.doc.flags?.bank

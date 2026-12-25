@@ -74,7 +74,7 @@ export function ReportCheckNotes({ check, lang, className = '' }) {
   return (
     <div className={`space-y-0.5 text-xs ${className}`}>
       {check.overflow > 0 && <div className="font-semibold text-red-600">Too full, so the end is cut off (outlined in red): {list(check.tooFull)}.</div>}
-      {lang === 'vi' && check.untranslated > 0 && <div className="font-semibold text-amber-700">{check.untranslated} part{check.untranslated === 1 ? ' has' : 's have'} no Vietnamese yet and print in English (outlined in amber).</div>}
+      {lang === 'vi' && check.untranslated > 0 && <div className="font-semibold text-amber-700">{check.untranslated} part{check.untranslated === 1 ? ' has' : 's have'} no Vietnamese yet and {check.untranslated === 1 ? 'prints' : 'print'} in English (outlined in amber).</div>}
       {check.overflow === 0 && check.bodySize < check.usualBodySize && <div className="text-slate-500">Comments are set a little smaller than usual ({check.bodySize}pt instead of {check.usualBodySize}pt) to fit on one page.</div>}
       {check.overflow === 0 && check.shrunk > 0 && <div className="text-slate-500">Set in slightly smaller text to fit: {list(check.smaller)}.</div>}
     </div>

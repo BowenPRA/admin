@@ -162,7 +162,7 @@ export default function EnrollmentModal({ value: e, student, isSuper, onClose, o
     <Modal open wide onClose={onClose} title={e.student_name} subtitle={subtitle}
       footer={<>
         {isSuper && !reading && <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={() => run(() => onDelete(e))}><Trash2 size={16} /> {t('delete')}</button>}
-        <Link to={`/print/enrollment/${e.id}`} className="btn-secondary"><Printer size={16} /> {t('print')}</Link>
+        <Link to={`/print/enrollment/${e.id}`} target={reading ? '_blank' : undefined} className="btn-secondary"><Printer size={16} /> {t('print')}</Link>
         {!reading && place !== 'none' && <Link to={`/students?student=${e.student_id}`} className="btn-secondary">{t('enOpenStudent')}</Link>}
         {!(reading && e.checked_at) && (e.checked_at
           ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(() => onCheck(e, false))}><Undo2 size={16} /> {t('enUncheck')}</button>

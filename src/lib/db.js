@@ -599,6 +599,7 @@ export const db = {
   // off the list is saved with rule 'removed'.
   pickups: {
     list: () => A.list(TABLES.pickups),
+    forStudent: (id) => A.list(TABLES.pickups, { student_id: id }),
     add: (rows) => A.upsertMany(TABLES.pickups, rows), // one request: for brothers and sisters all are saved, or none
     patch: (id, fields) => A.patch(TABLES.pickups, id, fields),
     checks: () => A.list(TABLES.pickupChecks),

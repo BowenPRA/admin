@@ -102,15 +102,16 @@ const GroupHead = ({ g }) => <>{g.title} <span className="font-semibold text-sla
 export function StudentTable({ groups, sort, onSort, x, showStatus = false }) {
   const { t, lang } = useT()
   return (
+    <div className="roster">
     <table className="w-full table-fixed text-sm">
       <thead className="border-b border-slate-100">
         <tr>
           <Head col="name" sort={sort} onSort={onSort} className="pl-4">{t('student')}</Head>
-          <Head col="level" sort={sort} onSort={onSort} className="hidden w-32 sm:table-cell">{t('stClass')}</Head>
-          <Head col="age" sort={sort} onSort={onSort} className="hidden w-16 md:table-cell">{t('age')}</Head>
-          <th className="th hidden w-40 sm:table-cell">{t('stDates')}</th>
-          <Head col="family" sort={sort} onSort={onSort} className="hidden w-[20%] lg:table-cell">{t('family')}</Head>
-          <th className="th w-24 sm:w-36"><span className="sr-only">{t('stStepsPart')}</span></th>
+          <Head col="level" sort={sort} onSort={onSort} className="hidden w-28 sm:table-cell">{t('stClass')}</Head>
+          <Head col="age" sort={sort} onSort={onSort} className="hidden w-14 md:table-cell">{t('age')}</Head>
+          <th className="th hidden w-36 sm:table-cell">{t('stDates')}</th>
+          <Head col="family" sort={sort} onSort={onSort} className="roster-family hidden w-[20%] lg:table-cell">{t('family')}</Head>
+          <th className="th w-24 sm:w-28 xl:w-36"><span className="sr-only">{t('stStepsPart')}</span></th>
           {x.canEdit && <th className="w-11"><span className="sr-only">{t('mealsCol')}</span></th>}
         </tr>
       </thead>
@@ -120,7 +121,7 @@ export function StudentTable({ groups, sort, onSort, x, showStatus = false }) {
           {g.title && (
             <tr className="bg-slate-50/70">
               <th scope="rowgroup" className="whitespace-nowrap px-4 py-1.5 text-left text-xs font-bold text-pra-navy"><GroupHead g={g} /></th>
-              {['sm', 'md', 'sm', 'lg'].map((at, i) => <td key={i} className={{ sm: 'hidden sm:table-cell', md: 'hidden md:table-cell', lg: 'hidden lg:table-cell' }[at]} />)}
+              {['sm', 'md', 'sm', 'lg'].map((at, i) => <td key={i} className={{ sm: 'hidden sm:table-cell', md: 'hidden md:table-cell', lg: 'roster-family hidden lg:table-cell' }[at]} />)}
               <td />{x.canEdit && <td />}
             </tr>
           )}
@@ -149,13 +150,13 @@ export function StudentTable({ groups, sort, onSort, x, showStatus = false }) {
                   </div>
                 </td>
                 <td className="hidden py-2 pr-3 sm:table-cell">
-                  <span className="block truncate">{s.level || '—'}</span>
+                  <span className="block">{s.level || '—'}</span>
                   {s.class_group && s.class_group !== s.level && <span className="block truncate text-xs text-slate-500">{s.class_group}</span>}
                   {program !== 'regular' && <span className="block truncate text-xs text-slate-500" title={info?.fromDates ? programReason(info, lang) : undefined}>{programWords(program, lang)}</span>}
                 </td>
                 <td className="hidden py-2 pr-3 tabular-nums md:table-cell">{age ?? '—'}</td>
                 <td className="hidden py-2 pr-3 sm:table-cell"><WhenText s={s} today={x.today} showStatus={showStatus} /></td>
-                <td className="hidden py-2 pr-3 lg:table-cell">
+                <td className="roster-family hidden py-2 pr-3 lg:table-cell">
                   {fam ? (x.canEdit
                     ? <button type="button" className="block max-w-full truncate rounded text-left hover:text-pra-blue hover:underline focus-visible:ring-2 focus-visible:ring-pra-sky" title={`${fam.name} · ${t('stOpenFamily')}`} onClick={(e) => { e.stopPropagation(); x.onFamily(fam) }}>{fam.name}</button>
                     : <span className="block truncate" title={fam.name}>{fam.name}</span>)
@@ -169,6 +170,7 @@ export function StudentTable({ groups, sort, onSort, x, showStatus = false }) {
         </tbody>
       ))}
     </table>
+    </div>
   )
 }
 

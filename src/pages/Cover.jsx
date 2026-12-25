@@ -13,6 +13,7 @@ import {
 } from '../lib/cover'
 import { useW, today, addDays, longDay, shortDay, staffName, isAway, markPatch, timeValue, STAFF_STATUSES, staffTablesMissing, staffError, SETUP_FILE } from '../lib/staffLog'
 import { Card, Empty, Field, Modal, PageHeader, Spinner, TextInput } from '../components/ui'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
 
 // Cover for an absent teacher. Pick the day and who is away: their lessons,
 // homeroom and duties that day come from the Schedule, and each one gets
@@ -74,6 +75,7 @@ export default function Cover() {
   // lose the changes on another, and so that each cover knows who has just been chosen on the others.
   const [edits, setEdits] = useState({})
   const setEdit = (k, c) => setEdits((all) => { const next = { ...all }; const v = typeof c === 'function' ? c(all[k]) : c; if (v) next[k] = v; else delete next[k]; return next })
+  useLeaveGuard(drafts.length > 0 || Object.keys(edits).length > 0, L('Some cover here is not saved. Leave this page and lose it?', 'Có lịch dạy thay chưa lưu. Rời trang này và bỏ các thay đổi?'))
   const [picking, setPicking] = useState(false)
   const absentParam = params.get('absent') || ''
   const [handled, setHandled] = useState('')
@@ -102,8 +104,9 @@ export default function Cover() {
   const missing = loaded.error && staffTablesMissing(loaded.error)
   const toast = useToast()
   // What is copied and printed is what was saved.
+  const dayUnsaved = dayCovers.some((c) => !c.id || edits[keyOf(c)])
   const unsaved = () => {
-    if (!dayCovers.some((c) => !c.id || edits[keyOf(c)])) return false
+    if (!dayUnsaved) return false
     toast.error(L('Save the changes first: they are not in the copy or on the printout yet.', 'Hãy lưu thay đổi trước: bản sao chép và bản in chưa có những thay đổi này.'))
     return true
   }
@@ -163,7 +166,7 @@ export default function Cover() {
               <span className="ml-1 font-bold text-slate-800">{longDay(date, lang)}</span>
               <div className="flex-1" />
               {ofDate.length > 0 && <button type="button" className="btn-secondary" onClick={copy}><Copy size={15} /> {L('Copy for email', 'Sao chép để gửi email')}</button>}
-              {ofDate.length > 0 && <Link to={`/print/cover?date=${date}`} className="btn-secondary" onClick={(e) => { if (unsaved()) e.preventDefault() }}><Printer size={15} /> {L('Print', 'In')}</Link>}
+              {ofDate.length > 0 && <Link to={`/print/cover?date=${date}`} className="btn-secondary" data-asks-itself={dayUnsaved ? '' : undefined} onClick={(e) => { if (unsaved()) e.preventDefault() }}><Printer size={15} /> {L('Print', 'In')}</Link>}
             </div>
 
             {dayIndexOf(date) < 0 && <p className="text-sm text-slate-500">{L('A weekend day: nothing on the Schedule.', 'Cuối tuần: thời khóa biểu không có tiết nào.')}</p>}

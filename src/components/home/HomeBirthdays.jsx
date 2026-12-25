@@ -50,11 +50,10 @@ export default function HomeBirthdays({ homerooms }) {
 
   return (
     <section className="card p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex items-center gap-2">
         <span className="flex h-8 w-8 flex-none items-center justify-center rounded-xl bg-pink-100 text-pink-700"><Cake size={17} /></span>
-        <h2 className="text-base font-bold text-slate-800">{t('bdHomeTitle', { month: monthWords(month, lang) })}</h2>
-        <span className="mr-auto text-sm text-slate-500">{groups.join(', ')}</span>
-        <Link to="/birthdays" className="btn-ghost !py-1.5 text-xs">{t('bdAll')} <ArrowRight size={14} /></Link>
+        <h2 className="mr-auto min-w-0 text-base font-bold leading-snug text-slate-800">{t('bdHomeTitle', { month: monthWords(month, lang) })} <span className="text-sm font-normal text-slate-500">{groups.join(', ')}</span></h2>
+        <Link to="/birthdays" className="btn-ghost flex-none !px-2.5 !py-1.5 text-xs">{t('bdAll')} <ArrowRight size={14} /></Link>
       </div>
       {now.length ? list(now) : <p className="text-sm text-slate-500">{t('bdNoneMonth')}{first && ` ${t('bdNextIs', { name: first.s.nickname || first.s.full_name, date: dayWords(first.date, lang) })}`}</p>}
       {showNext && <><h3 className="mb-2 mt-4 text-xs font-semibold text-slate-500">{monthWords(next, lang)}</h3>{list(later)}</>}

@@ -41,14 +41,16 @@ export function finishingThisQuarter(students, calendar, today = localToday()) {
   return { quarter: q, students: list }
 }
 
+const datesOf = (calendar) => (calendar?.closed || calendar?.makeup ? calendar
+  : !calendar?.schoolYear || calendar.schoolYear === DEFAULT_CALENDAR.schoolYear ? DEFAULT_CALENDAR : {})
+
 /**
  * The weekdays without classes, as a Set of 'YYYY-MM-DD': the calendar's closed days and
  * its make-up days. A calendar saved in Settings before these lists existed (3 November
  * 2026) has neither, so it borrows DEFAULT_CALENDAR's when it is for the same school year.
  */
 export function noClassDays(calendar) {
-  const own = calendar?.closed || calendar?.makeup
-  const cal = own ? calendar : !calendar?.schoolYear || calendar.schoolYear === DEFAULT_CALENDAR.schoolYear ? DEFAULT_CALENDAR : {}
+  const cal = datesOf(calendar)
   const out = new Set(cal.makeup || [])
   for (const r of cal.closed || []) {
     const [a, b = a] = [].concat(r)
@@ -69,6 +71,21 @@ export function classDaysBetween(calendar, from, to, off = noClassDays(calendar)
 
 /** Whether PRA has classes on this day: a weekday the academic calendar does not close. A make-up day is not one until it is used. */
 export const isClassDay = (calendar, date) => classDaysBetween(calendar, date, date) > 0
+
+/** A make-up day of the calendar: PRA may or may not be open, and no list says which until somebody is marked. */
+export const isMakeupDay = (calendar, date) => (datesOf(calendar).makeup || []).includes(date)
+
+/** The first class day after `date`, or '' when the calendar has none left (the next year is not in yet). */
+export function nextClassDay(calendar, date) {
+  const off = noClassDays(calendar)
+  const d = new Date(`${date}T00:00:00`)
+  for (let i = 0; i < 120; i++) {
+    d.setDate(d.getDate() + 1)
+    if (calendar?.lastDay && isoOf(d) > calendar.lastDay) return ''
+    if (d.getDay() !== 0 && d.getDay() !== 6 && !off.has(isoOf(d))) return isoOf(d)
+  }
+  return ''
+}
 
 /**
  * The share of a period's class days a student must be on the roll for to get its progress

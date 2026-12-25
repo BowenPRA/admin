@@ -67,23 +67,27 @@ Every login carries a role. The role decides which pages and buttons the app sho
 
 ## The menu
 
-Every page you can open is listed in the menu down the left side of the screen, under a few headings. The page you are on is shaded blue. (Until 20 October 2026 the pages sat in a row of tabs along the top, with a second row for each group.)
+Every page you can open is listed in the menu down the left side of the screen, under a few headings. The page you are on is shaded blue. (Until 20 October 2026 the pages sat in a row of tabs along the top. The groups below date from 25 December 2026: no page changed its name or its address, some moved to another heading.)
 
 | Heading | Pages | Who sees it |
 |---|---|---|
-| None, at the top | **Home**, **Students**, **Attendance**, **Trial calendar**, **Birthdays**, **ECAs**, **To-Do** | Everyone; ECAs for office accounts and for teachers who run an ECA this term; Incidents for everyone on staff; To-Do for office accounts only |
-| **Teaching** | Reports, Schedule, Assessments; for teachers also Newsletter | Everyone |
-| **Office** | Invoices, Leads, Enrollments | Office accounts |
-| **Outreach** | Photos, Newsletter, Weekly menu, Website | Office accounts |
-| **Setup**, at the foot | Settings, Signatures, Teachers (Super Admin and Head Teacher only), Handbook | Office accounts; Signatures for everyone on the Teachers page too |
+| None, at the top | **Home**, **Students**, **Attendance**, **To-Do** | Everyone; To-Do for office accounts only |
+| **Day to day** | Schedule, Cover, Authorized pickups, ECAs, Birthdays; for teachers also Trial calendar | Everyone; Authorized pickups for office accounts; ECAs for office accounts and for teachers who run an ECA this term |
+| **Teaching** | Reports, Lessons, Assessments; for teachers also Newsletter | Everyone; Lessons for the people in its pilot |
+| **Admissions** | Leads, Enrollments, Trial calendar | Office accounts |
+| **Office** | Invoices, Staff log, Emails | Office accounts |
+| **Outreach** | Newsletter, Weekly menu, Photos, Website | Office accounts |
+| **Setup**, at the foot | Settings, Teachers (Super Admin and Head Teacher only), Signatures, Handbook | Office accounts; Signatures for everyone on the Teachers page too |
 
+- **Click a heading to fold its pages away**, and again to bring them back. Each computer or phone remembers what you folded. For office accounts Setup starts folded. A folded group still shows the page you are on, and quick find opens any page, folded or not. In the narrow menu, click the line between two groups; three dots mean a folded group.
 - The box above the pages, **Find a student…**, opens quick find: see [Finding a student quickly](#/handbook/the-current?s=finding-a-student-quickly).
-- A heading with no page you may open is left out. A teacher sees no Office or Outreach, and under Setup only Signatures.
+- A heading with no page you may open is left out. A teacher sees no Admissions, Office or Outreach, and under Setup only Signatures.
 - Under the pages come the **English | Tiếng Việt** switch and your name, which opens your own menu.
 - On a laptop, the small round arrow button on the edge of the menu, beside the logo, makes the menu narrow: icons only, and each page's name shows when you point at its icon. The same button makes it wide again. Each computer remembers the choice. On a screen under 1,100 pixels wide the menu starts narrow.
 - On a phone or a tablet the menu is hidden. Tap the three lines at the top left to open it. It closes when you pick a page, tap outside it, or press the cross.
-- On a short screen the menu scrolls, and it scrolls itself to the page you are on.
+- On a short screen the menu scrolls, and it scrolls itself to the page you are on. A soft shadow at its foot means there are more pages below.
 - From 8:00 to 9:00 on a class day, **Attendance** glows amber with "by 8:45" beside it, as a reminder of the morning register. [Attendance and the schedule](#/handbook/attendance?s=taking-the-register) has the detail.
+- **Unsaved work asks first.** When something you typed is not saved yet and you follow a link, open something with quick find or log out, a question asks whether to leave it behind. This holds for an invoice (a new one too), Settings, the wording under Emails, Schedule, Cover, Report settings and Upper Secondary, and for the newsletter when a save has failed. A window with boxes to fill in (a lead, a family, a teacher, an ECA, a payment, an incident) asks too when you click beside it, press Escape or use the cross; **Cancel** closes it at once. Only the browser's own Back button cannot be stopped; on Upper Secondary it saves the comments.
 - The browser tab shows the name of the page you are on, for example "Invoices · The Current".
 - A red band at the top of the page reading "Could not load data." with an error after it means the app could not read the database. Reload the page. If it stays, copy the whole message and give it to Claude.
 
@@ -108,14 +112,14 @@ Since 23 December 2026 one box finds any student from any page.
 
 - **What it is for:** a first look at the day. It is **Home** at the top of the menu; clicking the logo opens it too.
 - **Office accounts see**, from the top (laid out again on 23 December 2026):
-  - A greeting band with today's facts: classes still to register, report parts left this quarter, who is on trial or traveling today, and the ECAs meeting today (or, in the week before a term, the day ECAs start).
-  - **Waiting for someone**: one line for each thing that needs a person, with its number, and a click opens the place to do it. Enrollment forms to check, trial emails to send, leads to follow up (and how many are new), messages from the website, new students with steps left on their checklist, newsletters to approve, To-Do tasks for you, late or to check, and students finishing this quarter. "Emails not going out" shows in red when the admin@ mailer has stopped. A line with nothing waiting is left out. If a list could not be read, the card names it.
-  - **Go to**: Take attendance, New invoice, Students and Progress reports.
-  - **Today** if you are on the Schedule.
+  - A greeting band with today's facts: classes still to register (or "No classes today" and the next class day, at a weekend or when PRA is closed), report parts left this quarter, who is on trial or traveling today, and the ECAs meeting today (or, in the week before a term, the day ECAs start). Click a fact to open its page.
+  - Four buttons for the pages opened most: Take attendance, New invoice, Students and Progress reports.
+  - **Waiting for someone**: one line for each thing that needs a person, with its number, and a click opens the place to do it. Enrollment forms to check, invoices past their due date (the line opens them on [Invoices](#/invoices)), trial emails to send, leads to follow up (and how many are new), messages from the website, new students with steps left on their checklist, students with nobody but their parents named to collect them (see [Authorized pickups](#/pickups)), newsletters to approve, To-Do tasks for you, late or to check, lessons (questions for you, ready to check, to build; for the people in the Lessons pilot), and students finishing this quarter. "Emails not going out" shows in red when the admin@ mailer has stopped. A line with nothing waiting is left out. If a list could not be read, the card names it.
+  - **Today** if you are on the Schedule. With no classes today it is **Next class day**, with that day's lessons.
   - **Trial days and new students**, a day at a time. Trials that are over and wait for an answer come first, with **Set to Enrolled** and **Didn't join**. Today and the next day are open; later days are one line each with the names, and a click opens them. Each child has a photo, class, how long the trial is, the time or note, any allergy in red, and **Write the email** once for each family (amber when it is due).
-  - **Attendance today** with one row per class (Done, In progress, Not taken yet), or "No classes today." at a weekend or on a closed day; **Your reports**; the Invoiced, Collected and Outstanding totals in VND (void invoices left out); and the most recent invoices.
+  - **Attendance today** with one row per class (Done, In progress, Not taken yet), a click on a class opening its register; it is left out at a weekend or on a closed day; **Your reports**; the Invoiced, Collected and Outstanding totals in VND (void invoices left out); and the most recent invoices.
   - The super admin also sees one amber line when a backup failed or is too old (see [Backups](#/handbook/behind?s=backups)).
-- **Teachers see:** the greeting band (with their own ECA when it meets today), Today's lessons, trial days and new students for their classes (the next day is open when it is within a week), Attendance today for their classes, Your reports, and **Your classes** (each year group with its learning areas and what each still needs).
+- **Teachers see:** the greeting band (with their own ECA when it meets today), Today's lessons (the next class day's when there are no classes today), Attendance today for their classes, trial days and new students for their classes (the next day is open when it is within a week), Your reports, and **Your classes** (each year group with its learning areas and what each still needs).
 
 ### Students
 
@@ -134,7 +138,7 @@ Since 23 December 2026 one box finds any student from any page.
 
 ### Birthdays
 
-- **What it is for:** whose birthday is coming up. It is **Birthdays** in the menu, under Trial calendar ([open it](#/birthdays)).
+- **What it is for:** whose birthday is coming up. It is **Birthdays** in the menu, under **Day to day** ([open it](#/birthdays)).
 - **Who uses it:** everyone on staff. A homeroom teacher starts on their homeroom class, another teacher on the classes they teach, the office on everyone; the list at the top right changes it.
 - **Coming up** shows today, the next seven days, the rest of the month and the two months after. The months beside it, each with its number of birthdays, show one whole month, with the ones that have been faded.
 - Each line says the day, the age the child turns and whether there are classes that day. Click a child to open their record.
@@ -144,7 +148,7 @@ Since 23 December 2026 one box finds any student from any page.
 
 ### Authorized pickups
 
-- **What it is for:** who may collect each enrolled student, and who must not. It is **Authorized pickups** in the menu, under Birthdays ([open it](#/pickups)).
+- **What it is for:** who may collect each enrolled student, and who must not. It is **Authorized pickups** in the menu, under **Day to day** ([open it](#/pickups)).
 - **Who uses it:** office accounts only, like the emergency contacts.
 - **Main things you do:** find a child or a person by name, phone or class; **Add person**; change a person with the pencil; press **Family confirmed today** once the family has said the list is complete and right.
 - A person who must not collect a child is in red at the top of the child's card.
@@ -185,7 +189,7 @@ Under **Teaching**.
 
 ### Schedule
 
-Under **Teaching**.
+Under **Day to day**.
 
 - **What it is for:** the 2026-2027 timetable: each class's week with its homeroom teacher and room, each teacher's week, and the duty roster.
 - **Main things you do:** read it by **Classes**, **Teachers**, **Rooms** or **Duty**; **Print** it; book a room for a date. Office accounts can **Edit** it and **Save**. **Built-in schedule** puts back the timetable that ships with the app.
@@ -207,7 +211,7 @@ Under **Teaching**.
 Under **Outreach** for office accounts, under **Teaching** for teachers.
 
 - **What it is for:** writing the two weekly newsletters, The Palm River Post (to all parents and all staff) and the Early Years newsletter (to Early Years parents and all staff), which go out from admin@ on Fridays at 16:30.
-- **Main things you do:** **New issue** for a Friday; write the sections in English, then the Vietnamese; preview it as the website page, the email and the PDF; then **Publish or schedule…**.
+- **Main things you do:** **New issue** for a Friday (the page offers the next Friday of a week with classes, so after the winter break it is the first Friday back); write the sections in English, then the Vietnamese; preview it as the website page, the email and the PDF; then **Publish or schedule…**.
   - **Schedule…** picks a day and time (it starts at the issue's Friday, 16:30). Seth or Bowen approves it; when one of them schedules it, that is the approval. Ten minutes before the time the page goes on pra.edu.vn, and at the time the mailer in admin@ emails it to the edition's parent group and allstaff@, with both PDFs. While it waits, the issue shows **Waiting for approval** or **Goes Fri …, 16:30**.
   - While a schedule waits, the issue cannot be deleted, and **Take off the website** and **Save the email in Gmail** are hidden: the email would go anyway, without its page, photos or PDFs. Press **Cancel the schedule** first (under the **Goes …** button). Taking an issue off the website also breaks the photos and PDF links in emails already sent with it; the confirm box says so.
   - **Publish now** works as before: the page goes up at once and the email is saved in admin@'s Gmail Drafts for a person to send.
@@ -259,7 +263,7 @@ Under **Office**.
 
 ### Leads
 
-Under **Office**.
+Under **Admissions**.
 
 - **What it is for:** every family who has asked about joining, one row per family, from first contact to enrolled or lost. It replaced the Inquiries Tracker spreadsheet on 30 September 2026.
 - **Main things you do:** read the "From the website" panel at the top and mark messages done (each message shows whether its thank-you and the office alert went; **Emails** on the panel opens the wording and the outbox); change a family's stage; set the next step, who has it and a follow-up date; **Make the student records** when a family agrees; **Archive** families that have gone quiet; **Print summary**; **Add family**.
@@ -269,7 +273,7 @@ Under **Office**.
 
 ### Enrollments
 
-Under **Office**.
+Under **Admissions**.
 
 - **What it is for:** the enrollment forms parents send from https://pra.edu.vn/admissions/enroll/. Each form arrives by itself and adds the child as a pending student, or links to an existing one.
 - **Main things you do:** press **Review** on a family: what they wrote stands beside what the records will say, and one button adds the students, saves the changes and marks the forms checked (see [Reviewing the forms of a family](#/handbook/students?s=reviewing-the-forms-of-a-family)). Click a child's name to read the whole form, including the documents and ID details. A family that still needs a student record is first on the page and has a card on the office's Home.

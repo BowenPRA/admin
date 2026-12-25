@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useToast } from '../../lib/toast'
 import { Link } from 'react-router-dom'
 import { Plus, Trash2, ArrowUp, ArrowDown, Save, RotateCcw, ArrowLeft } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
@@ -9,6 +10,7 @@ import { TITLE_FIELDS, GLOBAL_TITLE_FIELDS, reportStrings, reportTitle } from '.
 import { LEVELS as YEAR_GROUPS, PROGRAMS } from '../../lib/fees'
 import { ICONS } from '../../components/report/icons'
 import { Card, Field, TextInput, TextArea, Select, Checkbox, Empty, Spinner } from '../../components/ui'
+import { useLeaveGuard } from '../../lib/useLeaveGuard'
 
 const clone = (x) => JSON.parse(JSON.stringify(x))
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
@@ -23,8 +25,11 @@ export default function ReportSettings() {
 }
 
 function SettingsForm({ initial }) {
+  const toast = useToast()
   const { refresh } = useData()
   const [s, setS] = useState(() => clone(initial))
+  const [kept, setKept] = useState(() => JSON.stringify(initial)) // as saved, to know what is not
+  useLeaveGuard(JSON.stringify(s) !== kept, 'Some report settings are not saved. Leave this page and lose them?')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
@@ -35,7 +40,7 @@ function SettingsForm({ initial }) {
   const add = (path, item) => set(path, [...arr(path), item])
   const save = async () => {
     setBusy(true)
-    try { await db.setReportSettings(s); await refresh(); setMsg('Saved.'); setTimeout(() => setMsg(''), 3000) } catch (e) { alert(e.message) } finally { setBusy(false) }
+    try { await db.setReportSettings(s); setKept(JSON.stringify(s)); await refresh(); setMsg('Saved.'); setTimeout(() => setMsg(''), 3000) } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   const reset = () => { if (confirm('Reset every report setting to the built-in defaults? Nothing is saved until you press Save.')) setS(clone(DEFAULT_REPORT_SETTINGS)) }
   const iconOpts = Object.keys(ICONS).map((k) => ({ value: k, label: k }))

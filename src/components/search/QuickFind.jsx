@@ -13,6 +13,8 @@ import { stageOf } from '../../lib/leads'
 import { fmt } from '../../lib/money'
 import { bareNumber, buildIndex, phonesIn, quickFind, recentStudents, rememberStudent, standing } from '../../lib/quickFind'
 import { Avatar, ReportStatusChip, StatusChip } from '../ui'
+import { lockScroll } from '../../lib/scrollLock'
+import { periodText } from '../../lib/invoiceStatus'
 
 // Quick find (Ctrl+K, or the box at the top of the menu): type part of a name, an ID, a parent's name,
 // address or number, or the name of a page. The rules of what matches are in lib/quickFind.js.
@@ -85,7 +87,7 @@ function Action({ icon: Icon, children, ...rest }) {
 
 /** The highlighted student: who it is, and the things people open next. */
 function StudentPane({ s, office, forms, go }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const toast = useToast()
   const { students, families } = useData()
   const [open, setOpen] = useState('') // '' | 'reports' | 'invoices'
@@ -118,7 +120,7 @@ function StudentPane({ s, office, forms, go }) {
               <button key={x.id} type="button" onClick={() => go(`/${kind}/${x.id}`)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-white">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-slate-700">{kind === 'reports' ? x.period_label : x.number}</span>
-                  <span className="block truncate text-slate-500">{kind === 'reports' ? x.school_year : `${x.period_label || ''} · ${fmt(x.total)}`}</span>
+                  <span className="block truncate text-slate-500">{kind === 'reports' ? x.school_year : [periodText(x, lang), fmt(x.total)].filter(Boolean).join(' · ')}</span>
                 </span>
                 {kind === 'reports' ? <ReportStatusChip status={x.status} /> : <StatusChip status={x.status} t={t} />}
               </button>
@@ -175,9 +177,7 @@ export default function QuickFind({ pages, onClose, onGo }) {
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) opener.current = document.activeElement
     input.current?.focus()
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = overflow }
+    return lockScroll()
   }, [])
   // Leads and enrollment forms are read when the box opens, not with every page.
   useEffect(() => {

@@ -82,10 +82,10 @@ export default function TrialDays({ students, groups = null, office = false, mai
 
   return (
     <section id="home-trials" className="card scroll-mt-20 overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 px-4 py-3.5 sm:px-5">
+      <div className="flex items-center gap-2 px-4 py-3.5 sm:px-5">
         <span className="flex h-8 w-8 flex-none items-center justify-center rounded-xl bg-teal-100 text-teal-700"><Footprints size={17} /></span>
-        <h2 className="mr-auto text-base font-bold text-slate-800">{t('hmTrialsTitle')}</h2>
-        <Link to="/trials" className="btn-ghost !py-1.5 text-xs">{t('tcCalendarLink')} <ArrowRight size={14} /></Link>
+        <h2 className="mr-auto min-w-0 text-base font-bold leading-snug text-slate-800">{t('hmTrialsTitle')}</h2>
+        <Link to="/trials" className="btn-ghost flex-none !px-2.5 !py-1.5 text-xs">{t('tcCalendarLink')} <ArrowRight size={14} /></Link>
         <Link to={office ? '/students?trial=1' : '/attendance'} className="btn-ghost !hidden !py-1.5 text-xs sm:!inline-flex">{office ? t('students') : t('takeAttendance')} <ArrowRight size={14} /></Link>
       </div>
       {days.map((d) => {

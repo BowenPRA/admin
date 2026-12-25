@@ -17,6 +17,7 @@ import RequestForm from '../components/lessons/RequestForm'
 import RequestView from '../components/lessons/RequestView'
 import ClassProfileModal from '../components/lessons/ClassProfileModal'
 import StudentLogins from '../components/learn/StudentLogins'
+import useOnReturn from '../components/leads/useOnReturn'
 
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 const SUBJECT_LOOK = {
@@ -116,6 +117,9 @@ function GroupHeading({ status, n, office }) {
 // Lessons: teachers ask for a lesson (slides for class) or a game for one of their classes,
 // from the book pages and their own words. Teachers see their classes and
 // their own requests; office accounts and head teachers also see the queue.
+// Null when a list could not be read; empty when its table is not there yet.
+const notRead = (e) => (/does not exist|schema cache|PGRST205|Could not find/i.test(e?.message || '') ? [] : null)
+
 export default function Lessons() {
   const { L, lang } = useL()
   const toast = useToast()
@@ -144,7 +148,7 @@ export default function Lessons() {
     // Offline preview only: made-up requests and part of the catalogue (never loaded live).
     const seed = dbMode === 'local' ? import('../lib/lessonsSeed').then((m) => m.seedLessonsOffline()) : Promise.resolve()
     seed.catch((e) => console.warn('Lessons seed:', e.message))
-      .then(() => Promise.all([db.lessons.list(), db.lessons.sources.list().catch(() => []), db.lessons.profiles.list().catch(() => [])]))
+      .then(() => Promise.all([db.lessons.list(), db.lessons.sources.list().catch(notRead), db.lessons.profiles.list().catch(notRead)]))
       .then(([rows, sources, profiles]) => on && setState({ rows, sources, profiles, error: '' }))
       .catch((e) => on && setState({ rows: [], sources: [], profiles: [], error: lessonsError(e) }))
     return () => { on = false }
@@ -153,6 +157,9 @@ export default function Lessons() {
   const sources = state?.sources || []
   const profiles = state?.profiles || []
   const put = (row) => setState((st) => ({ ...st, rows: st.rows.some((x) => x.id === row.id) ? st.rows.map((x) => (x.id === row.id ? row : x)) : [...st.rows, row] }))
+  // Never opened empty after a failed read: saving it would replace what a colleague wrote.
+  const openProfile = (k) => { if (state?.profiles) setProfileFor(k); else toast.error(L('What is known about the classes could not be read. Reload the page first.', 'Không đọc được thông tin các lớp. Hãy tải lại trang trước.')) }
+  useOnReturn(() => { if (!form) db.lessons.list().then((list) => setState((st) => (st && !st.error ? { ...st, rows: list } : st))).catch(() => {}) })
   const profileOf = (k) => profiles.find((p) => p.class_key === k) || null
 
   const isMine = (x) => [x.teacher_email, x.created_by].map((e) => String(e || '').toLowerCase()).includes(myEmail)
@@ -284,6 +291,7 @@ export default function Lessons() {
         <button type="button" className="btn-primary" disabled={!!state.error} onClick={() => newFor(view === 'classes' ? (mine.filter((x) => formClasses.includes(x.class_key)).sort(byNewest)[0]?.class_key || cardClasses[0] || classes[0]) : '')}><Plus size={16} /> {L('New request', 'Yêu cầu mới')}</button>
       </PageHeader>
 
+      {!state.error && !state.sources && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{L('The list of books could not be read, so a request would show none.', 'Không đọc được danh sách sách, nên yêu cầu mới sẽ không hiện sách nào.')} <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>{L('Reload', 'Tải lại')}</button></div>}
       {state.error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</div>}
 
       {manager && classes.length > 0 && (
@@ -309,7 +317,7 @@ export default function Lessons() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {cardClasses.map((k) => (
               <ClassCard key={k} classKey={k} rows={mine.filter((x) => x.class_key === k)} profile={profileOf(k)} sources={sources}
-                onNew={() => newFor(k, true)} onNext={() => nextFor(k)} onProfile={() => setProfileFor(k)} onOpen={(x) => setOpenId(x.id)} onLogins={() => setLoginsFor({ classKey: k })} />
+                onNew={() => newFor(k, true)} onNext={() => nextFor(k)} onProfile={() => openProfile(k)} onOpen={(x) => setOpenId(x.id)} onLogins={() => setLoginsFor({ classKey: k })} />
             ))}
           </div>
           {quietClasses.length > 0 && (
@@ -322,7 +330,7 @@ export default function Lessons() {
                     <li key={k} className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-2.5">
                       <span className={`flex h-8 w-8 flex-none items-center justify-center rounded-lg ${lookOf(k).tone}`}><Icon size={16} /></span>
                       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-slate-800">{className(k, lang)}</span>
-                      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setProfileFor(k)} title={L('About this class', 'Về lớp này')}><Users size={14} /></button>
+                      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => openProfile(k)} title={L('About this class', 'Về lớp này')}><Users size={14} /></button>
                       <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={() => newFor(k, true)}><Plus size={13} /> {L('New request', 'Yêu cầu mới')}</button>
                     </li>
                   )
@@ -388,7 +396,7 @@ export default function Lessons() {
           onClose={closeView} onEdit={() => { setFormLocked(true); setForm(shown) }}
           onStatus={(s) => changeStatus(shown, s)} onNote={(text, kind) => addNote(shown, text, kind)}
           onOutputs={(o, before) => saveOutputs(shown, o, before)} onDelete={remove}
-          onProfile={() => setProfileFor(shown.class_key)} />
+          onProfile={() => openProfile(shown.class_key)} />
       )}
       {form && (
         <RequestForm key={form.id || 'new'} value={form} classes={formClasses} teachers={teachers} sources={sources} profiles={profiles} me={me} manager={manager} classLocked={formLocked}

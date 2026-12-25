@@ -4,6 +4,7 @@ import { db } from '../lib/db'
 import { useAuth } from '../lib/AuthContext'
 import FolderExportCard from '../components/FolderExportCard'
 import { useT } from '../lib/i18n'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
 import { useData } from '../lib/DataContext'
 import { DEFAULT_FEES, DEFAULT_CALENDAR, LEVELS, totalSchoolDays } from '../lib/fees'
 import { Card, Field, TextInput, NumberInput, MoneyInput, Spinner } from '../components/ui'
@@ -34,6 +35,7 @@ function SettingsForm({ data }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [failed, setFailed] = useState(false)
+  useLeaveGuard(JSON.stringify([fees, cal]) !== JSON.stringify([start.fees, start.calendar]), t('leaveUnsaved'))
   const fail = (e) => { setFailed(true); setMsg(e.message || String(e)) }
 
   const M = (label, path) => <Field label={label}><MoneyInput value={getPath(fees, path)} onChange={(v) => setFees(setPath(fees, path, v))} /></Field>
@@ -49,6 +51,7 @@ function SettingsForm({ data }) {
       if (changed(fees, start.fees)) await db.setFees(fees)
       if (changed(c, start.calendar)) await db.setCalendar(c)
       setStart(structuredClone({ fees, calendar: c }))
+      setCal((cur) => (cur === cal ? c : cur)) // a cleared box was saved as 0, so it shows 0
       await data.refresh(); setMsg(t('saved'))
     } catch (e) { fail(e) } finally { setBusy(false) }
   }

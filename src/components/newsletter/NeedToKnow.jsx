@@ -67,7 +67,7 @@ function Dates({ part, issue, edit, disabled, L, lang }) {
               <select className="input !w-auto !py-1 text-xs" value={it.tag || ''} disabled={disabled} onChange={(e) => set(it, { tag: e.target.value })} aria-label={L('Kind', 'Loại')}>
                 <option value="">{L('No tag', 'Không nhãn')}</option><option value="event">{L('Event', 'Sự kiện')}</option><option value="off">{L('No classes', 'Nghỉ học')}</option><option value="fees">{L('Fees', 'Học phí')}</option>
               </select>
-              {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['items', it.id], null, true], { now: true })} aria-label={L('Remove', 'Xoá')}><X size={15} /></button>}
+              {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['items', it.id], null, true], { now: true })} aria-label={L('Remove', 'Xóa')}><X size={15} /></button>}
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input className="input !py-1.5" value={it.en || ''} disabled={disabled} placeholder={L('What is happening', 'Sự kiện gì')} onChange={(e) => set(it, { en: e.target.value })} />
@@ -107,7 +107,7 @@ function Reminders({ part, edit, disabled, L }) {
           <li key={it.id} className="space-y-1 rounded-lg border border-slate-200 bg-white p-2">
             <div className="flex items-start gap-2">
               <input className="input !py-1.5" value={it.en || ''} disabled={disabled} placeholder={L('e.g. Friday: Water Play. Pack a change of clothes.', 'VD: Thứ Sáu: Chơi nước. Mang theo quần áo thay.')} onChange={(e) => set(it, 'en', e.target.value)} />
-              {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['items', it.id], null, true], { now: true })} aria-label={L('Remove', 'Xoá')}><X size={15} /></button>}
+              {!disabled && <button type="button" className="btn-ghost !px-2" onClick={() => edit(part.id, [['items', it.id], null, true], { now: true })} aria-label={L('Remove', 'Xóa')}><X size={15} /></button>}
             </div>
             <input className={`input !py-1.5 ${it.en && !it.vi ? '!border-amber-300 !bg-amber-50/60' : ''}`} value={it.vi || ''} disabled={disabled} placeholder={L('In Vietnamese', 'Bằng tiếng Việt')} onChange={(e) => set(it, 'vi', e.target.value)} lang="vi" />
             <div className="flex items-center justify-between gap-2">

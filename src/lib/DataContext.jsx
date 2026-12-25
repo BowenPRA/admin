@@ -17,12 +17,14 @@ const STALE_MS = 2 * 60 * 1000
 const NO_ECA = { terms: [], activities: [], members: [], ready: false }
 const loadEca = () => Promise.all([db.eca.terms.list(), db.eca.activities.list(), db.eca.members.list()])
   .then(([terms, activities, members]) => ({ terms, activities, members, ready: true }))
-  .catch(() => null)
+  // The tables not being there is an answer (ECAs are not set up); anything else is a read that failed.
+  .catch((e) => (/does not exist|schema cache|PGRST205|Could not find/i.test(e?.message || '') ? NO_ECA : null))
 
 export function DataProvider({ children }) {
-  const [state, setState] = useState({ loading: true, error: null, families: [], students: [], teachers: [], travel: [], eca: NO_ECA, fees: null, calendar: null, reportSettings: null, schedule: null })
+  const [state, setState] = useState({ loading: true, error: null, families: [], students: [], teachers: [], travel: [], eca: NO_ECA, unread: [], fees: null, calendar: null, reportSettings: null, schedule: null })
 
   const loadedAt = useRef(0)
+  const got = useRef(new Set()) // which of the lists that may fail on their own have been read since the app opened
 
   // `quiet` is the refresh nobody asked for (the tab was looked at again): if it fails, what is on screen stays.
   const refresh = useCallback(async (quiet = false) => {
@@ -38,7 +40,9 @@ export function DataProvider({ children }) {
       await preparePhotos(students.map((s) => s.photo)).catch(() => {})
       loadedAt.current = Date.now()
       const next = { families, students, teachers, travel, eca, fees, calendar, reportSettings, schedule }
-      setState((s) => ({ loading: false, error: null, ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v === null ? s[k] : keep(s[k], v)])) }))
+      // `unread`: never read yet, so an empty list is not an answer. The pages that show them say so.
+      const unread = ['teachers', 'travel', 'eca'].filter((k) => { if (next[k] !== null) got.current.add(k); return !got.current.has(k) })
+      setState((s) => ({ loading: false, error: null, unread: keep(s.unread, unread), ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v === null ? s[k] : keep(s[k], v)])) }))
     } catch (e) {
       if (quiet !== true) setState((s) => ({ ...s, loading: false, error: e.message || String(e) }))
     }
@@ -53,7 +57,7 @@ export function DataProvider({ children }) {
   // After an ECA term, activity or list changes: only the ECAs are read again.
   const refreshEca = useCallback(async () => {
     const eca = await loadEca()
-    if (eca) setState((s) => ({ ...s, eca: keep(s.eca, eca) }))
+    if (eca) { got.current.add('eca'); setState((s) => ({ ...s, eca: keep(s.eca, eca), unread: keep(s.unread, s.unread.filter((k) => k !== 'eca')) })) }
   }, [])
 
   useEffect(() => { refresh() }, [refresh])

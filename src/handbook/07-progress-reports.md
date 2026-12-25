@@ -229,7 +229,7 @@ Agreed by Bowen and the head teacher on 3 November 2026, and raised from half to
 ### Two weeks before the quarter ends
 
 1. **Setup** → **Teachers** (head): read "Who teaches what". Every learning area of every year group needs a teacher, and every homeroom needs its teacher ticked. Fix gaps with the ticks on each teacher's row.
-2. **Teaching** → **Schedule**: check the homeroom teacher of each class. The report header and the Homeroom Teacher signature line take the name from here.
+2. **Day to day** → **Schedule**: check the homeroom teacher of each class. The report header and the Homeroom Teacher signature line take the name from here.
 3. **Students**: check that every child who should get a report is Enrolled and in the right year group, with the right legal first name, the right partial-day time and a photo for progress reports. A child who joined this quarter needs their start date, and a child who is leaving or has left needs their expected end date (see [Leavers and late joiners](#/handbook/reports?s=leavers-and-late-joiners)).
 
 ### Finding a report
@@ -237,7 +237,7 @@ Agreed by Bowen and the head teacher on 3 November 2026, and raised from half to
 **Reports** opens on the quarter being written (since 23 December 2026 in this layout):
 
 - **Find a student** takes any part of a name or nickname, with or without the Vietnamese accents ("gia han" finds Gia Hân). It stays filled in when you change the quarter, so one child can be followed from quarter to quarter. Press Enter when one report is left to open it.
-- The year group menu, and the row of statuses under it (**All**, **Draft**, **Ready to review**, **Published**, **Sent**, each with its number), narrow the list further. Press **All** to see everything again.
+- The year group menu, and the row of statuses under it (**All**, **Draft**, **Ready to review**, **Published**, **Sent**, each with its number), narrow the list further. Press **All** to see everything again. What you chose stays when you open a report and come back with the arrow at its top left.
 - A teacher starts on **My classes**; **All reports** shows the rest. An account with no classes, such as the office, sees every report from the start.
 - Each row has the student, how much is written (point at it for the date of the last change), the status, **Send in**, the report before this one, and **Open**. A teacher also sees their own parts, with a green tick when written and an amber ring when not, and **Write** in place of **Open** while something is left.
 - **Quarter 1** (or the year, for a report from an earlier one) on a row opens that child's earlier reports at the side, to read without leaving the list.
@@ -309,7 +309,7 @@ One click makes the choice, and the chosen language turns white. The year group 
 - **What stops a family:** Send in not chosen for a child, Tiếng Việt or Both on a report with no Vietnamese page, no parent address, or a report that is not finished: a missing level, or an empty comment that its template needs (since 23 December 2026). The window names the child and each missing part, e.g. "Math Topics (level, comment)". Optional parts do not stop it, and neither does a comment under its minimum. A report too full to print, or a Vietnamese page with parts still in English, stops that family's draft with a message.
 - **Test draft to me** makes the first ticked family's email addressed to you only, with no copy and "[Test]" in the subject. Read it in admin@'s Drafts, then delete it.
 - **Make N drafts** asks to confirm, then works through the ticked families one by one (each takes a few seconds). The first time in a session, Google asks you to sign in as admin@palmriveracademy.edu.vn, as for invoice drafts.
-- **No duplicates.** Each family's draft is noted on its children's rows in `adm_report_send` (who made it and when). The window then shows **Drafted** with a link, and leaves the family unticked. Making it again replaces that draft. If Send in changes after a draft was made, the family shows amber: make it again. The window cannot tell a sent draft from an unsent one, so leave families whose email has already gone out unticked: making theirs again saves a second email in Drafts.
+- **No duplicates.** Each family's draft is noted on its children's rows in `adm_report_send` (who made it and when). The window then shows **Drafted** with a link, and leaves the family unticked. Making it again replaces that draft. If anything the PDFs show changes after a draft was made, the family shows amber: make it again. That is Send in, a level, a comment, the homeroom comment, a course description of the class or the report date (since 25 December 2026; before, only Send in counted). Publishing a report after its draft was made shows it too, so publish first. A report set to Sent is left alone. The window cannot tell a sent draft from an unsent one, so leave families whose email has already gone out unticked: making theirs again saves a second email in Drafts.
 - The window warns when some ticked reports are not published yet (sent reports count as published). Publish them first unless there is a reason not to.
 
 ## Writing a report
@@ -486,7 +486,7 @@ Bowen asked on 23 October 2026, the day the English reports went out, for every 
 |---|---|---|
 | A teacher cannot type in a box | Their Teachers row does not tick that area for that year group, or the report is published or sent | The head ticks it on **Setup** → **Teachers**, or sets the report back from Published or Sent |
 | "You are not linked to any classes yet" | The teacher has no Teachers row, or it has no ticks | The head adds or fixes the row |
-| The wrong homeroom teacher prints | The Schedule names someone else for that class | Correct the class on **Teaching** → **Schedule**; reports follow it |
+| The wrong homeroom teacher prints | The Schedule names someone else for that class | Correct the class on **Day to day** → **Schedule**; reports follow it |
 | A comment is written but still listed under Still to write | It is shorter than its minimum | Write more, up to the limit |
 | Red outline in the preview | Too much text for the box; the end is cut | Shorten that box |
 | Amber outline on the Vietnamese page | A part has no Vietnamese | Run the translation file again, or type it in |

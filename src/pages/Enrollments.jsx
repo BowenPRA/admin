@@ -6,11 +6,11 @@ import { useT } from '../lib/i18n'
 import { useAuth } from '../lib/AuthContext'
 import { useData } from '../lib/DataContext'
 import { useToast } from '../lib/toast'
-import { fmtDay, searchText } from '../lib/leads'
+import { fmtDay, phoneHas, searchText } from '../lib/leads'
 import { enrollmentError } from '../lib/enrollment'
 import { allergiesOf, childOf, groupForms, isNote, leftToDo, stageOfForm, startedForms, STAGE_ORDER } from '../lib/enrollmentReview'
 import { tidyName } from '../lib/names'
-import { ageOf, isPast, isPending } from '../lib/studentRecords'
+import { ageOf, isPast, isPending, startsLater } from '../lib/studentRecords'
 import { photoOfKid, useFormPhotos } from '../lib/useFormPhotos'
 import { useOnboardingSources } from '../lib/useOnboardingSources'
 import { Card, Checkbox, Empty, Modal, PageHeader, SearchInput, Spinner } from '../components/ui'
@@ -31,7 +31,7 @@ function KidRow({ kid, photo, onRead, t, lang }) {
   const age = ageOf(student?.dob || form.dob)
   const facts = [
     age != null && (lang === 'vi' ? `${age} tuổi` : `${age} ${age === 1 ? 'year' : 'years'} old`), kid.level,
-    student && isPast(student) ? t('erLeft') : !/^\d{4}-/.test(start) ? t('erNoDate') : t(student && !isPending(student) ? 'erStarted' : 'erFirstDay', { date: fmtDay(start, lang) }),
+    student && isPast(student) ? t('erLeft') : !/^\d{4}-/.test(start) ? t('erNoDate') : t(student && !isPending(student) && !startsLater(student) ? 'erStarted' : 'erFirstDay', { date: fmtDay(start, lang) }),
   ].filter(Boolean)
   const allergies = allergiesOf(form)
   return (
@@ -123,7 +123,7 @@ export default function Enrollments() {
   })), [forms, students, sources.leads, fees?.schoolYear])
 
   const needle = searchText(q)
-  const found = groups.filter((g) => !needle || g.forms.some((f) => [f.student_name, f.parent_name, f.parent_email, f.parent_phone, f.applying_for, byId.get(f.student_id)?.full_name].some((v) => searchText(v).includes(needle))))
+  const found = groups.filter((g) => !needle || g.forms.some((f) => [f.student_name, f.parent_name, f.parent_email, f.parent_phone, f.applying_for, byId.get(f.student_id)?.full_name].some((v) => searchText(v).includes(needle)) || phoneHas(f.parent_phone, q)))
   const sections = STAGE_ORDER.map((stage) => ({ stage, list: found.filter((g) => g.stage === stage) }))
   const doneOpen = showDone || !!needle
   const shownForms = sections.filter((s) => s.stage !== 'done' || doneOpen).flatMap((s) => s.list).flatMap((g) => g.kids).filter((k) => !k.student?.photo).flatMap((k) => [k.form, ...k.older]).map((f) => f.id)
@@ -214,7 +214,7 @@ export default function Enrollments() {
       </div>
 
       {forms.length === 0 && !state.error && <Empty text={t('enNone')}><p className="mt-1">{t('enNoneHint')}</p></Empty>}
-      {forms.length > 0 && found.length === 0 && <Empty text={t('noMatches')} />}
+      {forms.length > 0 && (found.length === 0 || (!!needle && !sections.some(({ stage, list }) => list.length && !(stage === 'done' && toCheck)))) && <Empty text={t('noMatches')} />}
       {forms.length > 0 && !needle && queue.length === 0 && <Empty text={t('erNothingWaits')} />}
 
       {sections.map(({ stage, list }) => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
+import { useLocation, useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Printer, Save, Trash2, Plus, Copy, Settings2, Receipt, Ban, Send, Download, FilePen, ExternalLink, Paperclip, ChevronLeft } from 'lucide-react'
 import { useToast } from '../lib/toast'
 import { MAX_PROOFS, prepareProofFile, uploadProof, removeProofs } from '../lib/proof'
@@ -7,8 +7,10 @@ import ProofPicker from '../components/ProofPicker'
 import { gmailConfigured, draftLink, getToken, prepareGmail } from '../lib/gmail'
 import { draftInvoice, logDraft, lastDraft, invoiceRecipients } from '../lib/invoiceDraft'
 import { db, genId, isDuplicate } from '../lib/db'
-import { CHANGED_ELSEWHERE, INVOICE_STATUSES, contentKey, paidTotal, statusFields, statusWithPayments } from '../lib/invoiceStatus'
+import { CHANGED_ELSEWHERE, INVOICE_STATUSES, contentKey, paidTotal, periodName, periodText, statusFields, statusWithPayments } from '../lib/invoiceStatus'
 import { useT } from '../lib/i18n'
+import { useLeaveGuard } from '../lib/useLeaveGuard'
+import { backTo } from '../lib/listAddress'
 import { useData } from '../lib/DataContext'
 import { CASH_NOTE, docTotals, keepBilled, recomputeRow, columnTotal, buildDocument, withStudentChoice, defaultQ4Full, smartDueDate } from '../lib/pricing'
 import { LEVELS, PROGRAMS } from '../lib/fees'
@@ -55,6 +57,7 @@ function CurriculumPicker({ entry, quarterly, lang, t, onChange }) {
 export default function InvoiceEditor() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const listTo = backTo('/invoices', useLocation())
   const { t, lang: uiLang } = useT()
   const { fees, calendar, loading, families, students, refresh } = useData()
   const [inv, setInv] = useState(null)
@@ -94,17 +97,12 @@ export default function InvoiceEditor() {
       setInv(i); setPayments(ps)
       savedKey.current = contentKey(i)
       setDirty(false)
-    }).catch((e) => { if (alive) { setMissing(true); toast.error(e.message || String(e)) } })
+    }).catch((e) => { if (alive) { setMissing('unread'); toast.error(e.message || String(e)) } })
     return () => { alive = false }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Closing or reloading the tab with unsaved changes asks first.
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  // Closing the tab, following a link (Duplicate and Rebuild read the saved invoice) or quick find asks first.
+  useLeaveGuard(dirty, t('leaveUnsaved'))
 
   const totals = useMemo(() => (inv ? docTotals(inv.doc) : null), [inv])
 
@@ -267,7 +265,7 @@ export default function InvoiceEditor() {
   const remove = async () => {
     if (!confirm(t('confirmDelete'))) return
     setBusy(true)
-    try { await db.invoices.remove(id); navigate('/invoices') } catch (e) { toast.error(e.message || String(e)); setBusy(false) }
+    try { await db.invoices.remove(id); navigate(listTo) } catch (e) { toast.error(e.message || String(e)); setBusy(false) }
   }
 
   const openPayment = () => {
@@ -277,8 +275,8 @@ export default function InvoiceEditor() {
       amount: bal, paid_on: todayISO(), method: 'transfer', reference: '', note: '',
       receipt: {
         student: inv.student_names, address: fees.school.receiptAddress,
-        forVi: `Thu học phí và các khoản phí ${inv.doc.periodLabelVi}, năm học ${inv.school_year}`,
-        forEn: `Receipt confirming payment of tuition and fees for ${inv.doc.periodLabelEn}, academic year ${inv.school_year}`,
+        forVi: `Thu học phí và các khoản phí ${periodName(inv.doc.periodLabelVi, inv.inputs, 'vi')}, năm học ${inv.school_year}`,
+        forEn: `Receipt confirming payment of tuition and fees for ${periodName(inv.doc.periodLabelEn, inv.inputs, 'en')}, academic year ${inv.school_year}`,
         cashier: '', accountant: '', payer: '',
       },
     })
@@ -302,6 +300,11 @@ export default function InvoiceEditor() {
     setInv((cur) => ({ ...cur, paid: saved.paid, status: saved.status, updated_at: saved.updated_at }))
     setPayments(ps)
   }
+  // A click beside the window or Escape would lose a payment half filled in: it asks when anything was changed.
+  const payStart = useRef('')
+  const payText = (p) => { const { files = [], ...rest } = p || {}; return JSON.stringify([rest, files.length]) }
+  useEffect(() => { payStart.current = payModal ? payStart.current || payText(payModal) : '' }, [payModal])
+  const closePay = () => { if (payText(payModal) === payStart.current || confirm(t('payDiscard'))) setPayModal(null) }
   const savePayment = async () => {
     setBusy(true)
     const proof = []
@@ -361,7 +364,7 @@ export default function InvoiceEditor() {
     catch (e) { toast.error(e.message || String(e)) } finally { setBusy(false) }
   }
 
-  if (missing) return <Empty text={t('invoiceMissing')}><div className="mt-3"><Link className="btn-secondary" to="/invoices">{t('backToInvoices')}</Link></div></Empty>
+  if (missing) return <Empty text={t(missing === 'unread' ? 'invoiceUnread' : 'invoiceMissing')}><div className="mt-3"><Link className="btn-secondary" to={listTo}>{t('backToInvoices')}</Link></div></Empty>
   if (loading || !inv) return <Spinner />
   const doc = inv.doc
   const vi = inv.lang === 'vi'
@@ -372,15 +375,17 @@ export default function InvoiceEditor() {
   return (
     <div className="space-y-5">
       <div>
-      <Link to="/invoices" className="mb-1 inline-flex items-center gap-0.5 text-xs font-semibold text-pra-blue hover:underline"><ChevronLeft size={14} />{t('invoices')}</Link>
+      <Link to={listTo} className="mb-1 inline-flex items-center gap-0.5 text-xs font-semibold text-pra-blue hover:underline"><ChevronLeft size={14} />{t('invoices')}</Link>
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-black text-slate-800">{inv.number}</h1>
         <StatusChip status={inv.status} t={t} />
-        <span className="text-sm text-slate-500">{inv.student_names} · {inv.period_label}</span>
+        <span className="text-sm text-slate-500">{inv.student_names} · {periodText(inv, uiLang)}</span>
         <div className="ml-auto flex flex-wrap justify-end gap-2">
           <Link className="btn-secondary" to={`/invoices/new?copy=${id}`}><Copy size={16} /> {t('duplicate')}</Link>
           <Link className="btn-secondary" to={`/invoices/new?edit=${id}`} title={t('rebuild')}><Settings2 size={16} /> {t('rebuild')}</Link>
-          <Link className="btn-secondary" to={`/print/invoice/${id}`} target="_blank" title={t('openPdfHint')}><ExternalLink size={16} /> {t('openPdf')}</Link>
+          {/* It shows the saved invoice, so with changes on screen it waits for Save. */}
+          {dirty ? <button type="button" className="btn-secondary" disabled title={t('openPdfSave')}><ExternalLink size={16} /> {t('openPdf')}</button>
+            : <Link className="btn-secondary" to={`/print/invoice/${id}`} target="_blank" title={t('openPdfHint')}><ExternalLink size={16} /> {t('openPdf')}</Link>}
           <button className="btn-secondary" onClick={downloadPdf} disabled={busy}><Download size={16} /> {t('downloadPdf')}</button>
           <button className="btn-green" onClick={() => setSendOpen(true)} disabled={busy || drafting || inv.status === 'void'} title={gmailConfigured ? `${t('gmailDraftHint')} ${defaultTo || '—'}` : t('gmailNotConfigured')}>
             <FilePen size={16} /> {drafting ? t('makingDraft') : t('sendInvoice')}
@@ -581,7 +586,7 @@ export default function InvoiceEditor() {
       </div>
 
       {/* Record payment modal */}
-      <Modal open={!!payModal} onClose={() => setPayModal(null)} title={t('recordPayment')} wide>
+      <Modal open={!!payModal} onClose={closePay} title={t('recordPayment')} wide>
         {payModal && (
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t('amount')}><MoneyInput value={payModal.amount} onChange={(v) => setPayModal({ ...payModal, amount: v })} /></Field>
@@ -603,7 +608,7 @@ export default function InvoiceEditor() {
             </div>
             <div className="sm:col-span-3 mt-3 flex justify-end gap-2">
               <button className="btn-secondary" onClick={() => setPayModal(null)}>{t('cancel')}</button>
-              <button className="btn-primary" onClick={savePayment} disabled={busy}>{busy ? t('saving') : t('save')}</button>
+              <button className="btn-primary" onClick={savePayment} disabled={busy || !Number(payModal.amount) || !payModal.paid_on}>{busy ? t('saving') : t('save')}</button>
             </div>
           </div>
         )}

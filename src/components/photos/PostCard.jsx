@@ -82,7 +82,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
     try {
       // For posting by hand, so nothing checks these photos again after this: ask the database, not the page.
       const now = await freshPhotos(used)
-      if (now.length < used.length || now.some((p) => p.listed === false || !p.cleared)) throw new Error(L('A photo in this post has been unchecked, delisted or removed since this page was opened. Reload the page.', 'Một ảnh trong bài đã bị bỏ dấu kiểm, bị ẩn hoặc bị xoá sau khi trang này được mở. Hãy tải lại trang.'))
+      if (now.length < used.length || now.some((p) => p.listed === false || !p.cleared)) throw new Error(L('A photo in this post has been unchecked, delisted or removed since this page was opened. Reload the page.', 'Một ảnh trong bài đã bị bỏ dấu kiểm, bị ẩn hoặc bị xóa sau khi trang này được mở. Hãy tải lại trang.'))
       const { blob, name } = await postZip(event || { slug: `facebook-post-${post.seq || 1}` }, { ...post, caption: text.trim() }, now)
       saveBlob(blob, name)
       toast(t('phDownloaded', { n: used.length }))
@@ -133,7 +133,7 @@ export default function PostCard({ event, post, photos, onPatch, onChanged, onOp
           <button className="btn-ghost text-red-600 hover:bg-red-50" onClick={onDelete}><Trash2 size={16} /> {t('phPostDelete')}</button>
         </div>
       )}>
-      {scheduled && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><CalendarClock size={15} className="mt-0.5 flex-none" /> {L('This post is waiting on Facebook, which has its own copy of the text and photos. To change them, press Cancel on Facebook, change them here, and schedule it again.', 'Bài này đang chờ đăng trên Facebook, và Facebook đã giữ bản riêng của nội dung và ảnh. Muốn sửa, hãy bấm Huỷ trên Facebook, sửa ở đây rồi hẹn giờ lại.')}</p>}
+      {scheduled && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900"><CalendarClock size={15} className="mt-0.5 flex-none" /> {L('This post is waiting on Facebook, which has its own copy of the text and photos. To change them, press Cancel on Facebook, change them here, and schedule it again.', 'Bài này đang chờ đăng trên Facebook, và Facebook đã giữ bản riêng của nội dung và ảnh. Muốn sửa, hãy bấm Hủy trên Facebook, sửa ở đây rồi hẹn giờ lại.')}</p>}
       {unchecked > 0 && <p className="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900"><Lock size={15} className="mt-0.5 flex-none" /> {t('phLocked', { n: unchecked })}</p>}
       {gone > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

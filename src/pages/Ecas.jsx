@@ -21,6 +21,7 @@ import {
 import { Avatar, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, Spinner, TextArea, TextInput } from '../components/ui'
 import { markQueue } from '../components/attendance/markQueue'
 import { Unread } from '../components/attendance/Unread'
+import { useAskClose } from '../lib/useAskClose'
 import { useToday } from '../components/attendance/useToday'
 import { allergyText } from '../lib/allergies'
 
@@ -107,11 +108,12 @@ function useEcaMarks(ids, tick) {
 
 export default function Ecas() {
   const { t } = useT()
-  const { loading, eca } = useData()
+  const { loading, eca, unread, refresh } = useData()
   const [params] = useSearchParams()
   const id = params.get('activity')
   const activity = id ? eca.activities.find((a) => a.id === id) : null
   if (loading) return <Spinner />
+  if (id && !activity && unread.includes('eca')) return <div className="space-y-4"><BackLink /><Card className="!p-0"><Unread onRetry={refresh} /></Card></div>
   if (id && !activity) return <div className="space-y-4"><BackLink /><Empty text={t('noData')} /></div>
   return activity ? <ActivityView key={activity.id} activity={activity} startDate={params.get('date')} /> : <Overview />
 }
@@ -136,7 +138,7 @@ function Section({ icon: Icon, tone, title, subtitle, action, children, classNam
 
 function Overview() {
   const { t, lang } = useT()
-  const { eca, students, fees, travel: trips } = useData()
+  const { eca, students, fees, travel: trips, unread, refresh } = useData()
   const { isOffice, isHead } = useAuth()
   const manage = isOffice || isHead
   const [params, setParams] = useSearchParams()
@@ -146,12 +148,12 @@ function Overview() {
   const [termModal, setTermModal] = useState(null) // a term row being edited, or a blank one
   const [activityModal, setActivityModal] = useState(null)
   const today = todayLocal()
-  const [tick] = useLooks()
+  const [tick, again] = useLooks()
   const list = term ? activitiesOf(eca, term.id) : []
-  const { rows: marks } = useEcaMarks(list.map((a) => a.id), tick)
+  const { rows: marks, failed: marksFailed } = useEcaMarks(list.map((a) => a.id), tick)
   const sessions = Object.fromEntries(list.map((a) => [a.id, offDays ? sessionDates(a, term, offDays) : []]))
   const held = [...new Set(Object.values(sessions).flat().filter((d) => d <= today))].sort()
-  const { map: daily } = useDayRegister(held, tick)
+  const { map: daily, failed: dailyFailed } = useDayRegister(held, tick)
 
   // What the office should look at: Nursery, the wrong year group, half day, two activities, left.
   // One line per student, with every activity they are on.
@@ -187,11 +189,13 @@ function Overview() {
         {manage && <button className="btn-primary" onClick={() => setTermModal(blankTerm(fees?.schoolYear || term?.school_year, term))}><Plus size={16} /> {t('ecaNewTerm')}</button>}
       </PageHeader>
 
-      {!eca.ready && manage && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">{t('ecaSetup')}</p>}
+      {!eca.ready && manage && !unread.includes('eca') && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">{t('ecaSetup')}</p>}
 
-      {!term ? <Empty text={`${t('ecaNoTerms')} ${manage ? t('ecaNoTermsOffice') : ''}`} /> : (<>
+      {unread.includes('eca') ? <Card className="!p-0"><Unread onRetry={refresh} /></Card> : !term ? <Empty text={`${t('ecaNoTerms')} ${manage ? t('ecaNoTermsOffice') : ''}`} /> : (<>
         <TermCard term={term} list={list} manage={manage} onEdit={() => setTermModal(term)} />
-        <WeekBoard term={term} list={list} sessions={sessions} ready={!!offDays} />
+        <WeekBoard term={term} list={list} sessions={sessions} offDays={offDays} />
+        {/* Without the registers the calendar has no ticks and no warnings: a missed one would look fine. */}
+        {list.length > 0 && (marksFailed || dailyFailed) && <Card className="!p-0"><Unread onRetry={again} /></Card>}
         {list.length > 0 && <TermCalendar term={term} list={list} offDays={offDays} stateOf={marks && daily ? stateOf : null} />}
 
         {toCheck.length > 0 && (
@@ -274,12 +278,14 @@ function TermCard({ term, list, manage, onEdit }) {
 }
 
 /** Monday to Friday side by side, each day's activities in that day's colour. */
-function WeekBoard({ term, list, sessions, ready }) {
+function WeekBoard({ term, list, sessions, offDays }) {
   const { t, lang } = useT()
   const { eca, students, teachers } = useData()
   const { me } = useAuth()
   const today = todayLocal()
-  const running = today >= term.from_date && today <= term.to_date
+  const ready = !!offDays
+  // Not on a day PRA is closed: the day's column shows the next date instead.
+  const running = today >= term.from_date && today <= term.to_date && !(offDays || []).some((e) => today >= e.iso && today <= (e.end || e.iso))
   const todayDow = ((new Date().getDay() + 6) % 7) + 1
   const byDay = WEEKDAYS.map((w) => ({ ...w, acts: list.filter((a) => Number(a.weekday) === w.n) }))
   const empty = byDay.filter((d) => !d.acts.length)
@@ -421,6 +427,7 @@ function TermModal({ term, terms, onClose, onSaved }) {
   const [f, setF] = useState(term)
   const [copyFrom, setCopyFrom] = useState(() => (isNew ? terms[0]?.id || '' : ''))
   const [busy, setBusy] = useState(false)
+  const askClose = useAskClose(f, onClose)
   const made = useRef({ term: null, copied: [] }) // a new term is several saves: when one fails, Save goes on from there instead of making a second term
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
   const count = isNew ? 0 : activitiesOf(eca, term.id).length
@@ -454,7 +461,7 @@ function TermModal({ term, terms, onClose, onSaved }) {
   }
 
   return (
-    <Modal open onClose={onClose} title={isNew ? t('ecaNewTerm') : t('ecaEditTerm')}
+    <Modal open onClose={askClose} title={isNew ? t('ecaNewTerm') : t('ecaEditTerm')}
       footer={<>
         {!isNew && <button className="btn-ghost mr-auto text-red-600" disabled={busy} onClick={remove}><Trash2 size={15} /> {t('ecaDeleteTerm')}</button>}
         <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
@@ -491,9 +498,12 @@ function ActivityModal({ activity, onClose }) {
   const [fromLevel, setFromLevel] = useState(() => LEVELS.find((l) => groups.includes(l)) || '')
   const [toLevel, setToLevel] = useState(() => { const last = [...LEVELS].reverse().find((l) => groups.includes(l)); return last && last !== LEVELS.at(-1) ? last : '' })
   const [busy, setBusy] = useState(false)
+  const [range] = useState([fromLevel, toLevel]) // as it opened
+  const askClose = useAskClose([f, fromLevel, toLevel], onClose)
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
   const staff = teachers.filter((x) => hasLogin(x) && x.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name)))
-  const yearGroups = fromLevel ? levelsBetween(fromLevel, toLevel) : []
+  // Left alone, the year groups stay as they are: an ECA for Years 1 and 3 is not made one for Years 1 to 3.
+  const yearGroups = !isNew && fromLevel === range[0] && toLevel === range[1] ? groups : fromLevel ? levelsBetween(fromLevel, toLevel) : []
   const people = isNew ? 0 : (eca.members || []).filter((m) => m.activity_id === activity.id).length
   const ok = f.name.trim() && f.weekday
 
@@ -513,7 +523,7 @@ function ActivityModal({ activity, onClose }) {
   }
 
   return (
-    <Modal open onClose={onClose} title={isNew ? t('ecaAddActivity') : t('ecaEditActivity')}
+    <Modal open onClose={askClose} title={isNew ? t('ecaAddActivity') : t('ecaEditActivity')}
       footer={<>
         {!isNew && <button className="btn-ghost mr-auto text-red-600" disabled={busy} onClick={remove}><Trash2 size={15} /> {t('ecaDeleteActivity')}</button>}
         <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
@@ -903,6 +913,7 @@ function AddStudents({ activity, onClose }) {
   const [others, setOthers] = useState(false)
   const [picked, setPicked] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
+  const askClose = useAskClose([...picked].sort(), onClose)
   const { fit, other } = useMemo(() => candidates(students, activity, eca), [students, activity, eca])
   const fold = (x) => String(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
   const match = (s) => !q.trim() || fold(`${s.nickname || ''} ${s.full_name || ''} ${s.student_code || ''}`).includes(fold(q.trim()))
@@ -941,7 +952,7 @@ function AddStudents({ activity, onClose }) {
   const otherShown = other.filter(match)
 
   return (
-    <Modal open onClose={onClose} title={t('ecaAddStudents')} subtitle={`${activityName(activity, lang)} · ${weekdayEvery(activity.weekday, lang)} · ${yearGroupsText(activity.year_groups, lang)}`}
+    <Modal open onClose={askClose} title={t('ecaAddStudents')} subtitle={`${activityName(activity, lang)} · ${weekdayEvery(activity.weekday, lang)} · ${yearGroupsText(activity.year_groups, lang)}`}
       footer={<>
         <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
         <button className="btn-primary" disabled={!picked.size || busy} onClick={add}><UserPlus size={15} /> {t('ecaAddN', { n: picked.size })}</button>

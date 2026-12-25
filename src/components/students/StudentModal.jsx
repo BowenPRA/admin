@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { rememberStudent } from '../../lib/quickFind'
 import { allergyText } from '../../lib/allergies'
 import { Link } from 'react-router-dom'
-import { Camera, Crop, RotateCcw, Trash2, AlertTriangle, Mail, Phone, ClipboardCheck, Sprout, History, Footprints, Pencil, UserRound, Users, CalendarDays, Receipt, FolderOpen, FileText, Plus } from 'lucide-react'
+import { Camera, Crop, RotateCcw, Trash2, AlertTriangle, Mail, Phone, ClipboardCheck, Sprout, History, Footprints, Pencil, UserRound, Users, CalendarDays, Receipt, FolderOpen, FileText, Plus, DoorOpen } from 'lucide-react'
 import { LEVELS, PROGRAMS } from '../../lib/fees'
 import { suggestClass } from '../../lib/placement'
 import { guessFirstName } from '../../lib/names'
 import { photoSrc } from '../../lib/report/photo'
 import { nextStudentCode, codeTakenBy, normalizeCode } from '../../lib/studentIds'
-import { ageOf, STATUSES, statusOf, withStatus, partialFrom, DEFAULT_PARTIAL_FROM, endDateOf, startsLater, changedFields } from '../../lib/studentRecords'
+import { ageOf, STATUSES, statusOf, withStatus, partialFrom, DEFAULT_PARTIAL_FROM, endDateOf, startsLater, changedFields, contactsOf } from '../../lib/studentRecords'
 import { quartersOf, currentQuarter, dayText, noClassDays } from '../../lib/studentDates'
 import { programInfo, programReason, DATED_PROGRAMS } from '../../lib/program'
 import { trialOf, nextSchoolDay, addSchoolDays, schoolDays, trialLine, trialNote, trialOutcome, trialStarted, trialMarks, trialHistoryOf, canRemoveTrial } from '../../lib/trial'
 import { onChecklist, onboardingOf, startedBy, startChecklist, checklistFor, formFor, ChecklistSetupError } from '../../lib/onboarding'
 import { todayIso } from '../../lib/leads'
 import { db } from '../../lib/db'
+import { bannedNow } from '../../lib/pickups'
+import { periodText } from '../../lib/invoiceStatus'
 import { fmt } from '../../lib/money'
 import { classForYearGroup } from '../../lib/schedule'
 import { useData } from '../../lib/DataContext'
@@ -29,6 +31,10 @@ import LearnLoginLine from '../learn/LearnLoginLine'
 import PastReports from '../report/PastReports'
 import Face from './Face'
 import StudentHeader from './StudentHeader'
+
+const telOf = (phone) => `tel:${String(phone).replace(/[^\d+]/g, '')}`
+const RELATIONS = ['mother', 'father', 'guardian', 'other']
+const relationWord = (relation, t) => { const r = String(relation || '').toLowerCase(); return RELATIONS.includes(r) ? t(r) : relation || '' }
 
 function Section({ title, children }) {
   return (
@@ -250,8 +256,18 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
   const age = ageOf(s.dob)
   const kids = students.filter((k) => fam && k.family_id === fam.id)
   const siblings = kids.filter((k) => k.id !== s.id)
+  const contacts = (fam ? contactsOf(fam, kids) : contactsOf({}, [s])).filter((c) => c.name || c.email || c.phone)
   const homeroom = schedule && classForYearGroup(schedule, s.level)?.homeroom
-  const header = (extra) => <StudentHeader s={s} fam={fam} kids={kids} homeroom={homeroom} t={t} lang={lang} {...extra} />
+  // Who must not collect the child stands under the name (office accounts; the list itself is on Authorized pickups).
+  const [banned, setBanned] = useState([])
+  const savedId = value.id
+  useEffect(() => {
+    if (!canEdit || !savedId) return undefined
+    let alive = true
+    db.pickups.forStudent(savedId).then((rows) => { if (alive) setBanned(bannedNow(rows, todayIso())) }).catch(() => { if (alive) setBanned(null) }) // null: could not be read, and the window says so
+    return () => { alive = false }
+  }, [canEdit, savedId])
+  const header = (extra) => <StudentHeader s={s} fam={fam} kids={kids} homeroom={homeroom} banned={banned} t={t} lang={lang} {...extra} />
   const siblingList = siblings.length > 0 && (
     <Section title={t('stSiblings')}>
       <div className="flex flex-wrap gap-2">
@@ -290,10 +306,14 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
             {current === 'family' && (<>
               <div className="divide-y divide-slate-100">
                 {row(t('family'), fam?.name)}
-                {row(t('parentsEmail'), s.parents_email)}
-                {row(t('parentPhone'), s.parent_phone)}
+                {/* As in the heading, which leaves them out on a phone: the family's contacts, or the student's own. */}
+                {contacts.map((c, i) => <Fragment key={i}>{row(c.name || relationWord(c.relation, t) || t('contacts'), <span className="flex flex-col gap-0.5">
+                  {c.name && c.relation && <span className="text-xs text-slate-500">{relationWord(c.relation, t)}</span>}
+                  {c.email && <a className="break-all text-pra-blue hover:underline" href={`mailto:${c.email}`}>{c.email}</a>}
+                  {c.phone && <a className="text-pra-blue hover:underline" href={telOf(c.phone)}>{c.phone}</a>}
+                </span>)}</Fragment>)}
               </div>
-              {!fam && !s.parents_email && !s.parent_phone && <p className="text-sm text-slate-500">{t('stNoContact')}</p>}
+              {!contacts.length && <p className="text-sm text-slate-500">{t('stNoContact')}</p>}
               {siblingList}
             </>)}
             {current === 'dates' && (<>
@@ -360,6 +380,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
       links: (<>
         {form && <Link to={`/enrollments?form=${form.id}`} onClickCapture={guardLinks} className={`inline-flex items-center gap-1 rounded hover:underline ${form.checked_at ? 'text-pra-blue' : 'text-amber-700'}`}><FileText size={13} /> {t(form.checked_at ? 'stForm' : 'stFormToCheck')}</Link>}
         {invoices.length > 0 && <button type="button" className="inline-flex items-center gap-1 rounded text-pra-blue hover:underline" onClick={() => goTo('billing')}><Receipt size={13} /> {t('stInvoices')} · {invoices.length}</button>}
+        {status === 'active' && <Link to={`/pickups?q=${encodeURIComponent(s.full_name || s.nickname)}`} onClickCapture={guardLinks} className="inline-flex items-center gap-1 rounded text-pra-blue hover:underline"><DoorOpen size={13} /> {t('puNav')}</Link>}
       </>),
     })}
       footer={(<>
@@ -471,7 +492,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
               </div>
             )}
             <Field label={t('program')} className="sm:col-span-4" hint={programHint}><Select value={s.program || 'regular'} onChange={set('program')} options={programChoices} /></Field>
-            <Field label={t('enrollmentStatus')} className="sm:col-span-4"><TextInput value={s.enrollment_status} onChange={set('enrollment_status')} placeholder="Enrolled, trial week…" /></Field>
+            <Field label={t('enrollmentStatus')} className="sm:col-span-4"><TextInput value={s.enrollment_status} onChange={set('enrollment_status')} placeholder={t('enrollmentNoteHint')} /></Field>
             <div className="sm:col-span-4">
               <div className="flex min-h-[38px] flex-wrap items-center gap-x-4 gap-y-2">
                 <Checkbox checked={!!partialFrom(s)} onChange={(on) => set('partial_from')(on ? DEFAULT_PARTIAL_FROM : '')} label={t('partialDay')} />
@@ -559,8 +580,8 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                 {(fam.contacts || []).map((c, i) => (
                   <div key={i} className="flex flex-wrap gap-x-4 gap-y-0.5 py-0.5">
                     <span className="font-semibold text-slate-700">{c.name || '—'}{c.relation ? ` (${c.relation})` : ''}</span>
-                    {c.email && <span className="inline-flex items-center gap-1"><Mail size={12} />{c.email}</span>}
-                    {c.phone && <span className="inline-flex items-center gap-1"><Phone size={12} />{c.phone}</span>}
+                    {c.email && <a href={`mailto:${c.email}`} className="inline-flex items-center gap-1 hover:text-pra-blue hover:underline"><Mail size={12} />{c.email}</a>}
+                    {c.phone && <a href={telOf(c.phone)} className="inline-flex items-center gap-1 hover:text-pra-blue hover:underline"><Phone size={12} />{c.phone}</a>}
                   </div>
                 ))}
                 {onEditFamily && <button type="button" data-field="parents_email" className="mt-1.5 inline-flex items-center gap-1 rounded font-semibold text-pra-blue hover:underline focus-visible:ring-2 focus-visible:ring-pra-sky" onClick={() => onEditFamily(fam)}><Pencil size={12} /> {t('stEditFamily')}</button>}
@@ -605,7 +626,7 @@ export default function StudentModal({ value, onClose, onSave, onDelete, student
                           <li key={i.id}>
                             <Link to={`/invoices/${i.id}`} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-slate-50">
                               <span className="font-semibold text-pra-blue">{i.number || '—'}</span>
-                              <span className="min-w-0 flex-1 truncate text-slate-600">{[i.period_label, i.issue_date && dayText(String(i.issue_date).slice(0, 10), lang)].filter(Boolean).join(' · ')}</span>
+                              <span className="min-w-0 flex-1 truncate text-slate-600">{[periodText(i, lang), i.issue_date && dayText(String(i.issue_date).slice(0, 10), lang)].filter(Boolean).join(' · ')}</span>
                               <span className="tabular-nums text-slate-700">{fmt(i.total)}</span>
                               <StatusChip status={i.status || 'draft'} t={t} />
                             </Link>

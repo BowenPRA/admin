@@ -111,6 +111,9 @@ export async function savesSettled(ms = 5000) {
   clearTimeout(timer)
 }
 
+/** Something typed in a report is still not in the database: logging out would lose it. */
+export const reportsUnsaved = () => active.size > 0
+
 /** What an earlier editor of this report could not save yet ({ key: fields }), for the new one to show and save. */
 export function takeUnsaved(id) {
   const out = {}

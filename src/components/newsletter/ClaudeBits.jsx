@@ -32,7 +32,7 @@ export function AskClaudeModal({ onClose, onAsk, needVi, L, ey = false, draftDef
   const none = !checkEn && !writeVi && !draft && !format && !suggest
   return (
     <Modal open onClose={onClose} title={L('Ask Claude to check', 'Nhờ Claude kiểm tra')}
-      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Huỷ')}</button><button className="btn-primary" disabled={none} onClick={() => onAsk({ check_en: checkEn, write_vi: writeVi, draft: ey && draft, format, photos: suggest, note })}><Sparkles size={16} />{L('Ask Claude', 'Nhờ Claude')}</button></>}>
+      footer={<><button className="btn-secondary" onClick={onClose}>{L('Cancel', 'Hủy')}</button><button className="btn-primary" disabled={none} onClick={() => onAsk({ check_en: checkEn, write_vi: writeVi, draft: ey && draft, format, photos: suggest, note })}><Sparkles size={16} />{L('Ask Claude', 'Nhờ Claude')}</button></>}>
       <div className="space-y-3 text-sm text-slate-700">
         <p>{draft
           ? L('Claude reads the issue and the teachers\' answers for its week. It usually starts within a few minutes and takes about fifteen.', 'Claude đọc số này và câu trả lời của giáo viên trong tuần. Thường bắt đầu sau vài phút và mất khoảng mười lăm phút.')
@@ -96,7 +96,7 @@ export function ClaudePanel({ issue, parts, L, started, onAskAgain, onCancel, on
       <section className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm text-indigo-950">
         <Hourglass size={17} className="flex-none text-indigo-600" />
         <div className="min-w-0 flex-1"><b>{L('Waiting for Claude', 'Đang chờ Claude')}</b> <span className="text-indigo-800/80">· {asked}</span><div className="text-xs text-indigo-800/80">{when}</div></div>
-        <button type="button" className="btn-secondary !py-1 text-xs" onClick={onCancel}>{L('Cancel', 'Huỷ')}</button>
+        <button type="button" className="btn-secondary !py-1 text-xs" onClick={onCancel}>{L('Cancel', 'Hủy')}</button>
       </section>
     )
   }

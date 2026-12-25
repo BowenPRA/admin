@@ -92,7 +92,7 @@ export default function LeadModal({ value, leads, messages = [], linked = [], ma
   ].filter(Boolean).join(', ')
 
   return (
-    <Modal open wide onClose={onClose} title={isNew ? t('ldAdd') : s.family} subtitle={stamp || null}
+    <Modal open wide onClose={() => { if (!Object.keys(changed).length || confirm(t('ldDiscard'))) onClose() }} title={isNew ? t('ldAdd') : s.family} subtitle={stamp || null}
       footer={<>
         {!isNew && <button type="button" className="btn-danger mr-auto" disabled={busy} onClick={() => run(() => onDelete(s))}><Trash2 size={16} /> {t('delete')}</button>}
         {!isNew && (

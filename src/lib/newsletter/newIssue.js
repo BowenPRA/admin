@@ -11,16 +11,24 @@ import { addDays, fridayOf, quarterWeek, slugFor, todayHoiAn } from './dates.js'
 import { itemsOf, sortParts } from './payload.js'
 import { upcoming } from './calendarFeed.js'
 import { sameTeacher } from '../schedule.js'
+import { classDaysBetween } from '../studentDates'
 
 // Where the fixed parts sit; the parts in between are numbered 100, 200, …
 export const POS = { dates: -30, reminders: -20, opening: -10, first: 100, step: 100, closing: 1e6 }
 const nid = () => Math.random().toString(36).slice(2, 8)
 
+/** The Friday of the first week from this one that has classes: no issue goes out for a week PRA is closed. */
+export function openFriday(calendar, today = todayHoiAn()) {
+  const first = fridayOf(today)
+  for (let d = first, i = 0; i < 20; i++, d = addDays(d, 7)) if (!calendar || classDaysBetween(calendar, addDays(d, -4), d) > 0) return d
+  return first
+}
+
 /** The first Friday from today on that this newsletter has no issue for yet. */
-export function nextFreeFriday(issues, edition, today = todayHoiAn()) {
-  let d = fridayOf(today)
+export function nextFreeFriday(issues, edition, today = todayHoiAn(), calendar = null) {
+  let d = openFriday(calendar, today)
   const taken = new Set(issues.filter((i) => i.edition === edition).map((i) => String(i.issue_date).slice(0, 10)))
-  while (taken.has(d)) d = addDays(d, 7)
+  while (taken.has(d)) d = openFriday(calendar, addDays(d, 7))
   return d
 }
 

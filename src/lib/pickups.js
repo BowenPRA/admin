@@ -33,6 +33,9 @@ const refuses = (row, name) => {
 const filled = (list) => (list || []).filter((c) => c && (c.name || c.phone || c.email))
 const ended = (row, today) => !!row.until && String(row.until).slice(0, 10) < today
 
+/** The rows of one student that say no and hold today. */
+export const bannedNow = (rows, today) => (rows || []).filter((r) => r.rule === 'not_allowed' && !ended(r, today))
+
 /** The newest website form of a student. */
 export const formOf = (enrollments, studentId) => (enrollments || []).filter((e) => e.student_id === studentId)
   .sort((a, b) => String(b.submitted_at || '').localeCompare(String(a.submitted_at || '')))[0] || null
@@ -41,12 +44,12 @@ export const formOf = (enrollments, studentId) => (enrollments || []).filter((e)
 export function pickupList(student, { family, kids = [], form = null, rows = [], check = null, today }) {
   const own = rows.filter((r) => r.student_id === student.id)
   const now = own.filter((r) => r.rule !== 'removed' && !ended(r, today))
-  const banned = now.filter((r) => r.rule === 'not_allowed')
+  const banned = bannedNow(now, today)
   const isBanned = (name) => banned.some((b) => refuses(b, name))
   const contacts = filled(family?.contacts?.length ? family.contacts : form?.data?.parents?.length ? form.data.parents : contactsOf(family, kids.length ? kids : [student]))
   const may = contacts.filter((c) => !isBanned(c.name))
   // Someone the office has already dealt with (corrected, taken off, refused) is not brought back by the form.
-  const fromForm = filled(form?.data?.pickup).filter((p) => !own.some((r) => samePerson(r.form_name || r.name, p.name)))
+  const fromForm = filled(form?.data?.pickup).filter((p) => !own.some((r) => samePerson(r.form_name || r.name, p.name || p.phone)))
     .map((p) => ({ name: p.name || p.phone, relation: p.relation || '', phone: p.phone || '', rule: 'allowed', source: 'form', source_date: String(form.submitted_at || '').slice(0, 10), form_id: form.id }))
   const named = [...now.filter((r) => r.rule === 'allowed' && !isBanned(r.name)), ...fromForm.filter((p) => !isBanned(p.name))]
   // A parent named again as a pick-up person is shown once, with what the family record leaves empty.

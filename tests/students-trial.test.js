@@ -35,9 +35,11 @@ describe('trial days', () => {
     expect(canRemoveTrial(kid(), marks('absent', 'late'), '2026-11-27')).toBe(false)
     expect(canRemoveTrial(kid({ status: 'active' }), marks(), '2026-11-26')).toBe(false)
   })
-  it('stay on the office’s card for two weeks after they end', () => {
-    expect(trialsFor([kid()], { today: '2026-12-11', withEnded: true }).ended).toHaveLength(1)
-    expect(trialsFor([kid()], { today: '2026-12-12', withEnded: true }).ended).toHaveLength(0)
+  it('stay on the office’s card for 30 days after they end, past the winter break', () => {
+    expect(trialsFor([kid()], { today: '2026-12-27', withEnded: true }).ended).toHaveLength(1)
+    expect(trialsFor([kid()], { today: '2026-12-28', withEnded: true }).ended).toHaveLength(0)
+    const beforeBreak = kid({ trial_from: '2026-12-15', trial_to: '2026-12-17' })
+    expect(trialsFor([beforeBreak], { today: '2027-01-05', withEnded: true }).ended).toHaveLength(1)
   })
 })
 

@@ -9,6 +9,7 @@ import { Modal, TextArea, TextInput } from '../ui'
 import LessonFiles from './LessonFiles'
 import { DayChip, DetailsList, Heading, OutputButtons, ProfileSummary, SourceSummary, StatusPill, Thread, WantChips } from './LessonBits'
 import LearnResults from '../learn/LearnResults'
+import { useAskClose } from '../../lib/useAskClose'
 
 /** The office fills in the links by hand (the builder's script normally does this). */
 function OutputsEditor({ value, onSave, onCancel }) {
@@ -56,6 +57,8 @@ export default function RequestView({ value: x, me, manager, teachers, sources, 
   const [mode, setMode] = useState('') // '' | 'changes' | 'question'
   const [posted, setPosted] = useState('') // words already on the request, when only the change of status after them failed
   const [editLinks, setEditLinks] = useState(false)
+  const askClose = useAskClose(text.trim(), onClose)
+  const askEdit = useAskClose(text.trim(), onEdit)
   const [busy, setBusy] = useState(false)
   const mine = [x.teacher_email, x.created_by].map((e) => String(e || '').toLowerCase()).includes(String(me?.email || '').toLowerCase())
   const teacher = mine || !manager
@@ -90,11 +93,11 @@ export default function RequestView({ value: x, me, manager, teachers, sources, 
   const composeKind = mode || (asks ? 'answer' : 'comment')
 
   return (
-    <Modal open wide onClose={onClose} title={requestTitle(x, sources, lang)} subtitle={stamp}
+    <Modal open wide onClose={askClose} title={requestTitle(x, sources, lang)} subtitle={stamp}
       footer={<>
         {canDelete && <button type="button" className="btn-ghost mr-auto text-red-600 hover:bg-red-50" disabled={saving} onClick={() => onDelete(x)}><Trash2 size={15} /> {L('Delete', 'Xóa')}</button>}
-        {(manager || ['draft', 'sent', 'cancelled'].includes(x.status)) && <button type="button" className="btn-secondary" onClick={onEdit}><Pencil size={15} /> {L('Edit', 'Sửa')}</button>}
-        <button type="button" className="btn-primary" onClick={onClose}>{L('Close', 'Đóng')}</button>
+        {(manager || ['draft', 'sent', 'cancelled'].includes(x.status)) && <button type="button" className="btn-secondary" onClick={askEdit}><Pencil size={15} /> {L('Edit', 'Sửa')}</button>}
+        <button type="button" className="btn-primary" onClick={askClose}>{L('Close', 'Đóng')}</button>
       </>}>
       <div className="space-y-6">
         <section className="space-y-3">

@@ -143,17 +143,18 @@ export function trialMailState(s, { today = localToday(), flagDays = TRIAL_FLAG_
 
 /**
  * Trial students for Home, the first trial day first: `today` are in class today, `coming`
- * start later, and `ended` (only with `withEnded`) finished in the last two weeks and are
+ * start later, and `ended` (only with `withEnded`) finished in the last 30 days and are
  * still Pending, waiting for the office to set them to Enrolled or Past.
  */
 export function trialsFor(students, { groups = null, today = localToday(), withEnded = false } = {}) {
   const list = students.filter((s) => isTrial(s) && (!groups || groups.includes(s.level)))
     .map((s) => ({ s, tr: trialOf(s) }))
     .sort((a, b) => a.tr.from.localeCompare(b.tr.from) || (a.s.nickname || a.s.full_name || '').localeCompare(b.s.nickname || b.s.full_name || ''))
-  const twoWeeksAgo = (() => { const d = parse(today); d.setDate(d.getDate() - 14); return iso(d) })()
+  // 30 days, not two weeks: a trial that ended the day before the winter break is still asked about after it.
+  const monthAgo = (() => { const d = parse(today); d.setDate(d.getDate() - 30); return iso(d) })()
   return {
     today: list.filter((x) => x.tr.from <= today && today <= x.tr.to),
     coming: list.filter((x) => x.tr.from > today),
-    ended: withEnded ? list.filter((x) => x.tr.to < today && x.tr.to >= twoWeeksAgo) : [],
+    ended: withEnded ? list.filter((x) => x.tr.to < today && x.tr.to >= monthAgo) : [],
   }
 }

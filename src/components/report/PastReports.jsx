@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../../lib/toast'
 import { Link } from 'react-router-dom'
 import { ChevronRight, ExternalLink } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
@@ -47,6 +48,7 @@ export default function PastReports({ studentId, exceptId }) {
 }
 
 function PastRow({ report: r }) {
+  const toast = useToast()
   const { t, lang } = useT()
   const { students, reportSettings: settings } = useData()
   const [open, setOpen] = useState(false)
@@ -64,7 +66,7 @@ function PastRow({ report: r }) {
           </span>
         </button>
         {r.commentsOnly ? r.transcript && (
-          <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => openTranscript(r.transcript).catch((e) => alert(e.message))}>{t('pastTranscript')} <ExternalLink size={13} /></button>
+          <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => openTranscript(r.transcript).catch((e) => toast.error(e.message))}>{t('pastTranscript')} <ExternalLink size={13} /></button>
         ) : <Link to={`/print/report/${r.id}`} target="_blank" title={t('openPdf')} className="btn-ghost !px-2.5 !py-1 text-xs">PDF <ExternalLink size={13} /></Link>}
       </div>
       {everOpen && (

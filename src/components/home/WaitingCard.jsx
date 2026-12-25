@@ -9,13 +9,13 @@ import { useT } from '../../lib/i18n'
  */
 export default function WaitingCard({ items, loading, failed = [] }) {
   const { t } = useT()
-  const cls = 'group flex h-full w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-slate-50'
+  const cls = 'group flex h-full w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-slate-50'
   const inside = ({ icon: Icon, n, label, detail, alert }) => (<>
     <Icon size={18} className={`flex-none ${alert ? 'text-red-600' : 'text-slate-400 group-hover:text-pra-blue'}`} />
-    <span className={`min-w-[2rem] flex-none text-right text-xl font-black tabular-nums ${alert ? 'text-red-600' : 'text-pra-navy'}`}>{n}</span>
+    <span className={`min-w-[1.75rem] flex-none text-right text-xl font-black tabular-nums ${alert ? 'text-red-600' : 'text-pra-navy'}`}>{n}</span>
     <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm font-semibold text-slate-800">{label}</span>
-      {detail && <span className="block truncate text-xs text-slate-500">{detail}</span>}
+      <span className="block text-sm font-semibold leading-snug text-slate-800">{label}</span>
+      {detail && <span className="block text-xs text-slate-500">{detail}</span>}
     </span>
     <ArrowRight size={15} className="flex-none text-slate-300 group-hover:text-pra-blue" />
   </>)
@@ -23,7 +23,7 @@ export default function WaitingCard({ items, loading, failed = [] }) {
     <section className="card p-3 sm:p-4">
       <h2 className="px-3 pb-1.5 pt-1 text-base font-bold text-slate-800">{t('hmWaiting')}</h2>
       {items.length > 0 && (
-        <ul className="grid gap-x-3 sm:grid-cols-2">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))] gap-x-3">
           {items.map((it) => <li key={it.id}>{it.to ? <Link to={it.to} className={cls}>{inside(it)}</Link> : <button type="button" onClick={it.onClick} className={cls}>{inside(it)}</button>}</li>)}
         </ul>
       )}

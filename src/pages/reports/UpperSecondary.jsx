@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useToast } from '../../lib/toast'
 import { FileText, Upload, ExternalLink, Trash2, Loader2, RefreshCw } from 'lucide-react'
 import { useData } from '../../lib/DataContext'
 import { useAuth } from '../../lib/AuthContext'
@@ -7,6 +8,7 @@ import { currentPeriod, fmtDate } from '../../lib/report/utils'
 import { photoSrc } from '../../lib/report/photo'
 import { isEnrolled } from '../../lib/studentRecords'
 import { uploadTranscript, openTranscript, removeTranscript, transcriptError, studentForFile, SETUP_HINT } from '../../lib/transcripts'
+import { useLeaveGuard } from '../../lib/useLeaveGuard'
 import { Empty, Spinner, SaveState } from '../../components/ui'
 import ReportsTabs from '../../components/report/ReportsTabs'
 
@@ -29,6 +31,7 @@ export default function UpperSecondary() {
 }
 
 function UpperSecondaryList({ settings }) {
+  const toast = useToast()
   const { students } = useData()
   const { isHead, isOffice, canHomeroom } = useAuth()
   const year = settings.schoolYear
@@ -60,25 +63,9 @@ function UpperSecondaryList({ settings }) {
     return () => { alive = false }
   }, [year]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Unsaved comments: ask before the tab is closed, and before a link inside The Current is
-  // followed (the sidebar, the Reports tabs). The app's router cannot hold a page change, so the
-  // click is caught on its way down, before the link itself sees it.
+  // Unsaved comments ask first. On "yes" they are let go, so that leaving does not save them after all (below).
   const dirty = Object.values(edits).some((e) => Object.keys(e).length)
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
-    const leaving = (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      const a = e.target.closest?.('a[href]')
-      if (!a || a.target === '_blank' || !a.getAttribute('href').startsWith('#/') || a.getAttribute('href') === window.location.hash) return
-      if (confirm('Some comments are not saved. Leave this page and lose them?')) { typed.current = null; return }
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    window.addEventListener('beforeunload', warn)
-    document.addEventListener('click', leaving, true)
-    return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', leaving, true) }
-  }, [dirty])
+  useLeaveGuard(dirty, 'Some comments are not saved. Leave this page and lose them?', { onLeave: () => { typed.current = null } })
 
   const rowOf = useMemo(() => new Map((rows || []).filter((r) => r.period_label === period).map((r) => [r.student_id, r])), [rows, period])
   const list = useMemo(() => students
@@ -116,7 +103,7 @@ function UpperSecondaryList({ settings }) {
       setSaving((m) => ({ ...m, [s.id]: 'saved' }))
     } catch (e) {
       setSaving((m) => ({ ...m, [s.id]: 'error' }))
-      alert(transcriptError(e))
+      toast.error(transcriptError(e))
     }
   }
 
@@ -132,14 +119,14 @@ function UpperSecondaryList({ settings }) {
     if (!file) return
     if (rowOf.get(s.id)?.transcript && !confirm(`Replace ${s.full_name}'s transcript with "${file.name}"?`)) return
     setFiling(s.id)
-    try { await putFile(s, file) } catch (e) { alert(transcriptError(e)) } finally { setFiling('') }
+    try { await putFile(s, file) } catch (e) { toast.error(transcriptError(e)) } finally { setFiling('') }
   }
   const dropFile = async (s) => {
     const row = rowOf.get(s.id)
     if (!row?.transcript || !confirm(`Take "${row.transcript.name}" off ${s.full_name}'s ${period}?`)) return
     setFiling(s.id)
     try { keep(await db.upperSecondary.save(row, { transcript: null })); await removeTranscript(row.transcript).catch(() => {}) }
-    catch (e) { alert(transcriptError(e)) } finally { setFiling('') }
+    catch (e) { toast.error(transcriptError(e)) } finally { setFiling('') }
   }
   // Several PDFs at once: each goes to the student whose name is in its file name.
   const addMany = async (files) => {
@@ -209,10 +196,11 @@ function UpperSecondaryList({ settings }) {
         )}
       </div>
 
-      {failed && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{failed.startsWith(SETUP_HINT) ? SETUP_HINT : `The Upper Secondary page could not be loaded: ${failed}`}</div>}
+      {failed && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{failed.startsWith(SETUP_HINT) ? SETUP_HINT : `The Upper Secondary page could not be loaded: ${failed}`} {!failed.startsWith(SETUP_HINT) && <button type="button" className="ml-1 font-semibold underline" onClick={() => window.location.reload()}>Try again</button>}</div>}
       {note && <div className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${tones[note.tone]}`}><span>{note.text}</span><button type="button" className="text-xs font-semibold underline" onClick={() => setNote(null)}>Close</button></div>}
 
-      {!rows ? <Spinner /> : !list.length ? (
+      {/* Nothing is drawn after a failed read: the boxes would be empty, and saving one would replace the comment that is there. */}
+      {failed ? null : !rows ? <Spinner /> : !list.length ? (
         <Empty text="No Upper Secondary students. Enrolled students whose level is Upper Secondary or Year 9 appear here." />
       ) : (<>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -267,7 +255,7 @@ function UpperSecondaryList({ settings }) {
                   {row?.transcript ? (
                     <>
                       <button type="button" className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-pra-blue hover:underline" title="Open the PDF"
-                        onClick={() => openTranscript(row.transcript).catch((e) => alert(transcriptError(e)))}>{row.transcript.name} <ExternalLink size={13} className="flex-none" /></button>
+                        onClick={() => openTranscript(row.transcript).catch((e) => toast.error(transcriptError(e)))}>{row.transcript.name} <ExternalLink size={13} className="flex-none" /></button>
                       <span className="text-xs text-slate-400">{kb(row.transcript.size || 0)} · added {fmtDate(row.transcript.added_at)}</span>
                     </>
                   ) : <span className="text-sm text-slate-400">{canFile ? 'Not added yet. Drop the PDF on this card, or choose it.' : 'Not added yet.'}</span>}
